@@ -22,6 +22,9 @@ import styles from "./splash.module.less";
 function Splash() {
   const version = new URLSearchParams(window.location.search).get("version");
   const botOnly = window.octopDesktop?.botOnly === true;
+  const zh = navigator.language.toLowerCase().startsWith("zh");
+  document.documentElement.lang = zh ? "zh-CN" : "en";
+  const statusText = zh ? "正在启动服务…" : "Starting service…";
 
   return (
     <main className={styles.splash} role="status" aria-live="polite">
@@ -53,7 +56,7 @@ function Splash() {
             <span className={styles.track} />
             <span className={styles.ring} />
           </span>
-          正在启动服务…
+          {statusText}
         </p>
       </div>
       {version ? <p className={styles.version}>{version}</p> : null}

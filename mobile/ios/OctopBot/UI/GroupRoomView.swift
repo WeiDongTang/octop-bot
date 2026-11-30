@@ -119,10 +119,12 @@ final class GroupRoom {
 
 struct GroupRoomView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let group: GroupSummary
     @State private var room: GroupRoom?
     @State private var text = ""
     @State private var showInfo = false
+    @State private var atBottom = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -139,6 +141,7 @@ struct GroupRoomView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showInfo = true } label: { GroupCharacterView(members: group.members, size: 30) }
+                    .accessibilityLabel(Text("groups.members"))
             }
         }
         .sheet(isPresented: $showInfo) { if let room { GroupInfoView(room: room) } }
@@ -156,7 +159,7 @@ struct GroupRoomView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if room.messages.isEmpty && room.drafts.isEmpty {
-                        VStack(spacing: 12) {
+                        VStack(spacing: 14) {
                             HStack(spacing: -10) {
                                 ForEach(room.group.members.prefix(5)) { bot in
                                     CharacterView(look: bot.look, size: 64, seed: bot.id)
@@ -164,9 +167,30 @@ struct GroupRoomView: View {
                             }
                             Text("groups.start").font(.subheadline).foregroundStyle(Palette.secondary)
                                 .multilineTextAlignment(.center)
+                            if !room.group.members.isEmpty {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(room.group.members.prefix(6)) { bot in
+                                            Button {
+                                                Haptics.tap()
+                                                let prefix = text.isEmpty || text.hasSuffix(" ") ? "" : " "
+                                                text += "\(prefix)@\(bot.name) "
+                                            } label: {
+                                                HStack(spacing: 6) {
+                                                    CharacterView(look: bot.look, size: 18, seed: bot.id)
+                                                    Text("@\(bot.name)")
+                                                }
+                                            }
+                                            .buttonStyle(PillButtonStyle())
+                                        }
+                                    }
+                                    .padding(.horizontal, 4)
+                                }
+                                .padding(.top, 4)
+                            }
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.top, 120)
+                        .padding(.top, 108)
                     }
                     if let goal = room.goal {
                         Label(goal.title, systemImage: "flag.checkered")
@@ -185,21 +209,51 @@ struct GroupRoomView: View {
                     ForEach(room.drafts.sorted(by: { $0.key < $1.key }), id: \.key) { agent, draft in
                         botRow(room.member(agent), text: draft, live: true)
                     }
-                    Color.clear.frame(height: 4).id("end")
+                    Color.clear.frame(height: 8).id("end")
+                        .onAppear { atBottom = true }
+                        .onDisappear { atBottom = false }
                 }
                 .padding(16)
                 .chatTextSize()
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: room.messages.count) { withAnimation { proxy.scrollTo("end") } }
-            .onChange(of: room.drafts) { proxy.scrollTo("end") }
+            .onChange(of: room.messages.count) {
+                if atBottom {
+                    if reduceMotion { proxy.scrollTo("end", anchor: .bottom) }
+                    else { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+                }
+            }
+            .onChange(of: room.drafts) {
+                if atBottom { proxy.scrollTo("end", anchor: .bottom) }
+            }
+            .overlay(alignment: .bottom) {
+                if !atBottom && !room.messages.isEmpty {
+                    Button {
+                        Haptics.tap()
+                        if reduceMotion { proxy.scrollTo("end", anchor: .bottom) }
+                        else { withAnimation(.snappy) { proxy.scrollTo("end", anchor: .bottom) } }
+                    } label: {
+                        Image(systemName: "arrow.down")
+                            .font(.callout.weight(.semibold))
+                            .frame(width: 38, height: 38)
+                            .background(Palette.raised, in: Circle())
+                            .overlay(Circle().stroke(Palette.hairline, lineWidth: 0.5))
+                            .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
+                    }
+                    .foregroundStyle(Palette.text)
+                    .padding(.bottom, 8)
+                    .transition(.scale.combined(with: .opacity))
+                    .accessibilityLabel(Text("chat.jumpToLatest"))
+                }
+            }
             .overlay(alignment: .top) {
                 if let error = room.error {
                     ErrorBanner(text: error) { withAnimation { room.error = nil } }
                 }
             }
-            .animation(.snappy, value: room.error)
+            .animation(reduceMotion ? nil : .snappy, value: room.error)
+            .animation(reduceMotion ? nil : .snappy, value: atBottom)
         }
     }
 
@@ -214,7 +268,10 @@ struct GroupRoomView: View {
                         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .contextMenu { Button("common.copy", systemImage: "doc.on.doc") { Clipboard.copy(message.text) } }
                     if message.role == "failed" {
-                        Button { room.retry(message) } label: {
+                        Button {
+                            Haptics.tap()
+                            room.retry(message)
+                        } label: {
                             Label("groups.sendFailed", systemImage: "exclamationmark.circle.fill")
                                 .font(.caption).foregroundStyle(.red)
                         }
@@ -253,6 +310,7 @@ struct GroupRoomView: View {
                     HStack(spacing: 8) {
                         ForEach(suggestions) { bot in
                             Button {
+                                Haptics.tap()
                                 if let at = text.lastIndex(of: "@") { text = String(text[..<at]) }
                                 text += "@\(bot.name) "
                             } label: {

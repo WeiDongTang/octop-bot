@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,12 +27,14 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -61,6 +66,7 @@ import io.github.alisonxx.octopbot.model.Look
 import io.github.alisonxx.octopbot.model.MessageRole
 import io.github.alisonxx.octopbot.model.MessageStatus
 import io.github.alisonxx.octopbot.ui.common.accentOf
+import io.github.alisonxx.octopbot.ui.common.rememberHaptics
 import io.github.alisonxx.octopbot.ui.theme.LocalPalette
 import io.github.alisonxx.octopbot.ui.theme.OctopTheme
 import io.github.alisonxx.octopbot.voice.VoiceInput
@@ -83,6 +89,7 @@ fun VoiceScreen(model: AppViewModel, botId: String, onClose: () -> Unit) {
     val partial by model.voiceInput.partial.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
+    val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     var phase by remember { mutableStateOf(VoicePhase.Idle) }
     var transcript by remember { mutableStateOf("") }
@@ -145,6 +152,7 @@ fun VoiceScreen(model: AppViewModel, botId: String, onClose: () -> Unit) {
     }
 
     fun tap() {
+        if (phase != VoicePhase.Transcribing) haptics.tap()
         when (phase) {
             VoicePhase.Idle -> if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
@@ -195,7 +203,28 @@ fun VoiceContent(
 ) {
     val palette = LocalPalette.current
     val pulse by animateFloatAsState(1f + level * 0.35f, label = "level")
-    Box(Modifier.fillMaxSize().background(palette.background)) {
+    val buttonBg by animateColorAsState(
+        if (phase == VoicePhase.Listening) MaterialTheme.colorScheme.primary else palette.text,
+        label = "voice-btn-bg",
+    )
+    val buttonTint by animateColorAsState(
+        if (phase == VoicePhase.Listening) MaterialTheme.colorScheme.onPrimary else palette.background,
+        label = "voice-btn-tint",
+    )
+    val captionScroll = rememberScrollState()
+    LaunchedEffect(transcript.length, reply.length) {
+        captionScroll.animateScrollTo(captionScroll.maxValue)
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(palette.background)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), Color.Transparent),
+                ),
+            ),
+    ) {
         IconButton(onClick = onClose, modifier = Modifier.statusBarsPadding().padding(8.dp)) {
             Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_close))
         }
@@ -211,7 +240,7 @@ fun VoiceContent(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(max = 220.dp)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(captionScroll)
                     .padding(horizontal = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -249,24 +278,32 @@ fun VoiceContent(
                     modifier = Modifier
                         .size(84.dp)
                         .clip(CircleShape)
-                        .background(if (phase == VoicePhase.Listening) MaterialTheme.colorScheme.primary else palette.text),
+                        .background(buttonBg),
                 ) {
-                    Icon(
-                        when (phase) {
-                            VoicePhase.Idle -> Icons.Rounded.Mic
-                            VoicePhase.Listening -> Icons.Rounded.ArrowUpward
-                            else -> Icons.Rounded.Stop
-                        },
-                        contentDescription = stringResource(
+                    if (phase == VoicePhase.Transcribing) {
+                        CircularProgressIndicator(
+                            color = buttonTint,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    } else {
+                        Icon(
                             when (phase) {
-                                VoicePhase.Idle -> R.string.voice_tap_to_talk
-                                VoicePhase.Listening -> R.string.chat_send
-                                else -> R.string.chat_stop
+                                VoicePhase.Idle -> Icons.Rounded.Mic
+                                VoicePhase.Listening -> Icons.Rounded.ArrowUpward
+                                else -> Icons.Rounded.Stop
                             },
-                        ),
-                        tint = if (phase == VoicePhase.Listening) MaterialTheme.colorScheme.onPrimary else palette.background,
-                        modifier = Modifier.size(36.dp),
-                    )
+                            contentDescription = stringResource(
+                                when (phase) {
+                                    VoicePhase.Idle -> R.string.voice_tap_to_talk
+                                    VoicePhase.Listening -> R.string.chat_send
+                                    else -> R.string.chat_stop
+                                },
+                            ),
+                            tint = buttonTint,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    }
                 }
             }
         }

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Button, Popconfirm, Segmented, Spin, Switch } from "antd";
+import { useEffect, useMemo, useState } from "react";
+import { Button, Input, Popconfirm, Segmented, Spin, Switch } from "antd";
 import {
   Clock,
   File,
@@ -11,6 +11,8 @@ import {
   FileText,
   FileVideo,
   Presentation,
+  RefreshCw,
+  Search,
   Trash2,
   type LucideIcon,
 } from "lucide-react";
@@ -146,7 +148,17 @@ function Upcoming({
   const shown = all ? jobs ?? [] : (jobs ?? []).slice(0, FIRST);
   return (
     <>
-      <h5 className={styles.heading}>{t("botProfile.upcoming")}</h5>
+      <div className={styles.headingRow}>
+        <h5 className={styles.heading}>{t("botProfile.upcoming")}</h5>
+        <Button
+          size="small"
+          type="text"
+          icon={<RefreshCw size={13} />}
+          aria-label={t("common.refresh")}
+          title={t("common.refresh")}
+          onClick={retry}
+        />
+      </div>
       {error && (
         <p className={styles.error} role="alert">
           {error}
@@ -228,7 +240,11 @@ function Library({ agentId }: { agentId: string }) {
     setError,
     retry,
   } = useProfileList(agentId, loadFiles, "octopBot.failed");
+  const [filter, setFilter] = useState("");
+  const [downloading, setDownloading] = useState<string | null>(null);
   const open = async (file: LibraryFile) => {
+    if (downloading) return;
+    setDownloading(file.path);
     setError("");
     try {
       await saveBlobAsFile(
@@ -237,8 +253,15 @@ function Library({ agentId }: { agentId: string }) {
       );
     } catch (e) {
       setError(apiErrorMessage(e, t("octopBot.failed"), t));
+    } finally {
+      setDownloading(null);
     }
   };
+  const visibleFiles = useMemo(() => {
+    const query = filter.trim().toLowerCase();
+    if (!query || !files) return files ?? [];
+    return files.filter((file) => file.name.toLowerCase().includes(query));
+  }, [files, filter]);
   if (!files && !error) return <Spin size="small" className={styles.spin} />;
   return (
     <>
@@ -252,11 +275,37 @@ function Library({ agentId }: { agentId: string }) {
           )}
         </p>
       )}
+      {files && files.length > 0 && (
+        <div className={styles.toolbar}>
+          {files.length > 4 && (
+            <Input
+              size="small"
+              allowClear
+              prefix={<Search size={13} />}
+              placeholder={t("botProfile.searchFiles")}
+              aria-label={t("botProfile.searchFiles")}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          )}
+          <Button
+            size="small"
+            type="text"
+            icon={<RefreshCw size={13} />}
+            aria-label={t("common.refresh")}
+            title={t("common.refresh")}
+            onClick={retry}
+          />
+        </div>
+      )}
       {files?.length === 0 && (
         <p className={styles.empty}>{t("botProfile.noFiles")}</p>
       )}
+      {filter.trim() && files && files.length > 0 && !visibleFiles.length && (
+        <p className={styles.empty}>{t("botProfile.noMatchingFiles")}</p>
+      )}
       {PERIODS.map((period) => {
-        const group = files?.filter((file) => file.period === period) ?? [];
+        const group = visibleFiles.filter((file) => file.period === period);
         if (!group.length) return null;
         return (
           <section key={period} aria-label={t("botProfile." + period)}>
@@ -264,17 +313,21 @@ function Library({ agentId }: { agentId: string }) {
             <ul className={styles.files}>
               {group.map((file) => {
                 const Icon = fileIcon(file);
+                const busy = downloading === file.path;
                 return (
                   <li key={file.path}>
                     <button
                       type="button"
                       className={styles.file}
                       title={file.path}
+                      disabled={downloading !== null}
+                      aria-busy={busy || undefined}
                       aria-label={t("botProfile.download", { name: file.name })}
                       onClick={() => void open(file)}
                     >
                       <Icon size={16} className={styles.glyph} />
                       <span>{file.name}</span>
+                      {busy && <Spin size="small" />}
                     </button>
                   </li>
                 );

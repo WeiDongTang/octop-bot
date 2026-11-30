@@ -197,6 +197,7 @@ struct ConversationView: View {
                     .overlay(alignment: .bottom) {
                         if !atBottom {
                             Button {
+                                Haptics.tap()
                                 withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) }
                             } label: {
                                 Image(systemName: "arrow.down")
@@ -380,7 +381,10 @@ private struct EmptyChat: View {
                 HStack(spacing: 8) {
                     ForEach(Self.suggestions(for: chat.bot), id: \.self) { key in
                         let text = L(key)
-                        Button(text) { chat.send(text) }.buttonStyle(PillButtonStyle())
+                        Button(text) {
+                            Haptics.tap()
+                            chat.send(text)
+                        }.buttonStyle(PillButtonStyle())
                     }
                 }
                 .padding(.horizontal, 16)

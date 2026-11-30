@@ -1,9 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Empty, Input, Spin, message } from "antd";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  Button,
+  Empty,
+  Input,
+  Spin,
+  message,
+  type InputRef,
+} from "antd";
 import {
   ArrowLeft,
   BookOpen,
   CalendarClock,
+  Check,
+  Copy,
   ListChecks,
   MessageCircle,
   Plug,
@@ -43,6 +53,7 @@ function useMarket() {
   } | null>(null);
   const [mine, setMine] = useState<Record<string, string[]>>({});
   const [error, setError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const loadMine = useCallback(
     () =>
       botMarketApi
@@ -53,6 +64,7 @@ function useMarket() {
   );
   useEffect(() => {
     let live = true;
+    setError(null);
     botMarketApi
       .list()
       .then((r) => live && setData(r))
@@ -61,8 +73,9 @@ function useMarket() {
     return () => {
       live = false;
     };
-  }, [loadMine]);
-  return { data, mine, error, loadMine };
+  }, [loadMine, attempt]);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return { data, mine, error, loadMine, retry };
 }
 
 function Section({
@@ -103,6 +116,13 @@ function Detail({
   const [detail, setDetail] = useState<MarketDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [importing, setImporting] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [copiedStarter, setCopiedStarter] = useState<string | null>(null);
+  useEffect(() => {
+    if (!copiedStarter) return;
+    const timer = window.setTimeout(() => setCopiedStarter(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copiedStarter]);
   useEffect(() => {
     let live = true;
     setDetail(null);
@@ -118,13 +138,27 @@ function Detail({
     return () => {
       live = false;
     };
-  }, [slug, autoImport, canAdd]);
+  }, [slug, autoImport, canAdd, attempt]);
+  const copyStarter = async (text: string) => {
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedStarter(text);
+      void message.success(t("botMarket.copiedStarter"));
+    } catch {
+      void message.error(t("octopBot.failed"));
+    }
+  };
   if (error)
     return (
       <Alert
         className={styles.center}
         type="error"
         message={apiErrorMessage(error, t("botMarket.loadFailed"), t)}
+        action={
+          <Button size="small" onClick={() => setAttempt((n) => n + 1)}>
+            {t("octopBot.retry")}
+          </Button>
+        }
       />
     );
   if (!detail) return <Spin className={styles.center} />;
@@ -160,7 +194,21 @@ function Detail({
         >
           <ul className={styles.starters}>
             {detail.starters.map((s) => (
-              <li key={s}>{s}</li>
+              <li key={s}>
+                <button
+                  type="button"
+                  className={styles.starterBtn}
+                  title={t("botMarket.copyStarter")}
+                  onClick={() => void copyStarter(s)}
+                >
+                  <span>{s}</span>
+                  {copiedStarter === s ? (
+                    <Check size={14} aria-hidden />
+                  ) : (
+                    <Copy size={14} aria-hidden />
+                  )}
+                </button>
+              </li>
             ))}
           </ul>
         </Section>
@@ -251,9 +299,10 @@ export default function BotMarket() {
   const navigate = useNavigate();
   const location = useLocation();
   const { slug, action } = useParams<{ slug?: string; action?: string }>();
-  const { data, mine, error, loadMine } = useMarket();
+  const { data, mine, error, loadMine, retry } = useMarket();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<string>("all");
+  const searchRef = useRef<InputRef>(null);
   const canAdd = navAllowed(user, "experts");
   const from: string | undefined = location.state?.from;
   const back =
@@ -261,15 +310,46 @@ export default function BotMarket() {
       ? BOT_HOME
       : botClientDestination(from);
 
+  useEffect(() => {
+    if (slug) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== "/" ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.isComposing
+      )
+        return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        (target instanceof HTMLElement && target.isContentEditable) ||
+        target?.closest('[aria-modal="true"]')
+      )
+        return;
+      event.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [slug]);
+
+  const categoryNameById = useMemo(
+    () => new Map((data?.categories ?? []).map((c) => [c.id, c.name])),
+    [data],
+  );
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (data?.templates ?? []).filter(
       (c) =>
         !q ||
         c.name.toLowerCase().includes(q) ||
-        c.tagline.toLowerCase().includes(q),
+        c.tagline.toLowerCase().includes(q) ||
+        (categoryNameById.get(c.category) ?? "").toLowerCase().includes(q),
     );
-  }, [data, query]);
+  }, [data, query, categoryNameById]);
 
   const onImported = (result: MarketImport) => {
     void loadMine();
@@ -315,6 +395,11 @@ export default function BotMarket() {
           className={styles.center}
           type="error"
           message={apiErrorMessage(error, t("botMarket.loadFailed"), t)}
+          action={
+            <Button size="small" onClick={retry}>
+              {t("octopBot.retry")}
+            </Button>
+          }
         />
       );
     if (!data) return <Spin className={styles.center} />;
@@ -358,9 +443,25 @@ export default function BotMarket() {
           ))}
         </div>
         {visible.length === 0 ? (
-          <Empty description={t("botMarket.noMatch")} />
+          <Empty description={t("botMarket.noMatch")}>
+            {searching && (
+              <Button size="small" onClick={() => setQuery("")}>
+                {t("botMarket.clearSearch")}
+              </Button>
+            )}
+          </Empty>
         ) : searching ? (
-          renderGrid(visible)
+          <>
+            <div className={styles.searchSummary} role="status">
+              <span>
+                {t("botMarket.searchResults", { count: visible.length })}
+              </span>
+              <Button type="link" size="small" onClick={() => setQuery("")}>
+                {t("botMarket.clearSearch")}
+              </Button>
+            </div>
+            {renderGrid(visible)}
+          </>
         ) : (
           <>
             {(tab === "all" || tab === FEATURED) && featured.length > 0 && (
@@ -414,6 +515,7 @@ export default function BotMarket() {
         )}
         {!slug && (
           <Input
+            ref={searchRef}
             allowClear
             className={styles.search}
             prefix={<Search size={15} />}

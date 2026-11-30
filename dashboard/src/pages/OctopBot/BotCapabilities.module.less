@@ -69,6 +69,9 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
   svg {
     flex-shrink: 0;
     color: var(--fn-text-secondary);
@@ -119,9 +122,14 @@
     display: flex;
     gap: 4px;
     overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
     padding: 8px 12px;
     border-inline-end: 0;
     border-bottom: 1px solid var(--fn-border-primary);
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
   .group {
     display: contents;
@@ -133,5 +141,11 @@
     width: auto;
     flex-shrink: 0;
     min-height: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    transition: none;
   }
 }

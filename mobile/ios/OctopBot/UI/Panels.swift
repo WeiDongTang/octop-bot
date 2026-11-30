@@ -25,6 +25,7 @@ struct HistorySheet: View {
                 if query.isEmpty {
                     Section {
                         Button {
+                            Haptics.tap()
                             chat.newChat()
                             dismiss()
                         } label: {
@@ -100,7 +101,10 @@ struct HistorySheet: View {
             }
         }
         .swipeActions {
-            Button("common.delete", systemImage: "trash", role: .destructive) { Task { await chat.delete(conversation) } }
+            Button("common.delete", systemImage: "trash", role: .destructive) {
+                Haptics.tap()
+                Task { await chat.delete(conversation) }
+            }
         }
     }
 }
@@ -109,6 +113,7 @@ struct HistorySheet: View {
 struct BotEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State var bot: BotProfile
     var isNew = false
     @State private var saving = false
@@ -125,10 +130,10 @@ struct BotEditor: View {
                     VStack(spacing: 12) {
                         CharacterView(look: bot.look, size: 120, seed: bot.id)
                             .id(bot.look)
-                            .transition(.scale(scale: 0.8).combined(with: .opacity))
+                            .transition(reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
                         Button {
                             Haptics.tap()
-                            withAnimation(.snappy) { shuffle() }
+                            if reduceMotion { shuffle() } else { withAnimation(.snappy) { shuffle() } }
                         } label: {
                             Label("bot.shuffle", systemImage: "shuffle")
                         }
@@ -152,12 +157,18 @@ struct BotEditor: View {
                 Section("bot.shape") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 10)], spacing: 10) {
                         ForEach(shapes, id: \.self) { shape in
-                            Button { withAnimation(.snappy) { bot.look.shape = shape } } label: {
+                            let selected = bot.look.shape == shape
+                            Button {
+                                Haptics.tap()
+                                if reduceMotion { bot.look.shape = shape } else { withAnimation(.snappy) { bot.look.shape = shape } }
+                            } label: {
                                 CharacterView(look: Look(shape: shape, color: bot.look.color), size: 44, seed: shape)
                                     .padding(4)
-                                    .background(bot.look.shape == shape ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 12))
+                                    .background(selected ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 12))
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(Text(shape))
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
                     .padding(.vertical, 6)
@@ -166,17 +177,22 @@ struct BotEditor: View {
                     Section("bot.color") {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 36), spacing: 10)], spacing: 10) {
                             ForEach(Characters.inkIds, id: \.self) { ink in
-                                Button { withAnimation(.snappy) { bot.look.color = ink } } label: {
+                                let selected = bot.look.color == ink
+                                Button {
+                                    Haptics.tap()
+                                    if reduceMotion { bot.look.color = ink } else { withAnimation(.snappy) { bot.look.color = ink } }
+                                } label: {
                                     Circle()
                                         .fill(ink == "aurora"
                                               ? AnyShapeStyle(LinearGradient(stops: Characters.library.aurora, startPoint: .topLeading, endPoint: .bottomTrailing))
                                               : AnyShapeStyle(Characters.ink(ink)))
                                         .frame(width: 32, height: 32)
                                         .overlay(Circle().stroke(Palette.secondary.opacity(0.45), lineWidth: 1))
-                                        .overlay(Circle().stroke(Palette.text, lineWidth: bot.look.color == ink ? 2.5 : 0).padding(-4))
+                                        .overlay(Circle().stroke(Palette.text, lineWidth: selected ? 2.5 : 0).padding(-4))
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(Text(ink))
+                                .accessibilityAddTraits(selected ? .isSelected : [])
                             }
                         }
                         .padding(.vertical, 8)

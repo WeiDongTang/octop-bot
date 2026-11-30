@@ -324,4 +324,63 @@ describe("the hosted Bot chat", () => {
       "m",
     );
   });
+
+  it("filters cloud sessions by title in the rail", async () => {
+    vi.spyOn(botCloudApi, "account").mockResolvedValue({
+      connected: true,
+      account_id: "acct-cloud",
+      display_name: "Cloud user",
+    });
+    vi.spyOn(botCloudApi, "capabilities").mockResolvedValue({
+      enabled: true,
+      reason: null,
+      models: ["m"],
+      default_model: "m",
+    });
+    vi.spyOn(botCloudApi, "sessions").mockResolvedValue({
+      items: [
+        { id: "s1", title: "Weekly Review", model: "m", updated_at: "" },
+        { id: "s2", title: "Bug Triage", model: "m", updated_at: "" },
+      ],
+      next_cursor: null,
+    });
+    vi.spyOn(octopBotApi, "workspace").mockResolvedValue({
+      chief_id: "",
+      bots: [],
+      groups: [],
+      pinned: [],
+      sections: [],
+      revision: 0,
+    });
+    vi.spyOn(lynxceWalletApi, "balance").mockResolvedValue({
+      source: "cloud",
+      account_id: "acct-cloud",
+      connection_id: null,
+      credits: 10,
+      status: "available",
+      recharge_mode: "ticket",
+    });
+    render(
+      <MemoryRouter>
+        <CloudWorkspace />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Weekly Review")).toBeInTheDocument();
+    expect(screen.getByText("Bug Triage")).toBeInTheDocument();
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "botCloud.searchChats" }),
+      { target: { value: "triage" } },
+    );
+    expect(screen.queryByText("Weekly Review")).toBeNull();
+    expect(screen.getByText("Bug Triage")).toBeInTheDocument();
+  });
+
+  it("ignores Enter while IME composition is active", async () => {
+    const submit = vi.spyOn(botCloudApi, "turn").mockResolvedValue(task);
+    render(<CloudChat {...base} />);
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "你好" } });
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    expect(submit).not.toHaveBeenCalled();
+  });
 });

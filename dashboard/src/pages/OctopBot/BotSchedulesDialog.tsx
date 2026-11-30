@@ -169,6 +169,12 @@ function ScheduleForm({
           value={prompt}
           placeholder={t("botClient.activity.example")}
           onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              void submit();
+            }
+          }}
         />
       </label>
       <div className={styles.fields}>

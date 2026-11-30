@@ -234,7 +234,18 @@ export default function CloudSchedules({
       </div>
       <p className={styles.hint}>{t("botCloud.scheduleHint")}</p>
       {(error || loadError) && (
-        <Alert type="error" showIcon message={error || loadError} />
+        <Alert
+          type="error"
+          showIcon
+          message={error || loadError}
+          action={
+            loadError ? (
+              <Button size="small" onClick={() => void load()}>
+                {t("common.retry")}
+              </Button>
+            ) : undefined
+          }
+        />
       )}
       {!rows ? (
         !loadError && <Spin />
@@ -248,19 +259,27 @@ export default function CloudSchedules({
           {rows.map((row) => (
             <li key={row.id}>
               <div>
-                <h3>{row.name}</h3>
-                <small>
-                  {[
-                    row.bot_name,
-                    row.rule_text,
-                    row.finished_once
+                <div className={styles.jobTitleRow}>
+                  <h3>{row.name}</h3>
+                  <span
+                    className={styles.jobStatus}
+                    data-state={
+                      row.finished_once
+                        ? "ended"
+                        : row.enabled
+                        ? "active"
+                        : "paused"
+                    }
+                  >
+                    {row.finished_once
                       ? t("botCloud.onceEnded")
                       : row.enabled
                       ? t("common.enabled")
-                      : t("botCloud.paused"),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                      : t("botCloud.paused")}
+                  </span>
+                </div>
+                <small>
+                  {[row.bot_name, row.rule_text].filter(Boolean).join(" · ")}
                 </small>
                 {row.next_run_at && row.enabled && (
                   <p>{t("botCloud.next", { time: date(row.next_run_at) })}</p>

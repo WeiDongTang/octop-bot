@@ -1,6 +1,9 @@
 package io.github.alisonxx.octopbot.ui.group
 
 import android.content.ClipData
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -13,22 +16,27 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,12 +47,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -55,6 +65,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -157,6 +168,8 @@ fun GroupRoomContent(
 ) {
     val palette = LocalPalette.current
     val density = LocalDensity.current
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
     var composerHeight by remember { mutableStateOf(96.dp) }
     val list = rememberLazyListState()
     // Local echoes are shown as user rows after the server's messages until the server lists them.
@@ -164,7 +177,21 @@ fun GroupRoomContent(
     val sendingIds = state.pending.filterNot { it.failed }.map { it.id }.toSet()
     val timeline = state.messages + state.pending.map { GroupMessage(it.id, "user", null, it.text, it.createdAt, it.requestId) }
     val separators = remember(timeline) { Timeline.separators(timeline.map { it.createdAt }) }
-    LaunchedEffect(timeline.size, state.drafts.size) { list.animateScrollToItem(0) }
+    var followsLatest by remember(group.id) { mutableStateOf(true) }
+    LaunchedEffect(list) {
+        snapshotFlow {
+            list.isScrollInProgress to (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 24)
+        }.collect { (scrolling, atEnd) -> if (scrolling) followsLatest = atEnd }
+    }
+    LaunchedEffect(timeline.size, state.drafts.size) {
+        if (followsLatest && (timeline.isNotEmpty() || state.drafts.isNotEmpty())) list.animateScrollToItem(0)
+    }
+    val scrolledUp by remember {
+        derivedStateOf {
+            (timeline.isNotEmpty() || state.drafts.isNotEmpty()) &&
+                (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 240)
+        }
+    }
     val query = Mentions.activeQuery(draft)
     val suggestions = query?.let { q -> members.filter { it.name.startsWith(q, ignoreCase = true) || it.id.startsWith(q) } }.orEmpty()
 
@@ -190,43 +217,136 @@ fun GroupRoomContent(
                     }
                 }
             }
-            LazyColumn(
-                state = list,
-                reverseLayout = true,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = composerHeight + 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            ) {
-                items(state.drafts.asReversed(), key = { "draft-" + it.agentId }) { draft ->
-                    BotMessage(members.firstOrNull { it.id == draft.agentId }, draft.agentId, draft.text, live = true)
+            state.goal?.let { goal ->
+                Row(
+                    Modifier
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.surface)
+                        .clickable(onClick = onInfo)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Flag, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        goal.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                itemsIndexed(timeline.asReversed(), key = { _, message -> message.id }) { index, message ->
-                    Column {
-                        if (separators.getOrElse(timeline.lastIndex - index) { false }) TimeSeparator(message.createdAt)
-                        CopyOnLongPress(message.text, onCopy) {
-                            when (message.role) {
-                                "user" -> UserMessage(
-                                    message.text,
-                                    sending = message.id in sendingIds,
-                                    failed = message.id in failed,
-                                    onRetry = { message.requestId?.let(onRetry) },
-                                )
-                                "error" -> Text(
-                                    message.text,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(start = 40.dp),
-                                )
-                                else -> BotMessage(
-                                    members.firstOrNull { it.id == message.agentId },
-                                    message.agentId.orEmpty(),
-                                    message.text,
-                                    live = false,
-                                )
+            }
+            if (timeline.isEmpty() && state.drafts.isEmpty()) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 24.dp, end = 24.dp, bottom = composerHeight + 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
+                        members.take(5).forEach { bot ->
+                            BotCharacter(bot.look, 60.dp, seed = bot.id)
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        stringResource(R.string.groups_start),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.secondary,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (members.isNotEmpty()) {
+                        Spacer(Modifier.height(18.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(members.take(6), key = { it.id }) { member ->
+                                Row(
+                                    Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(palette.surface)
+                                        .clickable {
+                                            haptics.tap()
+                                            val prefix = if (draft.isEmpty() || draft.endsWith(" ")) "" else " "
+                                            onDraftChange("$draft$prefix@${member.name} ")
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    BotCharacter(member.look, 20.dp, seed = member.id)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("@${member.name}", style = MaterialTheme.typography.bodyMedium)
+                                }
                             }
                         }
                     }
                 }
+            } else {
+                LazyColumn(
+                    state = list,
+                    reverseLayout = true,
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = composerHeight + 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    items(state.drafts.asReversed(), key = { "draft-" + it.agentId }) { draft ->
+                        BotMessage(members.firstOrNull { it.id == draft.agentId }, draft.agentId, draft.text, live = true)
+                    }
+                    itemsIndexed(timeline.asReversed(), key = { _, message -> message.id }) { index, message ->
+                        Column {
+                            if (separators.getOrElse(timeline.lastIndex - index) { false }) TimeSeparator(message.createdAt)
+                            CopyOnLongPress(message.text, onCopy) {
+                                when (message.role) {
+                                    "user" -> UserMessage(
+                                        message.text,
+                                        sending = message.id in sendingIds,
+                                        failed = message.id in failed,
+                                        onRetry = {
+                                            haptics.tap()
+                                            message.requestId?.let(onRetry)
+                                        },
+                                    )
+                                    "error" -> Text(
+                                        message.text,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.padding(start = 40.dp),
+                                    )
+                                    else -> BotMessage(
+                                        members.firstOrNull { it.id == message.agentId },
+                                        message.agentId.orEmpty(),
+                                        message.text,
+                                        live = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = scrolledUp,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = composerHeight + 12.dp),
+        ) {
+            IconButton(
+                onClick = {
+                    haptics.tap()
+                    followsLatest = true
+                    scope.launch { list.animateScrollToItem(0) }
+                },
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(palette.raised),
+            ) {
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.chat_jump_latest))
             }
         }
         BottomFade(composerHeight + 16.dp, Modifier.align(Alignment.BottomCenter))
@@ -248,7 +368,10 @@ fun GroupRoomContent(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clickable { onDraftChange(draft.dropLast(query!!.length + 1) + "@" + member.name + " ") }
+                                .clickable {
+                                    haptics.tap()
+                                    onDraftChange(draft.dropLast(query!!.length + 1) + "@" + member.name + " ")
+                                }
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

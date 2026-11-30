@@ -73,3 +73,50 @@ it("opens the chosen historical thread and ignores older searches that finish la
   fireEvent.keyDown(input, { key: "Enter" });
   expect(onThread).toHaveBeenCalledWith(hit);
 });
+
+it("switches scope with Tab, navigates with Home/End, and highlights all matches", async () => {
+  const onPick = vi.fn();
+  render(
+    <DirectorySearch
+      items={[
+        {
+          key: "bot:chief",
+          name: "Chief",
+          preview: "Chief coordinator",
+          portrait: null,
+        },
+        {
+          key: "bot:alpha",
+          name: "Alpha Bot",
+          preview: "Alpha helper",
+          portrait: null,
+        },
+        {
+          key: "bot:beta",
+          name: "Beta Bot",
+          preview: "Beta helper",
+          portrait: null,
+        },
+      ]}
+      onClose={vi.fn()}
+      onPick={onPick}
+      onThread={vi.fn()}
+    />,
+  );
+  const input = screen.getByRole("combobox");
+  fireEvent.change(input, { target: { value: "bot" } });
+  const marks = document.querySelectorAll("mark");
+  expect(marks.length).toBeGreaterThanOrEqual(2);
+  fireEvent.keyDown(input, { key: "End" });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(onPick).toHaveBeenCalledWith("bot:beta");
+
+  fireEvent.keyDown(input, { key: "Tab" });
+  expect(
+    screen.getByRole("radio", { name: "botDirectory.historyTab" }),
+  ).toBeChecked();
+  fireEvent.keyDown(input, { key: "Tab" });
+  expect(
+    screen.getByRole("radio", { name: "botDirectory.teamTab" }),
+  ).toBeChecked();
+});

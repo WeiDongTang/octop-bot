@@ -5,6 +5,7 @@ import {
   BarChart3,
   Blocks,
   CalendarClock,
+  Check,
   ChevronRight,
   Cpu,
   History,
@@ -122,6 +123,11 @@ export default function BotDetailsPanel({
       current = false;
     };
   }, [bot.agent_id, retry, t]);
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => setSaved(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
   useEffect(() => {
     if (!wide) return;
     const trigger = document.activeElement;
@@ -324,6 +330,7 @@ export default function BotDetailsPanel({
           )}
           {saved && !error && (
             <small className={styles.saved} role="status">
+              <Check size={13} aria-hidden />
               {t("botDirectory.modelSaved")}
             </small>
           )}

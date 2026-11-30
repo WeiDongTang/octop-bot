@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Button, Input } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
 import { useTranslation } from "react-i18next";
@@ -29,6 +29,12 @@ export default function CloudComputerInputBar({
   const field = useRef<TextAreaRef>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<"type" | "clipboard" | null>(null);
+
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(() => setNote(""), 3500);
+    return () => window.clearTimeout(timer);
+  }, [note, setNote]);
 
   const send = async () => {
     if (!text || busy) return;
@@ -73,7 +79,8 @@ export default function CloudComputerInputBar({
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter sends; Shift+Enter is a new line; Enter that confirms an IME word is not a send.
-    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key !== "Enter" || (e.shiftKey && !e.metaKey && !e.ctrlKey)) return;
     e.preventDefault();
     void send();
   };

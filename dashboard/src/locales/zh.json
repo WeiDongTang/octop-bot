@@ -69,6 +69,9 @@
     "untitled": "云端会话",
     "more": "更多会话",
     "noChats": "还没有云端会话",
+    "searchChats": "筛选会话…",
+    "noMatchingChats": "没有匹配的云端会话",
+    "jumpLatest": "回到最新消息",
     "bot": "Bot 身份",
     "defaultBot": "Octop Bot",
     "startHint": "在这里发送第一条消息，之后可用同一灵策账号接着聊。选择本机 Bot 时，会将它的名称和职责用于这段云端会话。",
@@ -158,7 +161,15 @@
     "activateGoal": "激活并派工",
     "goalProgress": "已验收 {{done}}/{{total}}",
     "retrySend": "重新发送",
-    "retryMember": "请这位成员重试"
+    "retryMember": "请这位成员重试",
+    "quickMentionHint": "点一位成员快速 @Ta，或者设定群目标开始协作",
+    "emptyFiles": "这个群还没有共享文件",
+    "searchFiles": "搜索群文件",
+    "noMatchingFiles": "没有找到匹配的文件",
+    "memorySaved": "记忆已保存",
+    "memoryUnsaved": "有未保存的更改",
+    "memoryShortcut": "Ctrl / ⌘ S 保存",
+    "memoryChars": "{{count}} 字"
   },
   "botDirectory": {
     "preparing": "准备中",
@@ -184,7 +195,15 @@
     "search": "搜索团队",
     "noMatch": "没有找到匹配的成员或群组",
     "details": "查看资料",
-    "messageTo": "给 {{name}} 发消息"
+    "messageTo": "给 {{name}} 发消息",
+    "shortcutNavigate": "选择",
+    "shortcutOpen": "打开",
+    "shortcutSwitchTab": "切换分类",
+    "shortcutClose": "关闭",
+    "filterHistory": "筛选历史会话",
+    "currentThread": "当前",
+    "noHistory": "还没有历史私聊记录",
+    "noFilteredHistory": "没有找到匹配的会话"
   },
   "botGuide": {
     "title": "新手引导",
@@ -591,6 +610,7 @@
       "characters": "角色",
       "photos": "照片库",
       "auto": "自动分配角色",
+      "shuffle": "随机换一个",
       "chief": "主 Bot",
       "working": "工作中",
       "waiting": "等待你答复",
@@ -739,6 +759,11 @@
     "botSettings": "Bot 设置",
     "sidePrompt": "根据当前会话提问",
     "sideNeedsThread": "发送第一条消息后即可在这里侧聊。",
+    "sideShortcut": "Ctrl / ⌘ Enter 发送",
+    "sideClear": "清空",
+    "sideEmpty": "基于当前对话快照追问，不会打断主对话上下文。",
+    "referenceHint": "输入关键词检索历史对话，用方向键选择并回车插入。",
+    "escToDeny": "Esc",
     "pin": "置顶",
     "unpin": "取消置顶",
     "move": "移至分组",
@@ -9282,7 +9307,9 @@
     "today": "今天",
     "week": "本周",
     "older": "更早",
-    "download": "下载 {{name}}"
+    "download": "下载 {{name}}",
+    "searchFiles": "筛选文件…",
+    "noMatchingFiles": "没有匹配的文件"
   },
   "botCredits": {
     "balanceIncreased": "余额增加了 {{added}} 积分，当前余额 {{value}}。",
@@ -9441,6 +9468,8 @@
       "verify": "验证并保存",
       "found": "连接成功，找到 {{count}} 个模型",
       "chooseModel": "选择要用的模型",
+      "searchVendors": "搜索模型厂商…",
+      "searchModels": "搜索模型…",
       "later": "稍后再选",
       "useModel": "使用这个模型"
     }
@@ -9584,6 +9613,10 @@
     "imported": "已导入 {{name}}",
     "entry": "Bot 市场",
     "menuEntry": "从 Bot 市场添加",
-    "browse": "浏览 Bot 市场"
+    "browse": "浏览 Bot 市场",
+    "searchResults": "找到 {{count}} 个匹配的 Bot",
+    "clearSearch": "清除搜索",
+    "copyStarter": "复制开场白",
+    "copiedStarter": "已复制开场白"
   }
 }

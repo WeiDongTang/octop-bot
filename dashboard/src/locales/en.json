@@ -69,6 +69,9 @@
     "untitled": "Cloud chat",
     "more": "More chats",
     "noChats": "No cloud chats yet",
+    "searchChats": "Filter chats…",
+    "noMatchingChats": "No matching cloud chats",
+    "jumpLatest": "Jump to latest",
     "bot": "Bot identity",
     "defaultBot": "Octop Bot",
     "startHint": "Send a message here and continue with the same Lynxce account on another device. Selecting a local Bot shares its name and role with this cloud chat.",
@@ -158,7 +161,15 @@
     "activateGoal": "Activate and assign",
     "goalProgress": "{{done}}/{{total}} accepted",
     "retrySend": "Resend",
-    "retryMember": "Ask this member again"
+    "retryMember": "Ask this member again",
+    "quickMentionHint": "Pick a member to @mention, or set a group goal to collaborate",
+    "emptyFiles": "No shared files in this group yet",
+    "searchFiles": "Filter group files",
+    "noMatchingFiles": "No files match your filter",
+    "memorySaved": "Memory saved",
+    "memoryUnsaved": "Unsaved changes",
+    "memoryShortcut": "Ctrl / ⌘ S to save",
+    "memoryChars": "{{count}} chars"
   },
   "botDirectory": {
     "preparing": "Preparing",
@@ -184,7 +195,15 @@
     "search": "Search team",
     "noMatch": "No matching team members or groups",
     "details": "View details",
-    "messageTo": "Message {{name}}"
+    "messageTo": "Message {{name}}",
+    "shortcutNavigate": "Select",
+    "shortcutOpen": "Open",
+    "shortcutSwitchTab": "Switch tab",
+    "shortcutClose": "Close",
+    "filterHistory": "Filter conversations",
+    "currentThread": "Current",
+    "noHistory": "No past conversations yet",
+    "noFilteredHistory": "No matching conversations"
   },
   "botGuide": {
     "title": "Getting started",
@@ -591,6 +610,7 @@
       "characters": "Characters",
       "photos": "Photo library",
       "auto": "Automatic character",
+      "shuffle": "Shuffle",
       "chief": "Chief",
       "working": "Working",
       "waiting": "Waiting for your answer",
@@ -739,6 +759,11 @@
     "botSettings": "Bot settings",
     "sidePrompt": "Ask about this conversation",
     "sideNeedsThread": "Send the first message to start a side chat.",
+    "sideShortcut": "Ctrl / ⌘ Enter to send",
+    "sideClear": "Clear",
+    "sideEmpty": "Ask follow-up questions on a snapshot of this thread without cluttering the main chat.",
+    "referenceHint": "Type keywords to search past chats, then use arrows and Enter to insert.",
+    "escToDeny": "Esc",
     "pin": "Pin",
     "unpin": "Unpin",
     "move": "Move to section",
@@ -9282,7 +9307,9 @@
     "today": "Today",
     "week": "This week",
     "older": "Older",
-    "download": "Download {{name}}"
+    "download": "Download {{name}}",
+    "searchFiles": "Filter files…",
+    "noMatchingFiles": "No matching files"
   },
   "botCredits": {
     "balanceIncreased": "Balance increased by {{added}} credits. Current balance: {{value}}.",
@@ -9441,6 +9468,8 @@
       "verify": "Verify and save",
       "found": "Connected. Models found: {{count}}",
       "chooseModel": "Choose the model to use",
+      "searchVendors": "Search vendors…",
+      "searchModels": "Search models…",
       "later": "Choose later",
       "useModel": "Use this model"
     }
@@ -9584,6 +9613,10 @@
     "imported": "Imported {{name}}",
     "entry": "Bot Market",
     "menuEntry": "Add from the Bot Market",
-    "browse": "Browse the Bot Market"
+    "browse": "Browse the Bot Market",
+    "searchResults": "{{count}} matching Bots",
+    "clearSearch": "Clear search",
+    "copyStarter": "Copy starter",
+    "copiedStarter": "Starter copied"
   }
 }

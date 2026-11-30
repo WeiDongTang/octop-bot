@@ -60,10 +60,19 @@
   color: var(--fn-text-primary);
   text-align: left;
   cursor: pointer;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease,
+    box-shadow 0.14s ease;
   &:hover,
   &:focus-visible {
     border-color: var(--fn-color-brand);
     background: var(--fn-bg-hover);
+  }
+  &[data-active="true"] {
+    border-color: var(--fn-color-brand);
+    background: var(--fn-bg-active);
+    box-shadow: 0 0 0 1px var(--fn-color-brand);
   }
   strong {
     font-size: 13px;

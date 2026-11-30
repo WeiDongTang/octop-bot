@@ -1,5 +1,6 @@
 package io.github.alisonxx.octopbot.ui.chat
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,7 @@ import coil3.compose.AsyncImage
 import io.github.alisonxx.octopbot.R
 import io.github.alisonxx.octopbot.model.ImageAttachment
 import io.github.alisonxx.octopbot.ui.common.chatText
+import io.github.alisonxx.octopbot.ui.common.rememberHaptics
 import io.github.alisonxx.octopbot.ui.theme.LocalPalette
 
 /** The floating pill: `+` · multiline field · mic / send / stop, with picked photos above the field. */
@@ -166,15 +168,25 @@ fun Composer(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 )
             }
+            val haptics = rememberHaptics()
             val hasContent = text.isNotBlank() || images.isNotEmpty()
             if (enabled && streaming && hasContent && !dictating) {
-                RoundAction(Icons.Rounded.Stop, stringResource(R.string.chat_stop), filled = false, onClick = onStop)
+                RoundAction(Icons.Rounded.Stop, stringResource(R.string.chat_stop), filled = false) {
+                    haptics.tap()
+                    onStop()
+                }
             }
             when {
                 !enabled -> RoundAction(Icons.Rounded.Mic, stringResource(R.string.chat_dictate), filled = false, enabled = false, onClick = {})
                 hasContent && !dictating -> RoundAction(Icons.Rounded.ArrowUpward, stringResource(R.string.chat_send), filled = true, onClick = onSend)
-                streaming -> RoundAction(Icons.Rounded.Stop, stringResource(R.string.chat_stop), filled = true, onClick = onStop)
-                else -> RoundAction(Icons.Rounded.Mic, stringResource(R.string.chat_dictate), filled = dictating, onClick = onDictate)
+                streaming -> RoundAction(Icons.Rounded.Stop, stringResource(R.string.chat_stop), filled = true) {
+                    haptics.tap()
+                    onStop()
+                }
+                else -> RoundAction(Icons.Rounded.Mic, stringResource(R.string.chat_dictate), filled = dictating) {
+                    haptics.tap()
+                    onDictate()
+                }
             }
         }
     }
@@ -183,6 +195,8 @@ fun Composer(
 @Composable
 private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, filled: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     val palette = LocalPalette.current
+    val bg by animateColorAsState(if (filled) palette.text else palette.raised, label = "composer-action-bg")
+    val tint by animateColorAsState(if (filled) palette.background else palette.text, label = "composer-action-tint")
     IconButton(
         onClick = onClick,
         enabled = enabled,
@@ -190,8 +204,8 @@ private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
             .padding(2.dp)
             .size(44.dp)
             .clip(CircleShape)
-            .background(if (filled) palette.text else palette.raised),
+            .background(bg),
     ) {
-        Icon(icon, contentDescription = label, tint = if (filled) palette.background else palette.text)
+        Icon(icon, contentDescription = label, tint = tint)
     }
 }

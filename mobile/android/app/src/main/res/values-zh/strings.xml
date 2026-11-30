@@ -142,6 +142,7 @@
     <string name="groups_name">群名</string>
     <string name="groups_name_placeholder">例如：发布小组</string>
     <string name="groups_empty">这台服务器上还没有群组。</string>
+    <string name="groups_start">用 @ 点名任意 Bot，开始群聊。</string>
     <string name="groups_placeholder">发消息，用 @ 点名</string>
     <string name="groups_info">群组信息</string>
     <string name="groups_goal">目标</string>

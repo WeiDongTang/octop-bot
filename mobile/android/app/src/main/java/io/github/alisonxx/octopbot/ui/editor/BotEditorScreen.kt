@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -132,8 +133,21 @@ fun BotEditor(
             TopBar(
                 leading = { BackButton(onCancel) },
                 trailing = {
-                    TextButton(onClick = { onSave(name, persona, look) }, enabled = valid && !saving) {
-                        Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleSmall)
+                    if (saving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.padding(end = 12.dp).size(20.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        TextButton(
+                            onClick = {
+                                haptics.tap()
+                                onSave(name, persona, look)
+                            },
+                            enabled = valid,
+                        ) {
+                            Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleSmall)
+                        }
                     }
                 },
             ) { TopBarTitle(stringResource(if (original == null) R.string.bot_new else R.string.bot_edit_title)) }
@@ -187,7 +201,10 @@ fun BotEditor(
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (selected) palette.raised else Color.Transparent)
                             .border(1.5.dp, if (selected) MaterialTheme.colorScheme.primary else palette.hairline, RoundedCornerShape(14.dp))
-                            .clickable { shape = id }
+                            .clickable {
+                                haptics.tap()
+                                shape = id
+                            }
                             .semantics {
                                 contentDescription = library.shapes[id]?.label ?: "Octopus"
                                 this.selected = selected
@@ -215,7 +232,10 @@ fun BotEditor(
                                     .clip(CircleShape)
                                     .background(fill)
                                     .border(1.dp, palette.hairline, CircleShape)
-                                    .clickable { color = ink }
+                                    .clickable {
+                                        haptics.tap()
+                                        color = ink
+                                    }
                                     .semantics {
                                         contentDescription = ink
                                         this.selected = selected

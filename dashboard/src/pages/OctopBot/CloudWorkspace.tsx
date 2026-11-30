@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Empty, Segmented, Select, Spin } from "antd";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Button, Empty, Input, Segmented, Select, Spin } from "antd";
 import {
   ArrowLeft,
   CalendarClock,
@@ -8,6 +8,7 @@ import {
   MessageSquare,
   Plus,
   RefreshCw,
+  Search,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -252,6 +253,7 @@ function Connected({
   const [cursor, setCursor] = useState<string | null>(null);
   const [active, setActive] = useState<string>();
   const [showList, setShowList] = useState(false);
+  const [filter, setFilter] = useState("");
   const [listError, setListError] = useState("");
   const [listing, setListing] = useState(false);
   const [caps, setCaps] = useState<CloudCapabilities | null>(null);
@@ -354,6 +356,13 @@ function Connected({
     setTab("chat");
   };
   const selectedBot = bots.find((b) => b.agent_id === bot);
+  const visibleSessions = useMemo(() => {
+    const query = filter.trim().toLowerCase();
+    if (!query) return sessions;
+    return sessions.filter((s) =>
+      (s.title || t("botCloud.untitled")).toLowerCase().includes(query),
+    );
+  }, [filter, sessions, t]);
   return (
     <>
       {importing && botId && importThreadId && (
@@ -415,26 +424,56 @@ function Connected({
             <Button icon={<Plus size={15} />} onClick={() => select()}>
               {t("botCloud.newChat")}
             </Button>
-            {listError && <Alert type="error" message={listError} />}
+            {sessions.length > 0 && (
+              <Input
+                size="small"
+                allowClear
+                prefix={<Search size={13} />}
+                placeholder={t("botCloud.searchChats")}
+                aria-label={t("botCloud.searchChats")}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+            )}
+            {listError && (
+              <Alert
+                type="error"
+                message={listError}
+                action={
+                  <Button size="small" onClick={() => void fetchList()}>
+                    {t("common.retry")}
+                  </Button>
+                }
+              />
+            )}
             <nav>
-              {sessions.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-current={active === s.id ? "page" : undefined}
-                  onClick={() => select(s.id)}
-                >
-                  <MessageSquare size={15} />
-                  <span>{s.title || t("botCloud.untitled")}</span>
-                </button>
-              ))}
+              {visibleSessions.map((s) => {
+                const label = s.title || t("botCloud.untitled");
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    title={label}
+                    aria-current={active === s.id ? "page" : undefined}
+                    onClick={() => select(s.id)}
+                  >
+                    <MessageSquare size={15} />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
             </nav>
             {listing ? (
               <Spin size="small" />
-            ) : cursor ? (
+            ) : cursor && !filter.trim() ? (
               <Button type="link" onClick={() => void fetchList(cursor)}>
                 {t("botCloud.more")}
               </Button>
+            ) : filter.trim() && !visibleSessions.length ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={t("botCloud.noMatchingChats")}
+              />
             ) : (
               !sessions.length &&
               !listError && (

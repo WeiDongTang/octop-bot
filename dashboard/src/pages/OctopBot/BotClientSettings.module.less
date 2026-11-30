@@ -237,7 +237,12 @@
     flex: none;
     flex-direction: row;
     overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
     padding-bottom: 8px;
+    &::-webkit-scrollbar {
+      display: none;
+    }
     h1,
     hr {
       display: none;
@@ -245,6 +250,11 @@
     button {
       flex: none;
     }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav button {
+    transition: none;
   }
 }
 .select {

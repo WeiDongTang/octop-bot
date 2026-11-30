@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Spin } from "antd";
 import { useTranslation } from "react-i18next";
 import {
   botCloudComputerApi,
@@ -184,6 +185,7 @@ export default function CloudComputerScreen({
         <div ref={host} className={styles.screen} />
         {phase !== "connected" && (
           <p className={styles.note} role="status">
+            {phase === "connecting" && <Spin size="small" />}
             {t(
               phase === "closed"
                 ? "cloudComputer.screenClosed"

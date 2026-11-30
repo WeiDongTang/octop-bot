@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Button, Input, Modal, Radio, Select, Spin } from "antd";
-import { ArrowLeft, CheckCircle2, ExternalLink, Plus } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ExternalLink,
+  Plus,
+  Search,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   ownModelKeysApi,
@@ -129,6 +135,24 @@ export default function AddModelKeyDialog({
   const [error, setError] = useState("");
   const [added, setAdded] = useState<OwnKey | null>(null);
   const [model, setModel] = useState("");
+  const [vendorQuery, setVendorQuery] = useState("");
+  const [modelQuery, setModelQuery] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    setStep("pick");
+    setMore(false);
+    setCompany(null);
+    setPlanId("");
+    setApiKey("");
+    setBaseUrl("");
+    setLabel("");
+    setError("");
+    setAdded(null);
+    setModel("");
+    setVendorQuery("");
+    setModelQuery("");
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -148,8 +172,32 @@ export default function AddModelKeyDialog({
     () => groupCompanies(catalog?.vendors ?? []),
     [catalog],
   );
+  const trimmedVendorQuery = vendorQuery.trim().toLowerCase();
+  const matchingCompanies = useMemo(() => {
+    if (!trimmedVendorQuery) return null;
+    return companies.filter((c) => {
+      const labelText = companyName(c).toLowerCase();
+      if (labelText.includes(trimmedVendorQuery)) return true;
+      if (c.id.toLowerCase().includes(trimmedVendorQuery)) return true;
+      return c.plans.some(
+        (p) =>
+          p.id.toLowerCase().includes(trimmedVendorQuery) ||
+          p.name.toLowerCase().includes(trimmedVendorQuery),
+      );
+    });
+  }, [companies, companyName, trimmedVendorQuery]);
   const featured = companies.filter((c) => FEATURED_COMPANIES.includes(c.id));
   const others = companies.filter((c) => !FEATURED_COMPANIES.includes(c.id));
+  const visibleModels = useMemo(() => {
+    const models = added?.models ?? [];
+    const query = modelQuery.trim().toLowerCase();
+    if (!query) return models;
+    return models.filter(
+      (m) =>
+        m.id.toLowerCase().includes(query) ||
+        (m.name || "").toLowerCase().includes(query),
+    );
+  }, [added, modelQuery]);
   const custom = company?.id === CUSTOM;
   const plan = company?.plans.find((p) => p.id === planId) ?? null;
 
@@ -279,15 +327,37 @@ export default function AddModelKeyDialog({
             <p className={styles.muted}>
               {t(cloud ? "botModels.add.hintCloud" : "botModels.add.hintLocal")}
             </p>
-            <div className={styles.vendorGrid}>{featured.map(tile)}</div>
-            {others.length > 0 &&
-              (more ? (
-                <div className={styles.vendorGrid}>{others.map(tile)}</div>
+            {companies.length > 8 && (
+              <Input
+                allowClear
+                prefix={<Search size={14} />}
+                placeholder={t("botModels.add.searchVendors")}
+                aria-label={t("botModels.add.searchVendors")}
+                value={vendorQuery}
+                onChange={(e) => setVendorQuery(e.target.value)}
+              />
+            )}
+            {matchingCompanies ? (
+              matchingCompanies.length > 0 ? (
+                <div className={styles.vendorGrid}>
+                  {matchingCompanies.map(tile)}
+                </div>
               ) : (
-                <Button type="link" onClick={() => setMore(true)}>
-                  {t("botModels.add.more", { count: others.length })}
-                </Button>
-              ))}
+                <p className={styles.muted}>{t("common.noData")}</p>
+              )
+            ) : (
+              <>
+                <div className={styles.vendorGrid}>{featured.map(tile)}</div>
+                {others.length > 0 &&
+                  (more ? (
+                    <div className={styles.vendorGrid}>{others.map(tile)}</div>
+                  ) : (
+                    <Button type="link" onClick={() => setMore(true)}>
+                      {t("botModels.add.more", { count: others.length })}
+                    </Button>
+                  ))}
+              </>
+            )}
             {catalog.custom_allowed && (
               <button
                 type="button"
@@ -392,6 +462,17 @@ export default function AddModelKeyDialog({
             <CheckCircle2 size={18} aria-hidden="true" />
             {t("botModels.add.found", { count: added.models.length })}
           </div>
+          {added.models.length > 6 && (
+            <Input
+              size="small"
+              allowClear
+              prefix={<Search size={13} />}
+              placeholder={t("botModels.add.searchModels")}
+              aria-label={t("botModels.add.searchModels")}
+              value={modelQuery}
+              onChange={(e) => setModelQuery(e.target.value)}
+            />
+          )}
           {added.models.length > 0 && (
             <Radio.Group
               className={styles.modelChoices}
@@ -399,7 +480,7 @@ export default function AddModelKeyDialog({
               value={model}
               onChange={(e) => setModel(e.target.value)}
             >
-              {added.models.map((m) => (
+              {visibleModels.map((m) => (
                 <Radio key={m.id} value={m.id}>
                   {m.name || m.id}
                 </Radio>

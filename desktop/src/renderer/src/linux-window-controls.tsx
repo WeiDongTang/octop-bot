@@ -50,16 +50,37 @@ export function LinuxWindowControls() {
 
   if (!shown || fullscreen) return null;
   const controls = window.octopDesktop?.windowControls;
+  const zh = navigator.language.toLowerCase().startsWith("zh");
+  const labels = zh
+    ? {
+        group: "窗口控制",
+        minimize: "最小化",
+        restore: "还原",
+        maximize: "最大化",
+        close: "关闭",
+      }
+    : {
+        group: "Window controls",
+        minimize: "Minimize",
+        restore: "Restore",
+        maximize: "Maximize",
+        close: "Close",
+      };
 
   return (
-    <div className={styles.controls} role="group" aria-label="窗口控制">
-      <button type="button" title="最小化" aria-label="最小化" onClick={() => controls?.minimize()}>
+    <div className={styles.controls} role="group" aria-label={labels.group}>
+      <button
+        type="button"
+        title={labels.minimize}
+        aria-label={labels.minimize}
+        onClick={() => controls?.minimize()}
+      >
         <CaptionGlyph kind="minimize" />
       </button>
       <button
         type="button"
-        title={maximized ? "还原" : "最大化"}
-        aria-label={maximized ? "还原" : "最大化"}
+        title={maximized ? labels.restore : labels.maximize}
+        aria-label={maximized ? labels.restore : labels.maximize}
         onClick={() => controls?.toggleMaximize()}
       >
         <CaptionGlyph kind={maximized ? "restore" : "maximize"} />
@@ -67,8 +88,8 @@ export function LinuxWindowControls() {
       <button
         type="button"
         className={styles.close}
-        title="关闭"
-        aria-label="关闭"
+        title={labels.close}
+        aria-label={labels.close}
         onClick={() => controls?.close()}
       >
         <CaptionGlyph kind="close" />

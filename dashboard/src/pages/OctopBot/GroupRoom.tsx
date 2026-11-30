@@ -20,6 +20,7 @@ import {
   ArrowUp,
   ArrowDown,
   BookOpen,
+  ChevronRight,
   Flag,
   Folder,
   Link2,
@@ -466,6 +467,40 @@ function GroupRoomView({
     }
     void upload(Array.from(transfer.files));
   };
+  const handlePaste = (event: React.ClipboardEvent) => {
+    if (sending || uploading) return;
+    const clipboard = event.clipboardData;
+    if (!clipboard) return;
+    const files: File[] = [];
+    if (clipboard.files && clipboard.files.length > 0) {
+      files.push(...Array.from(clipboard.files));
+    } else if (clipboard.items) {
+      for (const item of Array.from(clipboard.items)) {
+        if (item.kind === "file") {
+          const file = item.getAsFile();
+          if (file) files.push(file);
+        }
+      }
+    }
+    if (!files.length) return;
+    event.preventDefault();
+    void upload(files);
+  };
+  const mentionTokenFor = (bot: WorkspaceBot) =>
+    members.some(
+      (other) => other.agent_id !== bot.agent_id && other.name === bot.name,
+    )
+      ? bot.agent_id
+      : bot.name;
+  const insertMemberMention = (bot: WorkspaceBot) => {
+    const token = "@" + mentionTokenFor(bot) + " ";
+    const current = composer.read().text;
+    const next = current
+      ? current + (/\s$/.test(current) ? "" : " ") + token
+      : token;
+    setText(next);
+    input.current?.focus();
+  };
   const inputs = new Map(
     rows
       .filter((row) => row.role === "user")
@@ -534,6 +569,7 @@ function GroupRoomView({
             {bot.agent_id === group.admin_id && (
               <small>{t("octopBot.admin")}</small>
             )}
+            <ChevronRight size={14} className={groupStyles.memberArrow} />
           </button>
         ))}
       </div>
@@ -629,7 +665,36 @@ function GroupRoomView({
                   className={styles.illustratedEmpty}
                   image={<img src={emptyGroupArt} alt="" />}
                   description={t("octopBot.groupWelcome")}
-                />
+                >
+                  {members.length > 0 && (
+                    <div className={groupStyles.quickStart}>
+                      <small>{t("botGroupChat.quickMentionHint")}</small>
+                      <div className={groupStyles.quickChips}>
+                        {members.map((bot) => (
+                          <button
+                            key={bot.agent_id}
+                            type="button"
+                            className={groupStyles.quickChip}
+                            onClick={() => insertMemberMention(bot)}
+                          >
+                            <BotCharacter bot={bot} size={20} badges={false} />
+                            <span>@{bot.name}</span>
+                          </button>
+                        ))}
+                        {!goal && (
+                          <button
+                            type="button"
+                            className={groupStyles.quickChip}
+                            onClick={() => setGoalOpen(true)}
+                          >
+                            <Flag size={14} aria-hidden />
+                            <span>{t("octopBot.setGoal")}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </Empty>
               )
             )}
             {rows.map((row, index) => {
@@ -905,6 +970,20 @@ function GroupRoomView({
                       total: goal.stages.length,
                     })}
               </small>
+              {goal.status !== "draft" && goal.stages.length > 0 && (
+                <span className={groupStyles.goalTrack} aria-hidden="true">
+                  <span
+                    className={groupStyles.goalFill}
+                    style={{
+                      width: `${Math.round(
+                        (goal.stages.filter((s) => s.status === "done").length /
+                          goal.stages.length) *
+                          100,
+                      )}%`,
+                    }}
+                  />
+                </span>
+              )}
             </button>
             {goal.criteria.trim() && goal.stages.length > 0 && (
               <Button
@@ -949,6 +1028,7 @@ function GroupRoomView({
               setDragOver(false);
           }}
           onDrop={handleFileDrop}
+          onPaste={handlePaste}
         >
           {dragOver && (
             <span className={groupStyles.dropHint} role="status">
@@ -1100,13 +1180,16 @@ function GroupRoomView({
             autoSize={{ minRows: standalone ? 1 : 2, maxRows: 6 }}
             options={members.map((bot) => ({
               key: bot.agent_id,
-              value: members.some(
-                (other) =>
-                  other.agent_id !== bot.agent_id && other.name === bot.name,
-              )
-                ? bot.agent_id
-                : bot.name,
-              label: bot.name,
+              value: mentionTokenFor(bot),
+              label: (
+                <span className={groupStyles.mentionOption}>
+                  <BotCharacter bot={bot} size={20} badges={false} />
+                  <span>{bot.name}</span>
+                  {bot.agent_id === group.admin_id && (
+                    <small>{t("octopBot.admin")}</small>
+                  )}
+                </span>
+              ),
             }))}
             onPressEnter={(event) => {
               if (
@@ -1238,7 +1321,17 @@ function GroupRoomView({
             {info}
           </Drawer>
         ) : (
-          <aside className={directory.infoPanel}>{info}</aside>
+          <aside
+            className={directory.infoPanel}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !event.defaultPrevented) {
+                event.stopPropagation();
+                setDetails(false);
+              }
+            }}
+          >
+            {info}
+          </aside>
         ))}
     </div>
   );

@@ -132,6 +132,9 @@
   background: transparent;
   color: var(--bot-muted);
   cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
   &:hover,
   &:focus-visible {
     color: var(--bot-ink);
@@ -247,6 +250,15 @@
   border-radius: 50%;
   box-shadow: var(--bot-shadow);
   cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    transform 0.12s ease;
+}
+.navHeader .iconButton:active,
+.mobileList:active,
+.panelActions button:active {
+  transform: scale(0.95);
 }
 .navHeader .iconButton:hover,
 .mobileList:hover,
@@ -270,6 +282,7 @@
   border-radius: 12px;
   min-height: 51px;
   position: relative;
+  transition: background-color 0.14s ease;
 }
 .contacts section + section {
   margin-top: 13px;
@@ -483,6 +496,9 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   font: inherit;
   cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    box-shadow 0.14s ease;
 }
 .identity strong {
   font-weight: 570;
@@ -529,6 +545,9 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
 }
 .roomPill:hover {
   background: var(--bot-hover);
@@ -878,6 +897,37 @@
   color: var(--bot-muted);
   font-size: 13px;
 }
+.searchFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--bot-line);
+  background: var(--bot-rail);
+  color: var(--bot-muted);
+  font-size: 11px;
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border: 1px solid var(--bot-line);
+    border-radius: 4px;
+    background: var(--bot-card);
+    color: var(--bot-ink);
+    font-family: inherit;
+    font-size: 10px;
+    line-height: 1;
+  }
+}
 .searchResults strong {
   font-size: 13px;
   font-weight: 550;
@@ -968,5 +1018,14 @@
 @media (prefers-reduced-motion: reduce) {
   .contact[data-onboarding-new="true"] {
     animation: none;
+  }
+  .contact,
+  .identity,
+  .roomPill,
+  .directoryToggle,
+  .navHeader .iconButton,
+  .mobileList,
+  .panelActions button {
+    transition: none;
   }
 }

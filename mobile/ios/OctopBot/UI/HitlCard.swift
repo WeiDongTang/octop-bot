@@ -23,6 +23,7 @@ struct HitlCard: View {
 }
 
 private struct QuestionCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let chat: ChatSession
     let pause: HitlPause
     @State private var answers: [HitlPause.Answer] = []
@@ -32,8 +33,9 @@ private struct QuestionCard: View {
 
     private var message: String? { HitlPause.answerMessage(pause.questions, answers) }
     private var count: Int { pause.questions.count }
-    private var currentAnswered: Bool {
-        answers.indices.contains(current) && HitlPause.answerText(pause.questions[current], answers[current]) != nil
+    private var currentAnswered: Bool { isAnswered(current) }
+    private func isAnswered(_ index: Int) -> Bool {
+        answers.indices.contains(index) && HitlPause.answerText(pause.questions[index], answers[index]) != nil
     }
 
     var body: some View {
@@ -62,20 +64,47 @@ private struct QuestionCard: View {
             if collapsed {
                 Text(pause.questions[current].question).font(.footnote).foregroundStyle(Palette.secondary).lineLimit(1)
             } else {
+                if count > 1 {
+                    HStack(spacing: 6) {
+                        ForEach(0..<count, id: \.self) { index in
+                            let active = index == current
+                            let answered = isAnswered(index)
+                            Button {
+                                Haptics.tap()
+                                if reduceMotion { current = index }
+                                else { withAnimation(.snappy) { current = index } }
+                            } label: {
+                                Capsule()
+                                    .fill(active ? chat.bot.accent : (answered ? chat.bot.accent.opacity(0.45) : Palette.hairline))
+                                    .frame(width: active ? 20 : 8, height: 6)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text(verbatim: "\(index + 1)/\(count)"))
+                        }
+                    }
+                    .animation(reduceMotion ? nil : .snappy, value: current)
+                }
                 ScrollView {
                     questionView(pause.questions[current], index: current)
                         .id(current)
-                        .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
                 }
                 .frame(maxHeight: 260)
                 .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
                     if current > 0 {
-                        Button { withAnimation(.snappy) { current -= 1 } } label: { Image(systemName: "chevron.left") }
+                        Button {
+                            Haptics.tap()
+                            if reduceMotion { current -= 1 }
+                            else { withAnimation(.snappy) { current -= 1 } }
+                        } label: { Image(systemName: "chevron.left") }
                             .buttonStyle(PillButtonStyle())
                             .accessibilityLabel(Text("common.back"))
                     }
-                    Button("hitl.ask.skip") { chat.answer(pause, text: L("hitl.ask.skipMessage")) }
+                    Button("hitl.ask.skip") {
+                        Haptics.tap()
+                        chat.answer(pause, text: L("hitl.ask.skipMessage"))
+                    }
                         .buttonStyle(PillButtonStyle())
                     Spacer()
                     if current < count - 1 {
@@ -227,7 +256,10 @@ private struct ApprovalCard: View {
             .frame(maxHeight: 220)
             .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
-                Button(device ? "common.cancel" : "hitl.reject", role: .destructive) { chat.decide(pause, approve: false) }
+                Button(device ? "common.cancel" : "hitl.reject", role: .destructive) {
+                    Haptics.tap()
+                    chat.decide(pause, approve: false)
+                }
                     .buttonStyle(PillButtonStyle())
                 Spacer()
                 Button(device ? "device.confirm.ok" : "hitl.approve") {

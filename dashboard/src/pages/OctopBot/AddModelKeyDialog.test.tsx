@@ -130,4 +130,51 @@ describe("own vendor keys", () => {
     ).toBeNull();
     expect(screen.getByText("botModels.add.hintCloud")).toBeInTheDocument();
   });
+
+  it("resets back to vendor selection when reopened after adding a key", async () => {
+    vi.mocked(ownModelKeysApi.add).mockResolvedValue({
+      id: "k1",
+      vendor: "deepseek",
+      name: "DeepSeek",
+      base_url: "https://deepseek.example/v1",
+      key_hint: "****5678",
+      models: [{ id: "deepseek-chat", name: "DeepSeek Chat" }],
+      created_at: 1,
+    });
+    const { rerender } = render(
+      <AddModelKeyDialog
+        open
+        cloud={false}
+        onClose={vi.fn()}
+        onChanged={vi.fn()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "deepseek" }));
+    fireEvent.change(screen.getByLabelText("API Key"), {
+      target: { value: "sk-test" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "botModels.add.verify" }),
+    );
+    await screen.findByRole("status");
+    rerender(
+      <AddModelKeyDialog
+        open={false}
+        cloud={false}
+        onClose={vi.fn()}
+        onChanged={vi.fn()}
+      />,
+    );
+    rerender(
+      <AddModelKeyDialog
+        open
+        cloud={false}
+        onClose={vi.fn()}
+        onChanged={vi.fn()}
+      />,
+    );
+    expect(
+      await screen.findByRole("button", { name: "deepseek" }),
+    ).toBeInTheDocument();
+  });
 });

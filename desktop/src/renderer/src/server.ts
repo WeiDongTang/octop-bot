@@ -11,6 +11,8 @@ const t = zh
       checking: "正在检查…",
       cancel: "取消",
       local: "改用本机服务",
+      recentLabel: "最近连接",
+      current: "当前",
       empty: "请填写服务器地址。",
       invalid: "地址格式不对，请填写类似 https://octop.example.com 的地址。",
       insecure: "公网地址需要使用 HTTPS；局域网地址可以用 http://。",
@@ -26,6 +28,8 @@ const t = zh
       checking: "Checking…",
       cancel: "Cancel",
       local: "Use this computer's service",
+      recentLabel: "Recent servers",
+      current: "Current",
       empty: "Enter the server address.",
       invalid: "That doesn't look like an address. Try https://octop.example.com.",
       insecure: "Public addresses need HTTPS; http:// works only on your local network.",
@@ -41,6 +45,7 @@ const address = $<HTMLInputElement>("address");
 const error = $<HTMLParagraphElement>("error");
 const connect = $<HTMLButtonElement>("connect");
 const local = $<HTMLButtonElement>("local");
+const recentLabel = $<HTMLParagraphElement>("recent-label");
 const recent = $<HTMLUListElement>("recent");
 
 $("title").textContent = t.title;
@@ -49,6 +54,16 @@ address.placeholder = t.placeholder;
 connect.textContent = t.connect;
 $("cancel").textContent = t.cancel;
 local.textContent = t.local;
+recentLabel.textContent = t.recentLabel;
+
+function setBusy(busy: boolean) {
+  connect.disabled = busy;
+  local.disabled = busy;
+  connect.textContent = busy ? t.checking : t.connect;
+  for (const button of Array.from(recent.querySelectorAll<HTMLButtonElement>("button"))) {
+    button.disabled = busy;
+  }
+}
 
 $("cancel").onclick = () => bridge.close();
 document.onkeydown = (event) => {
@@ -58,20 +73,25 @@ address.oninput = () => {
   error.textContent = "";
 };
 local.onclick = () => {
-  local.disabled = true;
+  setBusy(true);
   void bridge.useLocal();
 };
 
 form.onsubmit = async (event) => {
   event.preventDefault();
-  connect.disabled = true;
-  connect.textContent = t.checking;
+  const value = address.value.trim();
+  if (!value) {
+    error.textContent = t.empty;
+    address.focus();
+    return;
+  }
+  address.value = value;
+  setBusy(true);
   error.textContent = "";
-  const result = await bridge.connect(address.value);
+  const result = await bridge.connect(value);
   if (!result.ok) {
     error.textContent = (t as Record<string, string>)[result.reason] ?? t.unreachable;
-    connect.disabled = false;
-    connect.textContent = t.connect;
+    setBusy(false);
     address.focus();
   }
 };
@@ -79,11 +99,22 @@ form.onsubmit = async (event) => {
 void bridge.state().then(({ current, recent: origins }) => {
   local.hidden = current === null;
   address.value = current ?? "";
+  recentLabel.hidden = origins.length === 0;
   for (const origin of origins) {
     const item = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = origin;
+    const text = document.createElement("span");
+    text.className = "recent-origin";
+    text.textContent = origin;
+    button.append(text);
+    if (origin === current) {
+      button.setAttribute("aria-current", "true");
+      const badge = document.createElement("span");
+      badge.className = "current-badge";
+      badge.textContent = t.current;
+      button.append(badge);
+    }
     button.onclick = () => {
       address.value = origin;
       form.requestSubmit();

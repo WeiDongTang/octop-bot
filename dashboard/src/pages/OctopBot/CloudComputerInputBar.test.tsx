@@ -29,6 +29,7 @@ describe("cloud computer input bar", () => {
     const field = screen.getByPlaceholderText("cloudComputer.inputPlaceholder");
     fireEvent.change(field, { target: { value: "你好" } });
     fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
     expect(typeText).not.toHaveBeenCalled();
     fireEvent.keyDown(field, { key: "Enter" });
     expect(typeText).toHaveBeenCalledWith("s1", "你好");

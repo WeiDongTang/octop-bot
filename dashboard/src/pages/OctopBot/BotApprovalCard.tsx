@@ -37,17 +37,26 @@ export default function BotApprovalCard({
       </header>
       <p className={styles.question}>{question}</p>
       <div className={styles.actions}>
-        {options.map((label) => (
-          <button
-            key={label}
-            type="button"
-            className={styles.action}
-            disabled={!onAnswer}
-            onClick={() => onAnswer?.(label)}
-          >
-            {label}
-          </button>
-        ))}
+        {options.map((label, index) => {
+          const isDeny = index === options.length - 1;
+          return (
+            <button
+              key={label}
+              type="button"
+              className={styles.action}
+              data-deny={isDeny || undefined}
+              disabled={!onAnswer}
+              onClick={() => onAnswer?.(label)}
+            >
+              <span>{label}</span>
+              {isDeny && onAnswer && (
+                <kbd className={styles.escHint} aria-hidden="true">
+                  {t("octopBot.escToDeny")}
+                </kbd>
+              )}
+            </button>
+          );
+        })}
       </div>
     </section>
   );

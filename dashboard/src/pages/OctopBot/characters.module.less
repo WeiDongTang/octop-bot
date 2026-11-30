@@ -125,6 +125,13 @@
   background: var(--fn-bg-active);
   border-color: transparent;
 }
+.choice:focus-visible,
+.photoChoice:focus-visible,
+.swatch:focus-visible,
+.customColor:focus-visible {
+  outline: 2px solid var(--fn-text-brand);
+  outline-offset: 2px;
+}
 .swatch {
   width: 28px;
   height: 28px;
@@ -364,5 +371,12 @@
 @keyframes pulse {
   50% {
     opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .choice,
+  .photoChoice,
+  .swatch {
+    transition: none;
   }
 }

@@ -138,17 +138,41 @@ button.rowOn {
 }
 .dots {
   display: inline-flex;
+  align-items: center;
   gap: 6px;
   margin-right: auto;
 }
-.dot {
+.dot,
+.dotBtn {
   width: 7px;
   height: 7px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
   background: color-mix(in srgb, var(--bot-muted, #7f7f7f) 35%, transparent);
 }
+.dotBtn {
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    transform 0.14s ease;
+  &:hover {
+    background: color-mix(in srgb, var(--bot-muted, #7f7f7f) 68%, transparent);
+    transform: scale(1.2);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--bot-outgoing, var(--fn-text-primary));
+    outline-offset: 2px;
+  }
+}
 .dotOn {
   background: var(--bot-muted, var(--fn-text-tertiary));
+}
+.progressCount {
+  margin-inline-start: 4px;
+  font-size: 11px;
+  color: var(--bot-muted, var(--fn-text-tertiary));
+  font-variant-numeric: tabular-nums;
 }
 
 .actions {

@@ -86,13 +86,41 @@ function ErrorPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const zh = navigator.language.toLowerCase().startsWith("zh");
+  document.documentElement.lang = zh ? "zh-CN" : "en";
+  const copy = zh
+    ? {
+        failedSuffix: "无法启动",
+        retry: "重试启动",
+        quit: "退出应用",
+        details: "技术详情",
+        copy: "复制错误信息",
+        copied: "已复制",
+        copyFailed: "复制失败",
+        desktopMeta: (name: string, v: string) => `${name} 桌面端 v${v}`,
+      }
+    : {
+        failedSuffix: "failed to start",
+        retry: "Retry",
+        quit: "Quit",
+        details: "Technical details",
+        copy: "Copy error details",
+        copied: "Copied",
+        copyFailed: "Copy failed",
+        desktopMeta: (name: string, v: string) => `${name} Desktop v${v}`,
+      };
+
   const botOnly = window.octopDesktop?.botOnly === true;
   const product = botOnly ? BOT_PRODUCT_NAME : "Octop";
-  const title = payload.title ?? `${product} 无法启动`;
+  const title = payload.title ?? `${product} ${copy.failedSuffix}`;
   const { message, detail, version } = payload;
 
   const copyLabel =
-    copyState === "copied" ? "已复制" : copyState === "failed" ? "复制失败" : "复制错误信息";
+    copyState === "copied"
+      ? copy.copied
+      : copyState === "failed"
+      ? copy.copyFailed
+      : copy.copy;
 
   const handleCopy = () => {
     const text = [title, message, detail, version ? `${product} Desktop v${version}` : ""]
@@ -119,7 +147,7 @@ function ErrorPage() {
               onClick={handleRetry}
               autoFocus
             >
-              重试启动
+              {copy.retry}
             </button>
           ) : null}
           <button
@@ -128,7 +156,7 @@ function ErrorPage() {
             onClick={() => window.close()}
             autoFocus={!canRetry}
           >
-            退出应用
+            {copy.quit}
           </button>
         </div>
 
@@ -152,7 +180,7 @@ function ErrorPage() {
                     strokeLinejoin="round"
                   />
                 </svg>
-                技术详情
+                {copy.details}
               </summary>
               <pre className={styles.detail}>{detail}</pre>
             </details>
@@ -168,7 +196,7 @@ function ErrorPage() {
         </div>
       </div>
 
-      {version ? <p className={styles.meta}>{product} 桌面端 v{version}</p> : null}
+      {version ? <p className={styles.meta}>{copy.desktopMeta(product, version)}</p> : null}
     </main>
   );
 }

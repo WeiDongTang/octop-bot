@@ -66,8 +66,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .float[data-busy] {
-    animation: none;
+  .float,
+  .float[data-busy],
+  .pill,
+  .pill[data-busy] .dot,
+  .toggle[data-busy]::after,
+  .takeHint {
+    animation: none !important;
+    transition: none !important;
   }
 }
 
@@ -108,7 +114,7 @@
     inset: 0;
     border-radius: 0;
   }
-  &:hover .starting {
+  .starting {
     position: absolute;
     inset: 0;
     display: flex;
@@ -117,9 +123,17 @@
     gap: 8px;
     color: #fff;
     font-size: 13px;
+    background: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(2px);
   }
+  &:hover .takeHint,
+  &:focus-within .takeHint {
+    opacity: 1;
+  }
+}
 
-  .takeHint {
+@media (hover: none) {
+  .view .takeHint {
     opacity: 1;
   }
 }
@@ -176,16 +190,22 @@
   .corner();
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 0;
   max-width: 280px;
-  padding: 5px 12px 5px 5px;
+  padding: 0;
   border: 1px solid var(--fn-border);
   border-radius: 999px;
   background: var(--fn-bg-elevated);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
   color: var(--fn-text-primary);
   font-size: 12px;
-  cursor: pointer;
+  cursor: default;
+  transition:
+    box-shadow 0.16s ease,
+    border-color 0.16s ease;
+  &:hover {
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18);
+  }
   &[data-busy] .dot {
     background: #22c55e;
     animation: pulse 1.6s ease-in-out infinite;
@@ -231,22 +251,22 @@
 }
 
 // Pill = open button + close button side by side.
-.pill {
-  padding: 0;
-  gap: 0;
-  cursor: default;
-}
 .pillOpen {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 5px 6px 5px 5px;
+  padding: 5px 8px 5px 5px;
   border: 0;
+  border-radius: 999px;
   background: none;
   color: inherit;
   font: inherit;
   cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--fn-text-brand);
+    outline-offset: -2px;
+  }
   &:disabled {
     cursor: default;
   }

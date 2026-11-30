@@ -217,6 +217,14 @@ function AccountUsage({ language }: { language: string }) {
             </button>
           ))}
         </div>
+        <Button
+          type="text"
+          size="small"
+          aria-label={t("common.refresh")}
+          title={t("common.refresh")}
+          icon={<RefreshCw size={14} />}
+          onClick={() => setRevision((n) => n + 1)}
+        />
       </div>
       {error ? (
         <Alert
@@ -251,7 +259,7 @@ function AccountUsage({ language }: { language: string }) {
           <ul className={styles.rows} aria-label={t("botCredits.usageTitle")}>
             {list.map((row) => (
               <li key={row.key}>
-                <span>{row.label || row.key}</span>
+                <span title={row.label || row.key}>{row.label || row.key}</span>
                 <span className={styles.bar} aria-hidden="true">
                   <span
                     style={{

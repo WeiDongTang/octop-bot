@@ -484,6 +484,7 @@ export default function BotClientSetup() {
           {wechatBind && (
             <button
               type="button"
+              className={intro.backBtn}
               onClick={() => {
                 setWechatBind("");
                 setWechatCode("");

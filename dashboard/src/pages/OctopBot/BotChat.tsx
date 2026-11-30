@@ -13,7 +13,15 @@ import {
   Switch,
 } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
-import { History, MessagesSquare, Settings2, Shield } from "lucide-react";
+import {
+  History,
+  MessagesSquare,
+  Plus,
+  Search,
+  Settings2,
+  Shield,
+  Trash2,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -27,10 +35,13 @@ import {
 } from "../../api/modules/octopThreads";
 import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
+import { useServerTimezone } from "../../hooks/useServerTimezone";
+import { formatMessageTime } from "../../utils/formatMessageTime";
 import { isBotClient } from "../../utils/desktopBridge";
 import { BOT_HOME } from "../../utils/botClientRoute";
 import { canAccessPath } from "../../utils/permissions";
 import LazyMarkdown from "../../components/Markdown/LazyMarkdown";
+import { CopyButton } from "../Chat/components/MessageTextActions";
 import { apiErrorMessage } from "../../utils/apiError";
 import EditAgentDrawer from "../Experts/components/EditAgentDrawer";
 import ChatPage from "../Chat";
@@ -53,14 +64,20 @@ import directory from "./directory.module.less";
 
 function ThreadHistory({
   agentId,
+  currentThreadId,
+  onNewChat,
   onClose,
 }: {
   agentId: string;
+  currentThreadId?: string;
+  onNewChat?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const timezone = useServerTimezone();
   const [rows, setRows] = useState<OctopThread[]>([]);
+  const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(30);
   const [hasMore, setHasMore] = useState(false);
   const loaded = useRef<{
@@ -146,9 +163,47 @@ function ThreadHistory({
       window.removeEventListener("focus", refresh);
     };
   }, []);
+  const needle = filter.trim().toLowerCase();
+  const filteredRows = needle
+    ? rows.filter((row) =>
+        (row.title || t("chatWelcome.newChat")).toLowerCase().includes(needle),
+      )
+    : rows;
   return (
-    <Drawer open onClose={onClose} title={t("octopBot.history")}>
-      <p>{t("botDirectory.privateHistoryHelp")}</p>
+    <Drawer
+      open
+      onClose={onClose}
+      title={t("octopBot.history")}
+      extra={
+        onNewChat && (
+          <Button
+            size="small"
+            type="primary"
+            icon={<Plus size={14} />}
+            onClick={() => {
+              onClose();
+              onNewChat();
+            }}
+          >
+            {t("botDirectory.newPrivateChat")}
+          </Button>
+        )
+      }
+    >
+      <p className={styles.historyHelp}>
+        {t("botDirectory.privateHistoryHelp")}
+      </p>
+      {(rows.length > 0 || filter) && (
+        <Input
+          allowClear
+          className={styles.historyFilter}
+          prefix={<Search size={14} />}
+          placeholder={t("botDirectory.filterHistory")}
+          aria-label={t("botDirectory.filterHistory")}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      )}
       {error && (
         <Alert
           type="error"
@@ -167,30 +222,69 @@ function ThreadHistory({
       <List
         loading={loading && rows.length === 0}
         rowKey="thread_id"
-        dataSource={rows}
-        renderItem={(row) => (
-          <List.Item>
-            <Button
-              className={styles.historyItem}
-              type="text"
-              onClick={() => {
-                navigate(
-                  BOT_HOME +
-                    "/bots/" +
-                    encodeURIComponent(agentId) +
-                    "/" +
-                    encodeURIComponent(row.thread_id),
-                );
-                onClose();
-              }}
-            >
-              {row.title || t("chatWelcome.newChat")}
-            </Button>
-          </List.Item>
-        )}
+        dataSource={filteredRows}
+        locale={{
+          emptyText: (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={t(
+                needle
+                  ? "botDirectory.noFilteredHistory"
+                  : "botDirectory.noHistory",
+              )}
+            />
+          ),
+        }}
+        renderItem={(row) => {
+          const isCurrent = Boolean(
+            currentThreadId && row.thread_id === currentThreadId,
+          );
+          const rawTs = row.last_active || row.created_at;
+          const timeText =
+            typeof rawTs === "number" && Number.isFinite(rawTs) && rawTs > 0
+              ? formatMessageTime(rawTs > 1e12 ? rawTs : rawTs * 1000, timezone)
+              : "";
+          return (
+            <List.Item className={styles.historyRow}>
+              <Button
+                className={styles.historyItem}
+                data-current={isCurrent || undefined}
+                aria-current={isCurrent ? "page" : undefined}
+                type="text"
+                block
+                onClick={() => {
+                  navigate(
+                    BOT_HOME +
+                      "/bots/" +
+                      encodeURIComponent(agentId) +
+                      "/" +
+                      encodeURIComponent(row.thread_id),
+                  );
+                  onClose();
+                }}
+              >
+                <span className={styles.historyMeta}>
+                  <span className={styles.historyTitle}>
+                    {row.title || t("chatWelcome.newChat")}
+                  </span>
+                  {isCurrent && (
+                    <span className={styles.historyCurrent}>
+                      {t("botDirectory.currentThread")}
+                    </span>
+                  )}
+                </span>
+                {timeText && (
+                  <small className={styles.historyTime}>{timeText}</small>
+                )}
+              </Button>
+            </List.Item>
+          );
+        }}
       />
       {hasMore && (
         <Button
+          block
+          className={styles.historyMore}
           loading={loading}
           onClick={() => setLimit((value) => value + 30)}
         >
@@ -216,6 +310,7 @@ export default function BotChat({
   inGroup,
   onChanged,
   onDelete,
+  onNewChat,
   composerTop,
 }: {
   bot: WorkspaceBot;
@@ -227,6 +322,7 @@ export default function BotChat({
   inGroup: boolean;
   onChanged: () => void;
   onDelete: () => void;
+  onNewChat?: () => void;
   /** Onboarding guide shown above the composer. */
   composerTop?: React.ReactNode;
 }) {
@@ -255,8 +351,17 @@ export default function BotChat({
   const [busy, setBusy] = useState(false);
   const stamp = useRef(0);
   const sideInput = useRef<TextAreaRef>(null);
+  const sideEnd = useRef<HTMLDivElement>(null);
   const snapshot = useRef<number>();
   const insertReference = useRef<(text: string) => void>();
+  useEffect(() => {
+    if (panel === "side" && turns.length > 0) {
+      sideEnd.current?.scrollIntoView?.({
+        block: "nearest",
+        behavior: "smooth",
+      });
+    }
+  }, [panel, turns]);
   // Side answers remain scoped to the thread whose snapshot was used.
   useEffect(() => {
     const generation = ++stamp.current;
@@ -558,6 +663,8 @@ export default function BotChat({
         <ThreadHistory
           key={bot.agent_id}
           agentId={bot.agent_id}
+          currentThreadId={threadId}
+          onNewChat={onNewChat}
           onClose={() => setPanel(null)}
         />
       )}
@@ -655,16 +762,39 @@ export default function BotChat({
           onClose={() => setPanel(null)}
           width={420}
           mask={false}
+          extra={
+            turns.length > 0 && (
+              <Button
+                type="text"
+                size="small"
+                disabled={busy}
+                icon={<Trash2 size={14} />}
+                onClick={() => {
+                  setTurns([]);
+                  snapshot.current = undefined;
+                }}
+              >
+                {t("octopBot.sideClear")}
+              </Button>
+            )
+          }
         >
-          {!threadId && (
+          {!threadId ? (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
               description={t("octopBot.sideNeedsThread")}
             />
+          ) : (
+            turns.length === 0 && (
+              <p className={styles.sideEmpty}>{t("octopBot.sideEmpty")}</p>
+            )
           )}
           {turns.map((turn, index) => (
             <div key={index} className={styles.sideTurn}>
-              <strong>{turn.question}</strong>
+              <div className={styles.sideQuestion}>
+                <strong>{turn.question}</strong>
+                {turn.answer && <CopyButton text={turn.answer} />}
+              </div>
               {turn.error ? (
                 <Alert
                   type="error"
@@ -685,14 +815,17 @@ export default function BotChat({
                   }
                 />
               ) : turn.answer ? (
-                <LazyMarkdown content={turn.answer} />
+                <div className={styles.sideAnswer}>
+                  <LazyMarkdown content={turn.answer} />
+                </div>
               ) : (
                 <Spin size="small" />
               )}
             </div>
           ))}
+          <div ref={sideEnd} />
           {threadId && (
-            <>
+            <div className={styles.sideComposer}>
               <Input.TextArea
                 ref={sideInput}
                 value={draft}
@@ -713,19 +846,24 @@ export default function BotChat({
                   }
                 }}
               />
-              <Button
-                className={styles.sideSend}
-                type="primary"
-                loading={busy}
-                disabled={!draft.trim()}
-                onClick={() => {
-                  sideInput.current?.focus();
-                  void ask(draft);
-                }}
-              >
-                {t("octopBot.send")}
-              </Button>
-            </>
+              <div className={styles.sideActions}>
+                <small className={styles.muted}>
+                  {t("octopBot.sideShortcut")}
+                </small>
+                <Button
+                  className={styles.sideSend}
+                  type="primary"
+                  loading={busy}
+                  disabled={!draft.trim()}
+                  onClick={() => {
+                    sideInput.current?.focus();
+                    void ask(draft);
+                  }}
+                >
+                  {t("octopBot.send")}
+                </Button>
+              </div>
+            </div>
           )}
         </Drawer>
       )}

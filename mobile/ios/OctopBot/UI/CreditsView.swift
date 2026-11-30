@@ -227,13 +227,15 @@ struct CreditsView: View {
         }
         if case .loaded(let byBot, let byModel) = usage, byBot.totalTokens > 0 || byBot.modelCalls > 0 {
             if !byBot.buckets.isEmpty {
+                let topBot = byBot.buckets.map(\.totalTokens).max() ?? 0
                 Section("usage.byBot") {
-                    ForEach(byBot.buckets) { bucket in count(verbatim: bucket.label, bucket.totalTokens) }
+                    ForEach(byBot.buckets) { bucket in bucketRow(title: bucket.label, value: bucket.totalTokens, max: topBot) }
                 }
             }
             if !byModel.buckets.isEmpty {
+                let topModel = byModel.buckets.map(\.totalTokens).max() ?? 0
                 Section("usage.byModel") {
-                    ForEach(byModel.buckets) { bucket in count(verbatim: bucket.label, bucket.totalTokens) }
+                    ForEach(byModel.buckets) { bucket in bucketRow(title: bucket.label, value: bucket.totalTokens, max: topModel) }
                 }
             }
         }
@@ -247,12 +249,26 @@ struct CreditsView: View {
         }
     }
 
-    private func count(verbatim title: String, _ value: Int) -> some View {
-        LabeledContent {
-            Text(verbatim: LynxceBackend.formatCount(value)).monospacedDigit()
-        } label: {
-            Text(verbatim: title).lineLimit(1)
+    private func bucketRow(title: String, value: Int, max top: Int) -> some View {
+        let ratio = top > 0 ? Swift.max(0.03, Double(value) / Double(top)) : 0
+        return VStack(alignment: .leading, spacing: 6) {
+            LabeledContent {
+                Text(verbatim: LynxceBackend.formatCount(value)).monospacedDigit()
+            } label: {
+                Text(verbatim: title).lineLimit(1)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Palette.hairline)
+                    Capsule()
+                        .fill(Palette.text.opacity(0.72))
+                        .frame(width: geo.size.width * ratio)
+                }
+            }
+            .frame(height: 4)
+            .accessibilityHidden(true)
         }
+        .padding(.vertical, 2)
     }
 }
 

@@ -158,4 +158,35 @@ describe("Bot market", () => {
       "/octop-bot/bots/NEW123",
     );
   });
+
+  it("searches by category name, focuses search on '/', and copies a detail starter", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    renderAt("/octop-bot/market");
+    await screen.findAllByText("Store Daily Brief");
+    const search = screen.getByPlaceholderText("botMarket.search");
+    fireEvent.keyDown(window, { key: "/" });
+    expect(document.activeElement).toBe(search);
+
+    fireEvent.change(search, { target: { value: "Engineering" } });
+    expect(screen.getByText("Code Reviewer")).toBeInTheDocument();
+    expect(screen.queryByText("Store Daily Brief")).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "botMarket.clearSearch" }),
+    );
+    expect(search).toHaveValue("");
+
+    renderAt("/octop-bot/market/store-daily-brief");
+    const starter = await screen.findByRole("button", {
+      name: "Write me a brief",
+    });
+    fireEvent.click(starter);
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("Write me a brief"),
+    );
+  });
 });

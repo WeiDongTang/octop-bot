@@ -192,9 +192,20 @@ fun Directory(
 ) {
     val palette = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
-    val bots = Previews.directoryOrder(state.bots, state.previews)
-        .filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
-    val groups = state.groups.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+    val trimmedQuery = query.trim()
+    val bots = Previews.directoryOrder(state.bots, state.previews).filter { bot ->
+        trimmedQuery.isEmpty() ||
+            bot.name.contains(trimmedQuery, ignoreCase = true) ||
+            bot.subtitle?.contains(trimmedQuery, ignoreCase = true) == true ||
+            state.previews[bot.id]?.text?.contains(trimmedQuery, ignoreCase = true) == true
+    }
+    val groups = state.groups.filter { group ->
+        trimmedQuery.isEmpty() ||
+            group.name.contains(trimmedQuery, ignoreCase = true) ||
+            group.memberIds.any { id ->
+                state.bots.firstOrNull { it.id == id }?.name?.contains(trimmedQuery, ignoreCase = true) == true
+            }
+    }
     var deleting by remember { mutableStateOf<BotProfile?>(null) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -541,9 +552,15 @@ private fun GroupRow(group: GroupSummary, members: List<BotProfile>, onClick: ()
         Column(Modifier.weight(1f)) {
             Text(group.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                pluralStringResource(R.plurals.groups_member_count, group.memberIds.size, group.memberIds.size),
+                if (members.isNotEmpty()) {
+                    members.joinToString(" · ") { it.name }
+                } else {
+                    pluralStringResource(R.plurals.groups_member_count, group.memberIds.size, group.memberIds.size)
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

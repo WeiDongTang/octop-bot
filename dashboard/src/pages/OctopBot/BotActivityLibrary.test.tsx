@@ -208,6 +208,32 @@ describe("Bot profile library", () => {
     );
     expect(fileIcon({ name: "blob.bin", mime: null }).displayName).toBe("File");
   });
+
+  it("filters library files by filename when more than four files exist", async () => {
+    vi.mocked(botProfileApi.upcoming).mockResolvedValue({
+      timezone: "UTC",
+      jobs: [],
+    });
+    vi.mocked(botProfileApi.library).mockResolvedValue({
+      files: [
+        file("alpha.pdf", "today"),
+        file("beta.csv", "today"),
+        file("gamma.md", "week"),
+        file("delta.xlsx", "week"),
+        file("epsilon.txt", "older"),
+      ],
+    });
+    render(<BotActivityLibrary agentId="writer" canToggle />);
+    fireEvent.click(screen.getByText("botProfile.library"));
+    const search = await screen.findByRole("textbox", {
+      name: "botProfile.searchFiles",
+    });
+    fireEvent.change(search, { target: { value: "delta" } });
+    expect(screen.getByText("delta.xlsx")).toBeInTheDocument();
+    expect(screen.queryByText("alpha.pdf")).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "missing" } });
+    expect(screen.getByText("botProfile.noMatchingFiles")).toBeInTheDocument();
+  });
 });
 
 describe.each(["activity", "library"] as const)(

@@ -32,4 +32,18 @@ describe("GroupMemory", () => {
     ).toHaveValue("Remember the brief");
     expect(screen.queryByText("offline")).toBeNull();
   });
+
+  it("tracks unsaved changes and saves on Ctrl+S", async () => {
+    const onClose = vi.fn();
+    vi.mocked(octopBotApi.memory).mockResolvedValue({ text: "Initial" });
+    vi.mocked(octopBotApi.saveMemory).mockResolvedValue({ text: "Updated" });
+    render(<GroupMemory id="room" onClose={onClose} />);
+    const box = await screen.findByRole("textbox", {
+      name: "octopBot.groupMemory",
+    });
+    fireEvent.change(box, { target: { value: "Updated" } });
+    expect(screen.getByText("botGroupChat.memoryUnsaved")).toBeInTheDocument();
+    fireEvent.keyDown(box, { key: "s", ctrlKey: true });
+    expect(octopBotApi.saveMemory).toHaveBeenCalledWith("Updated", "room");
+  });
 });

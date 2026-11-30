@@ -1,5 +1,6 @@
 package io.github.alisonxx.octopbot.ui.chat
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,6 +61,7 @@ import io.github.alisonxx.octopbot.model.HitlAction
 import io.github.alisonxx.octopbot.model.HitlAnswer
 import io.github.alisonxx.octopbot.model.HitlQuestion
 import io.github.alisonxx.octopbot.model.HitlRequest
+import io.github.alisonxx.octopbot.ui.common.rememberHaptics
 import io.github.alisonxx.octopbot.ui.theme.LocalPalette
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -113,6 +116,13 @@ class HitlCardState(val request: HitlRequest) {
     fun previous() {
         if (page > 0) page--
     }
+
+    fun goTo(index: Int) {
+        if (index in pages.indices) page = index
+    }
+
+    fun isPageAnswered(index: Int): Boolean =
+        pages.getOrNull(index)?.let { (a, q) -> !answer(a, q).isEmpty } ?: false
 }
 
 class HitlCardActions(
@@ -130,6 +140,7 @@ class HitlCardActions(
 @Composable
 fun HitlCard(botName: String, card: HitlCardState, actions: HitlCardActions, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
+    val haptics = rememberHaptics()
     val request = card.request
     val scope = rememberCoroutineScope()
     var advance by remember { mutableStateOf<Job?>(null) }
@@ -141,6 +152,7 @@ fun HitlCard(botName: String, card: HitlCardState, actions: HitlCardActions, mod
             .clip(RoundedCornerShape(24.dp))
             .background(palette.surface)
             .border(1.dp, palette.hairline, RoundedCornerShape(24.dp))
+            .animateContentSize()
             .padding(bottom = if (card.collapsed) 0.dp else 12.dp),
     ) {
         Row(
@@ -196,6 +208,36 @@ fun HitlCard(botName: String, card: HitlCardState, actions: HitlCardActions, mod
             }
         }
         if (card.collapsed) return@Column
+        if (request.isQuestion && card.pages.size > 1) {
+            Row(
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                card.pages.indices.forEach { index ->
+                    val active = index == card.page
+                    val answered = card.isPageAnswered(index)
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                advance?.cancel()
+                                haptics.tap()
+                                card.goTo(index)
+                            }
+                            .width(if (active) 20.dp else 8.dp)
+                            .height(6.dp)
+                            .background(
+                                when {
+                                    active -> MaterialTheme.colorScheme.primary
+                                    answered -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                    else -> palette.hairline
+                                },
+                            ),
+                    )
+                }
+            }
+        }
         Column(
             Modifier
                 .heightIn(max = 300.dp)
@@ -208,6 +250,7 @@ fun HitlCard(botName: String, card: HitlCardState, actions: HitlCardActions, mod
                     // Keyed by page so each question starts at its own top.
                     key(card.page) {
                         QuestionBlock(currentQuestion, card, current.first, current.second) { picked ->
+                            haptics.tap()
                             // A single choice moves on by itself.
                             advance?.cancel()
                             if (picked && !currentQuestion.multiSelect && !card.isLastPage) {
@@ -232,7 +275,7 @@ fun HitlCard(botName: String, card: HitlCardState, actions: HitlCardActions, mod
             if (request.isQuestion) {
                 if (card.page > 0) {
                     IconButton(
-                        onClick = { advance?.cancel(); card.previous() },
+                        onClick = { advance?.cancel(); haptics.tap(); card.previous() },
                         modifier = Modifier.size(38.dp).clip(CircleShape).background(palette.raised),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = stringResource(R.string.common_back))
@@ -245,6 +288,7 @@ fun HitlCard(botName: String, card: HitlCardState, actions: HitlCardActions, mod
                 } else {
                     Pill(stringResource(R.string.hitl_next), filled = true, enabled = card.pageAnswered) {
                         advance?.cancel()
+                        haptics.tap()
                         card.next()
                     }
                 }

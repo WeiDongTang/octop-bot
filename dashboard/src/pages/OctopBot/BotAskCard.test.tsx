@@ -129,4 +129,34 @@ describe("BotAskCard", () => {
     ]);
     expect(parseAskAnswers(questions, "You decide")).toBeNull();
   });
+
+  it("supports A-H keyboard shortcuts and clickable progress dots", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(
+      <BotAskCard questions={questions} onSubmit={onSubmit} />,
+    );
+    const card = container.querySelector('[data-bot-ask="open"]')!;
+    fireEvent.keyDown(card, { key: "b" });
+    expect(screen.getByRole("radio", { name: "Next weekend" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    // Now on page 2 (multi-select): press '1' and 'B' to toggle both options.
+    fireEvent.keyDown(card, { key: "1" });
+    fireEvent.keyDown(card, { key: "B" });
+    expect(screen.getByRole("checkbox", { name: "Noodles" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.getByRole("checkbox", { name: "Tea" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    // Jump directly to page 1 via progress dot button.
+    fireEvent.click(screen.getByRole("button", { name: "1 / 3" }));
+    expect(screen.getByRole("radio", { name: "Next weekend" })).toBeVisible();
+  });
 });

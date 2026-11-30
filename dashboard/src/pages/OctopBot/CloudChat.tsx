@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Input, Popconfirm, Spin } from "antd";
-import { ArrowUp, Cloud, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowUp, Cloud, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   botCloudApi,
@@ -8,6 +8,7 @@ import {
 } from "../../api/modules/botCloud";
 import type { WorkspaceBot } from "../../api/modules/octopBot";
 import LazyMarkdown from "../../components/Markdown/LazyMarkdown";
+import { CopyButton } from "../Chat/components/MessageTextActions";
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 import { formatMessageTime } from "../../utils/formatMessageTime";
 import { apiErrorMessage } from "../../utils/apiError";
@@ -36,6 +37,7 @@ export default function CloudChat({
   const [sendError, setSendError] = useState("");
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [away, setAway] = useState(false);
   const requestRef = useRef<{ body: string; id: string }>();
   const submitLock = useRef(false);
   const cancellation = useRef<{ task: string; request: string }>();
@@ -117,6 +119,7 @@ export default function CloudChat({
       setText("");
       requestRef.current = undefined;
       follow.current = true;
+      setAway(false);
       if (sessionId === task.session_id) await load();
       if (mounted.current) onAccepted(task.session_id);
     } catch (err) {
@@ -151,6 +154,12 @@ export default function CloudChat({
     }
   }
   const tasks = data?.tasks || [];
+  const jumpToLatest = () => {
+    const el = timeline.current;
+    follow.current = true;
+    setAway(false);
+    el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  };
   return (
     <>
       {error && (
@@ -165,93 +174,125 @@ export default function CloudChat({
           }
         />
       )}
-      <div
-        className={styles.timeline}
-        ref={timeline}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          follow.current =
-            el.scrollHeight - el.clientHeight - el.scrollTop < 70;
-        }}
-      >
-        {sessionId && !data && !error ? (
-          <Spin />
-        ) : !sessionId ? (
-          <div className={styles.welcome}>
-            <BotCharacter
-              bot={bot}
-              look={
-                bot ? undefined : { ...octopCharacter, source: "character" }
-              }
-              size={72}
-              badges={false}
-            />
-            <h3>{bot?.name || t("botCloud.defaultBot")}</h3>
-            <p>{t("botCloud.startHint")}</p>
-          </div>
-        ) : null}
-        {data?.items.map((m, i) => (
-          <article
-            className={styles.message}
-            data-role={m.role}
-            key={(m.created_at || "") + "-" + i}
-          >
-            <header>
-              {t(m.role === "user" ? "octopBot.you" : "botCloud.defaultBot")}
-              {m.created_at && (
-                <time dateTime={m.created_at}>
-                  {formatMessageTime(Date.parse(m.created_at), timezone)}
-                </time>
-              )}
-            </header>
-            <LazyMarkdown content={m.content} />
-          </article>
-        ))}
-        {tasks
-          .filter(
-            (task) =>
-              task.status !== "completed" ||
-              (task.result &&
-                !data?.items.some(
-                  (m) =>
-                    m.role === "assistant" &&
-                    (m.task_id === task.id || m.content === task.result),
-                )),
-          )
-          .map((task) => (
-            <section className={styles.taskState} key={task.id}>
-              <div>
-                <Cloud size={15} />
-                <strong>
-                  {t("botCloud.status." + task.status, {
-                    defaultValue: task.status,
-                  })}
-                </strong>
-              </div>
-              {ongoing?.id === task.id && (
-                <Popconfirm
-                  title={t("botCloud.stopConfirm")}
-                  onConfirm={() => void stopTask(task.id)}
-                  okText={t("botCloud.stop")}
-                >
-                  <Button disabled={sending} size="small">
-                    {t("botCloud.stop")}
-                  </Button>
-                </Popconfirm>
-              )}
-              {task.error && <p>{task.error}</p>}
-              {task.status === "completed" && task.result && (
-                <LazyMarkdown content={task.result} />
-              )}
-              {task.can_answer ? (
-                <p>{task.question || t("botCloud.answer")}</p>
-              ) : (
-                task.status === "waiting_user" && (
-                  <p>{t("botCloud.handleInLynxce")}</p>
-                )
-              )}
-            </section>
+      <div className={styles.timelineWrap}>
+        <div
+          className={styles.timeline}
+          ref={timeline}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            const nearBottom =
+              el.scrollHeight - el.clientHeight - el.scrollTop < 70;
+            follow.current = nearBottom;
+            setAway(!nearBottom);
+          }}
+        >
+          {sessionId && !data && !error ? (
+            <Spin />
+          ) : !sessionId ? (
+            <div className={styles.welcome}>
+              <BotCharacter
+                bot={bot}
+                look={
+                  bot ? undefined : { ...octopCharacter, source: "character" }
+                }
+                size={72}
+                badges={false}
+              />
+              <h3>{bot?.name || t("botCloud.defaultBot")}</h3>
+              <p>{t("botCloud.startHint")}</p>
+            </div>
+          ) : null}
+          {data?.items.map((m, i) => (
+            <article
+              className={styles.message}
+              data-role={m.role}
+              key={(m.created_at || "") + "-" + i}
+            >
+              <header>
+                <span>
+                  {t(
+                    m.role === "user" ? "octopBot.you" : "botCloud.defaultBot",
+                  )}
+                </span>
+                {m.created_at && (
+                  <time dateTime={m.created_at}>
+                    {formatMessageTime(Date.parse(m.created_at), timezone)}
+                  </time>
+                )}
+                {m.content && (
+                  <span className={styles.msgCopy}>
+                    <CopyButton text={m.content} />
+                  </span>
+                )}
+              </header>
+              <LazyMarkdown content={m.content} />
+            </article>
           ))}
+          {tasks
+            .filter(
+              (task) =>
+                task.status !== "completed" ||
+                (task.result &&
+                  !data?.items.some(
+                    (m) =>
+                      m.role === "assistant" &&
+                      (m.task_id === task.id || m.content === task.result),
+                  )),
+            )
+            .map((task) => (
+              <section
+                className={styles.taskState}
+                data-live={ongoing?.id === task.id || undefined}
+                key={task.id}
+              >
+                <div>
+                  <Cloud size={15} />
+                  <strong>
+                    {t("botCloud.status." + task.status, {
+                      defaultValue: task.status,
+                    })}
+                  </strong>
+                  {ongoing?.id === task.id && (
+                    <span className={styles.liveDot} aria-hidden="true" />
+                  )}
+                </div>
+                {ongoing?.id === task.id && (
+                  <Popconfirm
+                    title={t("botCloud.stopConfirm")}
+                    onConfirm={() => void stopTask(task.id)}
+                    okText={t("botCloud.stop")}
+                  >
+                    <Button disabled={sending} size="small">
+                      {t("botCloud.stop")}
+                    </Button>
+                  </Popconfirm>
+                )}
+                {task.error && <p>{task.error}</p>}
+                {task.status === "completed" && task.result && (
+                  <LazyMarkdown content={task.result} />
+                )}
+                {task.can_answer ? (
+                  <p>{task.question || t("botCloud.answer")}</p>
+                ) : (
+                  task.status === "waiting_user" && (
+                    <p>{t("botCloud.handleInLynxce")}</p>
+                  )
+                )}
+              </section>
+            ))}
+        </div>
+        {away && (
+          <Button
+            className={styles.jumpLatest}
+            shape="round"
+            size="small"
+            icon={<ArrowDown size={14} />}
+            aria-label={t("botCloud.jumpLatest")}
+            onClick={jumpToLatest}
+          >
+            {t("botCloud.jumpLatest")}
+          </Button>
+        )}
       </div>
       <form
         className={styles.composer}
@@ -271,11 +312,8 @@ export default function CloudChat({
           )}
           autoSize={{ minRows: 2, maxRows: 6 }}
           onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.key === "Enter" && (!e.shiftKey || e.metaKey || e.ctrlKey)) {
               e.preventDefault();
               void submit();
             }

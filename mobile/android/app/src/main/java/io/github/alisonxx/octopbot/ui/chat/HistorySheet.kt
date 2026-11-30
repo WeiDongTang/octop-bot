@@ -48,6 +48,7 @@ import io.github.alisonxx.octopbot.model.ConversationSummary
 import io.github.alisonxx.octopbot.model.Timeline
 import io.github.alisonxx.octopbot.ui.common.SearchField
 import io.github.alisonxx.octopbot.ui.common.relativeTime
+import io.github.alisonxx.octopbot.ui.common.rememberHaptics
 import io.github.alisonxx.octopbot.ui.theme.LocalPalette
 import java.time.ZoneId
 
@@ -66,6 +67,7 @@ fun HistorySheet(
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPalette.current
+    val haptics = rememberHaptics()
     var query by rememberSaveable { mutableStateOf("") }
     val sections = remember(conversations, query) {
         Timeline.group(conversations, query, System.currentTimeMillis(), ZoneId.systemDefault())
@@ -94,7 +96,10 @@ fun HistorySheet(
                     Modifier
                         .clip(CircleShape)
                         .background(palette.text)
-                        .clickable(onClick = onNewChat)
+                        .clickable {
+                            haptics.tap()
+                            onNewChat()
+                        }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -154,11 +159,17 @@ private fun sectionTitle(section: Timeline.Section): Int = when (section) {
 @Composable
 private fun ConversationRow(conversation: ConversationSummary, selected: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
     val palette = LocalPalette.current
+    val haptics = rememberHaptics()
     val dismiss = rememberSwipeToDismissBoxState()
     SwipeToDismissBox(
         state = dismiss,
         enableDismissFromStartToEnd = false,
-        onDismiss = { if (it == SwipeToDismissBoxValue.EndToStart) onDelete() },
+        onDismiss = {
+            if (it == SwipeToDismissBoxValue.EndToStart) {
+                haptics.tap()
+                onDelete()
+            }
+        },
         backgroundContent = {
             Box(
                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.error).padding(horizontal = 24.dp),

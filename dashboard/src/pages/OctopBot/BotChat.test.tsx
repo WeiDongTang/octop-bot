@@ -216,4 +216,40 @@ describe("BotChat panels", () => {
     await waitFor(() => expect(box).toHaveValue("总结"));
     expect(octopBotApi.side).not.toHaveBeenCalled();
   });
+
+  it("filters history conversations and marks the current thread", async () => {
+    vi.mocked(octopThreadsApi.list).mockResolvedValue([
+      { thread_id: "t1", title: "Weekly report" } as never,
+      { thread_id: "t2", title: "Travel plan" } as never,
+    ]);
+    chat("t1");
+    fireEvent.click(screen.getByRole("button", { name: "octopBot.history" }));
+    await screen.findByText("Weekly report");
+    expect(
+      screen.getByRole("button", { name: /Weekly report/ }),
+    ).toHaveAttribute("aria-current", "page");
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "botDirectory.filterHistory" }),
+      { target: { value: "travel" } },
+    );
+    expect(screen.queryByText("Weekly report")).toBeNull();
+    expect(screen.getByText("Travel plan")).toBeInTheDocument();
+  });
+
+  it("clears side chat history when Clear is clicked", async () => {
+    vi.mocked(octopBotApi.side).mockResolvedValue({
+      answer: "Done",
+      snapshot_seq: 1,
+    });
+    chat("thread-1");
+    fireEvent.click(screen.getByRole("button", { name: "octopBot.side" }));
+    const box = await screen.findByRole("textbox", {
+      name: "octopBot.sidePrompt",
+    });
+    fireEvent.change(box, { target: { value: "Check" } });
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    await screen.findByText("Done");
+    fireEvent.click(screen.getByRole("button", { name: "octopBot.sideClear" }));
+    expect(screen.queryByText("Done")).toBeNull();
+  });
 });

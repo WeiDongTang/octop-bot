@@ -2,9 +2,11 @@ package io.github.alisonxx.octopbot.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -139,7 +142,7 @@ fun Credits(
                     }
                 }
 
-                usage?.let { UsageSection(it) }
+                usage?.let { UsageSection(it, onRetry = onRefresh) }
 
                 Text(
                     stringResource(R.string.credits_footer),
@@ -153,7 +156,7 @@ fun Credits(
 }
 
 @Composable
-private fun UsageSection(usage: UsageState) {
+private fun UsageSection(usage: UsageState, onRetry: () -> Unit) {
     val palette = LocalPalette.current
     Text(
         stringResource(R.string.credits_usage_title),
@@ -169,7 +172,18 @@ private fun UsageSection(usage: UsageState) {
                 Modifier.fillMaxWidth().padding(20.dp),
                 horizontalArrangement = Arrangement.Center,
             ) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
-            byBot == null && byModel == null -> UsageNote(stringResource(R.string.credits_usage_failed))
+            byBot == null && byModel == null -> Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.credits_usage_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.secondary,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_retry)) }
+            }
             else -> {
                 val totals = byBot ?: byModel!!
                 Row(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -184,7 +198,18 @@ private fun UsageSection(usage: UsageState) {
                     byModel?.let { UsageBuckets(stringResource(R.string.credits_usage_by_model), it.buckets) }
                     if (usage.failed) {
                         Divider()
-                        UsageNote(stringResource(R.string.credits_usage_failed))
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(R.string.credits_usage_failed),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.secondary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_retry)) }
+                        }
                     }
                 }
             }
@@ -219,16 +244,39 @@ private fun UsageBuckets(title: String, buckets: List<ServerProtocol.UsageBucket
         UsageNote(stringResource(R.string.credits_usage_empty))
         return
     }
+    val top = buckets.maxOfOrNull { it.totalTokens } ?: 0L
     buckets.forEach { bucket ->
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                bucket.label,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Text(tokens(bucket.totalTokens), style = MaterialTheme.typography.bodyLarge, color = palette.secondary)
+        val ratio = if (top > 0L) (bucket.totalTokens.toFloat() / top.toFloat()).coerceIn(0.03f, 1f) else 0f
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    bucket.label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(tokens(bucket.totalTokens), style = MaterialTheme.typography.bodyLarge, color = palette.secondary)
+            }
+            if (ratio > 0f) {
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(palette.hairline),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(ratio)
+                            .clip(CircleShape)
+                            .background(palette.text.copy(alpha = 0.72f)),
+                    )
+                }
+            }
         }
     }
     Spacer(Modifier.height(6.dp))

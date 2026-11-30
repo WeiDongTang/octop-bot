@@ -269,13 +269,20 @@ struct HomeView: View {
     private var shownBots: [BotProfile] {
         let text = query.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return model.orderedBots }
-        return model.orderedBots.filter { $0.name.localizedCaseInsensitiveContains(text) || ($0.subtitle ?? "").localizedCaseInsensitiveContains(text) }
+        return model.orderedBots.filter {
+            $0.name.localizedCaseInsensitiveContains(text)
+                || ($0.subtitle ?? "").localizedCaseInsensitiveContains(text)
+                || (model.previews[$0.id]?.text ?? "").localizedCaseInsensitiveContains(text)
+        }
     }
 
     private var shownGroups: [GroupSummary] {
         let text = query.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return model.groups }
-        return model.groups.filter { $0.name.localizedCaseInsensitiveContains(text) }
+        return model.groups.filter {
+            $0.name.localizedCaseInsensitiveContains(text)
+                || $0.members.contains { $0.name.localizedCaseInsensitiveContains(text) }
+        }
     }
 
     @ViewBuilder

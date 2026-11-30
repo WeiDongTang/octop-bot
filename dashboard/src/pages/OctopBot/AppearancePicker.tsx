@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Alert, Button, Modal, Segmented } from "antd";
+import { Shuffle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   botAppearanceApi,
@@ -54,6 +55,26 @@ export function AppearancePicker({
       ? "character"
       : look.source;
   const gradient = "linear-gradient(135deg,#A4FFB0,#00F0E4,#2E9EF7)";
+  const availableShapes = shapeIds.filter(
+    (shape) => bot?.is_main || shape !== octopCharacter.shape,
+  );
+  const shuffle = () => {
+    const shapes = availableShapes.filter((s) => s !== look.shape);
+    const shape =
+      (shapes.length ? shapes : availableShapes)[
+        Math.floor(
+          Math.random() * (shapes.length ? shapes : availableShapes).length,
+        )
+      ] ?? availableShapes[0];
+    const inks = inkIds.filter((c) => c !== look.color);
+    const color =
+      shape === octopCharacter.shape
+        ? octopCharacter.color
+        : (inks.length ? inks : inkIds)[
+            Math.floor(Math.random() * (inks.length ? inks : inkIds).length)
+          ] ?? inkIds[0];
+    onChange({ kind: "character", shape, color });
+  };
   return (
     <div className={styles.picker}>
       <div className={styles.preview}>
@@ -78,6 +99,16 @@ export function AppearancePicker({
             onChange={(v) => setTab(String(v))}
           />
         </div>
+        {tab === "character" && (
+          <Button
+            type="text"
+            size="small"
+            icon={<Shuffle size={14} />}
+            onClick={shuffle}
+          >
+            {t("octopBot.avatar.shuffle")}
+          </Button>
+        )}
         <Button type="link" onClick={() => onChange({ kind: "reset" })}>
           {t("common.reset")}
         </Button>

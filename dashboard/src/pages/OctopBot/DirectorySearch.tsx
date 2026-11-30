@@ -24,13 +24,15 @@ export interface SearchContact {
 }
 
 function highlight(text: string, query: string) {
-  const start = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1;
-  if (start < 0) return text;
+  if (!query) return text;
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parts = text.split(new RegExp(`(${escaped})`, "gi"));
+  if (parts.length <= 1) return text;
   return (
     <>
-      {text.slice(0, start)}
-      <mark>{text.slice(start, start + query.length)}</mark>
-      {text.slice(start + query.length)}
+      {parts.map((part, idx) =>
+        idx % 2 === 1 ? <mark key={idx}>{part}</mark> : part,
+      )}
     </>
   );
 }
@@ -119,18 +121,27 @@ export default function DirectorySearch({
             setHover(0);
           }}
           onKeyDown={(e) => {
-            if (
-              e.nativeEvent.isComposing ||
-              e.nativeEvent.keyCode === 229 ||
-              !choices.length
-            )
+            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)
               return;
+            if (e.key === "Tab") {
+              e.preventDefault();
+              setScope((prev) => (prev === "team" ? "history" : "team"));
+              setHover(0);
+              return;
+            }
+            if (!choices.length) return;
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
               setHover(
                 (index + (e.key === "ArrowDown" ? 1 : -1) + choices.length) %
                   choices.length,
               );
+            } else if (e.key === "Home") {
+              e.preventDefault();
+              setHover(0);
+            } else if (e.key === "End") {
+              e.preventDefault();
+              setHover(choices.length - 1);
             } else if (e.key === "Enter") {
               e.preventDefault();
               choices[index].open();
@@ -221,6 +232,25 @@ export default function DirectorySearch({
           )}
         </div>
       )}
+      <footer className={styles.searchFooter} aria-hidden="true">
+        <span>
+          <kbd>↑</kbd>
+          <kbd>↓</kbd>
+          {t("botDirectory.shortcutNavigate")}
+        </span>
+        <span>
+          <kbd>↵</kbd>
+          {t("botDirectory.shortcutOpen")}
+        </span>
+        <span>
+          <kbd>Tab</kbd>
+          {t("botDirectory.shortcutSwitchTab")}
+        </span>
+        <span>
+          <kbd>Esc</kbd>
+          {t("botDirectory.shortcutClose")}
+        </span>
+      </footer>
     </Modal>
   );
 }

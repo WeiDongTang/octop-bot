@@ -256,11 +256,41 @@ export default function BotAskCard({
     );
   };
 
+  const handleCardKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (
+      review ||
+      event.nativeEvent.isComposing ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey
+    )
+      return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.tagName === "INPUT" ||
+      target?.tagName === "TEXTAREA" ||
+      target?.isContentEditable
+    )
+      return;
+    const question = questions[page];
+    const options = question?.options ?? [];
+    if (!options.length) return;
+    const upper = event.key.toUpperCase();
+    let idx = LETTERS.indexOf(upper);
+    if (idx < 0 && /^[1-8]$/.test(event.key)) idx = Number(event.key) - 1;
+    if (idx < 0 || idx > options.length) return;
+    event.preventDefault();
+    if (idx < options.length) pick(options[idx].label);
+    else setTyping(true);
+  };
+
   return (
     <section
       className={styles.card}
       aria-label={t("chat.ask.title")}
       data-bot-ask={review ? "review" : "open"}
+      tabIndex={review ? undefined : -1}
+      onKeyDown={handleCardKeyDown}
     >
       {review
         ? reviewPage(questions[page], page)
@@ -268,15 +298,31 @@ export default function BotAskCard({
       <footer className={styles.footer}>
         <span
           className={styles.dots}
-          role="img"
+          role="group"
           aria-label={`${page + 1} / ${total}`}
         >
-          {questions.map((_, index) => (
-            <span
-              key={index}
-              className={cx(styles.dot, index === page && styles.dotOn)}
-            />
-          ))}
+          {questions.map((_, index) =>
+            total > 1 ? (
+              <button
+                key={index}
+                type="button"
+                className={cx(styles.dotBtn, index === page && styles.dotOn)}
+                aria-label={`${index + 1} / ${total}`}
+                aria-current={index === page ? "step" : undefined}
+                onClick={() => go(index)}
+              />
+            ) : (
+              <span
+                key={index}
+                className={cx(styles.dot, index === page && styles.dotOn)}
+              />
+            ),
+          )}
+          {total > 1 && (
+            <small className={styles.progressCount} aria-hidden="true">
+              {page + 1}/{total}
+            </small>
+          )}
         </span>
         {review ? (
           <span className={styles.actions}>

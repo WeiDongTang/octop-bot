@@ -4,6 +4,7 @@ import SwiftUI
 struct VoiceModeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let chat: ChatSession
     @State private var recorder = VoiceRecorder()
     @State private var heard = ""
@@ -39,13 +40,14 @@ struct VoiceModeView: View {
                         Image(systemName: "xmark").font(.title3.weight(.semibold)).frame(width: 44, height: 44)
                             .background(Palette.surface, in: Circle())
                     }
+                    .accessibilityLabel(Text("common.close"))
                     Spacer()
                 }
                 .padding(.horizontal, 20)
                 Spacer()
                 CharacterView(look: chat.bot.look, size: 220, motion: motion, seed: chat.bot.id)
-                    .scaleEffect(1 + CGFloat(recorder.level) * 0.08)
-                    .animation(.easeOut(duration: 0.12), value: recorder.level)
+                    .scaleEffect(reduceMotion ? 1 : 1 + CGFloat(recorder.level) * 0.08)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: recorder.level)
                 Text(chat.bot.name).font(.system(.title, design: .rounded).weight(.semibold))
                 Text(status).font(.headline).foregroundStyle(Palette.secondary)
                 ScrollView {
@@ -64,15 +66,32 @@ struct VoiceModeView: View {
                 }
                 .frame(maxHeight: 200)
                 Spacer()
-                Button(action: toggle) {
-                    Image(systemName: recorder.isRecording ? "arrow.up" : (speaker.isSpeaking || chat.isStreaming ? "stop.fill" : "mic.fill"))
-                        .font(.system(size: 30, weight: .semibold))
+                ZStack {
+                    if recorder.isRecording {
+                        Circle()
+                            .fill(chat.bot.accent.opacity(0.24))
+                            .frame(width: 96, height: 96)
+                            .scaleEffect(reduceMotion ? 1 : 1 + CGFloat(recorder.level) * 0.32)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: recorder.level)
+                    }
+                    Button(action: toggle) {
+                        Group {
+                            if transcribing {
+                                ProgressView()
+                                    .tint(Palette.background)
+                            } else {
+                                Image(systemName: recorder.isRecording ? "arrow.up" : (speaker.isSpeaking || chat.isStreaming ? "stop.fill" : "mic.fill"))
+                                    .font(.system(size: 30, weight: .semibold))
+                            }
+                        }
                         .frame(width: 84, height: 84)
                         .background(recorder.isRecording ? chat.bot.accent : Palette.text, in: Circle())
                         .foregroundStyle(recorder.isRecording ? .white : Palette.background)
+                        .animation(reduceMotion ? nil : .snappy, value: recorder.isRecording)
+                    }
+                    .disabled(transcribing)
+                    .accessibilityLabel(Text(status))
                 }
-                .disabled(transcribing)
-                .accessibilityLabel(Text(status))
                 .padding(.bottom, 32)
             }
         }
@@ -94,12 +113,12 @@ struct VoiceModeView: View {
     }
 
     private func toggle() {
+        Haptics.tap()
         if speaker.isSpeaking || chat.isStreaming {
             speaker.stop()
             chat.stop()
             return
         }
-        Haptics.tap()
         Task {
             if recorder.isRecording {
                 transcribing = true

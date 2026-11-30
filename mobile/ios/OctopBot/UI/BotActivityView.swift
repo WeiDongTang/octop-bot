@@ -14,6 +14,7 @@ struct BotActivityView: View {
     @State private var opening: String?
     @State private var preview: URL?
     @State private var error: String?
+    @State private var query = ""
 
     enum Tab: Hashable { case activity, library }
 
@@ -30,7 +31,14 @@ struct BotActivityView: View {
                 .accessibilityIdentifier("profileTabs")
             }
             if let error {
-                Section { Text(error).font(.footnote).foregroundStyle(.red) }
+                Section {
+                    HStack(spacing: 12) {
+                        Text(error).font(.footnote).foregroundStyle(.red)
+                        Spacer(minLength: 8)
+                        Button("common.retry") { Task { await load(force: true) } }
+                            .font(.footnote.weight(.semibold))
+                    }
+                }
             }
             switch tab {
             case .activity: activity
@@ -39,8 +47,12 @@ struct BotActivityView: View {
         }
         .navigationTitle(bot.name)
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text("home.search"))
         .quickLookPreview($preview)
-        .task(id: tab) { await load() }
+        .task(id: tab) {
+            query = ""
+            await load()
+        }
         .refreshable { await load(force: true) }
     }
 
@@ -48,10 +60,19 @@ struct BotActivityView: View {
     private var activity: some View {
         Section {
             if let jobs {
+                let trimmed = query.trimmingCharacters(in: .whitespaces)
+                let matching = trimmed.isEmpty
+                    ? jobs
+                    : jobs.filter {
+                        $0.name.localizedCaseInsensitiveContains(trimmed)
+                            || $0.schedule.localizedCaseInsensitiveContains(trimmed)
+                    }
                 if jobs.isEmpty {
                     Text("profile.noUpcoming").font(.subheadline).foregroundStyle(Palette.secondary)
+                } else if matching.isEmpty {
+                    Text("home.noMatch").font(.subheadline).foregroundStyle(Palette.secondary)
                 }
-                ForEach(showAll ? jobs : Array(jobs.prefix(ServerBackend.UpcomingJob.firstShown))) { job in
+                ForEach(showAll || !trimmed.isEmpty ? matching : Array(matching.prefix(ServerBackend.UpcomingJob.firstShown))) { job in
                     HStack(spacing: 12) {
                         Image(systemName: "clock").foregroundStyle(Palette.secondary)
                         VStack(alignment: .leading, spacing: 2) {
@@ -65,11 +86,11 @@ struct BotActivityView: View {
                             .accessibilityLabel(Text("profile.toggle \(job.name)"))
                     }
                 }
-                if !showAll && jobs.count > ServerBackend.UpcomingJob.firstShown {
+                if !showAll && trimmed.isEmpty && jobs.count > ServerBackend.UpcomingJob.firstShown {
                     Button("profile.showMore") { withAnimation(.snappy) { showAll = true } }
                         .foregroundStyle(Palette.secondary)
                 }
-            } else {
+            } else if error == nil {
                 ProgressView().frame(maxWidth: .infinity)
             }
         } header: {
@@ -80,13 +101,20 @@ struct BotActivityView: View {
     @ViewBuilder
     private var library: some View {
         if let files {
+            let trimmed = query.trimmingCharacters(in: .whitespaces)
+            let shown = trimmed.isEmpty ? files : files.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
             if files.isEmpty {
                 Section { Text("profile.noFiles").font(.subheadline).foregroundStyle(Palette.secondary) }
+            } else if shown.isEmpty {
+                Section { Text("home.noMatch").font(.subheadline).foregroundStyle(Palette.secondary) }
             }
-            ForEach(ServerBackend.LibraryFile.grouped(files), id: \.0) { period, group in
+            ForEach(ServerBackend.LibraryFile.grouped(shown), id: \.0) { period, group in
                 Section(period.title) {
                     ForEach(group) { file in
-                        Button { Task { await open(file) } } label: {
+                        Button {
+                            Haptics.tap()
+                            Task { await open(file) }
+                        } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: file.symbol).foregroundStyle(Palette.secondary).frame(width: 22)
                                 Text(file.name).foregroundStyle(Palette.text).lineLimit(1).truncationMode(.middle)
@@ -98,7 +126,7 @@ struct BotActivityView: View {
                     }
                 }
             }
-        } else {
+        } else if error == nil {
             Section { ProgressView().frame(maxWidth: .infinity) }
         }
     }

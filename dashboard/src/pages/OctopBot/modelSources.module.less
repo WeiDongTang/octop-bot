@@ -154,6 +154,10 @@
   &:hover {
     background: var(--fn-bg-container);
   }
+  &:focus-visible {
+    outline: 2px solid var(--fn-text-brand);
+    outline-offset: 2px;
+  }
 }
 .note {
   margin: 0;
@@ -234,14 +238,30 @@
   text-align: center;
   cursor: pointer;
   transition:
-    border-color 0.15s,
-    background 0.15s;
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    transform 0.15s ease;
   &:hover,
   &:focus-visible {
     border-color: var(--fn-text-primary);
   }
+  &:focus-visible {
+    outline: 2px solid var(--fn-text-brand);
+    outline-offset: 2px;
+  }
+  &:active {
+    transform: scale(0.98);
+  }
   span {
     overflow-wrap: anywhere;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vendorTile {
+    transition: none;
+    &:active {
+      transform: none;
+    }
   }
 }
 .customTile {

@@ -583,4 +583,24 @@ describe("Octop Bot group timeline", () => {
       await act(async () => pending.resolve([]));
     });
   });
+
+  it("uploads pasted files into the group composer and inserts @mentions from empty-state chips", async () => {
+    vi.mocked(octopBotApi.messages).mockResolvedValue([]);
+    vi.mocked(octopBotApi.upload).mockResolvedValue({
+      name: "shot.png",
+      path: "shared/shot.png",
+    });
+    room("paste-and-chips");
+    const chip = await screen.findByRole("button", { name: "@Writer" });
+    fireEvent.click(chip);
+    const box = screen.getByRole("textbox");
+    expect(box).toHaveValue("@Writer ");
+
+    const file = new File(["img"], "shot.png", { type: "image/png" });
+    fireEvent.paste(box, {
+      clipboardData: { files: [file], items: [] },
+    });
+    await screen.findByText("shot.png");
+    expect(octopBotApi.upload).toHaveBeenCalledWith("paste-and-chips", file);
+  });
 });

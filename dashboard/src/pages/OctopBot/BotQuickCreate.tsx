@@ -40,6 +40,9 @@ export default function BotQuickCreate({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [lastExample, setLastExample] = useState<Fields | null>(null);
+  const [activeExample, setActiveExample] = useState<Example["id"] | null>(
+    null,
+  );
   const [pending, setPending] = useState<Example | null>(null);
   const customLook = useRef(Boolean(choice));
   const submitting = useRef(false);
@@ -61,6 +64,7 @@ export default function BotQuickCreate({
     }
     setPending(null);
     setLastExample(next);
+    setActiveExample(example.id);
     form.setFieldsValue(next);
     if (!customLook.current)
       onChoose({
@@ -127,6 +131,8 @@ export default function BotQuickCreate({
             type="button"
             disabled={saving}
             className={styles.example}
+            data-active={activeExample === example.id || undefined}
+            aria-pressed={activeExample === example.id}
             onClick={() => applyExample(example)}
           >
             <BotCharacter
@@ -165,7 +171,10 @@ export default function BotQuickCreate({
         layout="vertical"
         onFinish={save}
         disabled={saving}
-        onValuesChange={() => setPending(null)}
+        onValuesChange={() => {
+          setPending(null);
+          setActiveExample(null);
+        }}
       >
         <Form.Item
           label={t("octopBot.name")}
@@ -183,6 +192,17 @@ export default function BotQuickCreate({
             autoSize={{ minRows: 3, maxRows: 6 }}
             placeholder={t("botClient.createRoleHint")}
             maxLength={2000}
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                (e.metaKey || e.ctrlKey) &&
+                !e.nativeEvent.isComposing &&
+                e.nativeEvent.keyCode !== 229
+              ) {
+                e.preventDefault();
+                form.submit();
+              }
+            }}
           />
         </Form.Item>
       </Form>

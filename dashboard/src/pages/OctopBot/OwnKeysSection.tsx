@@ -150,6 +150,8 @@ export default function OwnKeysSection({
                       className={styles.useSelect}
                       aria-label={t("botModels.keys.use", { name: key.name })}
                       placeholder={t("botModels.keys.usePlaceholder")}
+                      showSearch
+                      optionFilterProp="label"
                       disabled={busy === key.id}
                       value={null}
                       onChange={(model: string) => void use(key, model)}
@@ -164,16 +166,19 @@ export default function OwnKeysSection({
                 <Popconfirm
                   title={t("botModels.keys.removeConfirm")}
                   okText={t("botModels.keys.remove")}
+                  okButtonProps={{ danger: true }}
                   cancelText={t("common.cancel")}
                   onConfirm={() => void remove(key)}
                 >
                   <Button
                     type="text"
+                    danger
                     icon={<Trash2 size={15} />}
                     loading={busy === key.id}
                     aria-label={t("botModels.keys.removeNamed", {
                       name: key.name,
                     })}
+                    title={t("botModels.keys.remove")}
                   />
                 </Popconfirm>
               </li>

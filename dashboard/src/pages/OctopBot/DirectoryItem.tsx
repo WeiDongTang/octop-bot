@@ -185,7 +185,7 @@ export const DirectoryItem = memo(function DirectoryItem({
         type="button"
         onClick={() => onPick(item)}
         aria-label={standalone ? item.name : undefined}
-        title={compact ? item.name : undefined}
+        title={item.name}
         aria-current={selected ? "page" : undefined}
       >
         {item.bot ? (

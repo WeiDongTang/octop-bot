@@ -157,6 +157,7 @@
     <string name="groups_name">Name</string>
     <string name="groups_name_placeholder">e.g. Launch Team</string>
     <string name="groups_empty">No groups on this server yet.</string>
+    <string name="groups_start">Mention a Bot with @ to start a conversation.</string>
     <string name="groups_placeholder">Message the group, @ to mention</string>
     <string name="groups_info">Group info</string>
     <string name="groups_goal">Goal</string>

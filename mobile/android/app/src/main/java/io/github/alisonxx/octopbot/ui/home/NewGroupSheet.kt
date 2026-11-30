@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +48,7 @@ import io.github.alisonxx.octopbot.R
 import io.github.alisonxx.octopbot.character.BotCharacter
 import io.github.alisonxx.octopbot.model.BotProfile
 import io.github.alisonxx.octopbot.ui.common.accentOf
+import io.github.alisonxx.octopbot.ui.common.rememberHaptics
 import io.github.alisonxx.octopbot.ui.theme.LocalPalette
 import kotlinx.coroutines.launch
 
@@ -55,6 +57,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun NewGroupSheet(bots: List<BotProfile>, onCreate: suspend (String, List<BotProfile>) -> Boolean, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
+    val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf("") }
     var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -69,16 +72,21 @@ fun NewGroupSheet(bots: List<BotProfile>, onCreate: suspend (String, List<BotPro
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.groups_new), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(
-                    onClick = {
-                        saving = true
-                        scope.launch {
-                            if (onCreate(name, members)) onDismiss()
-                            saving = false
-                        }
-                    },
-                    enabled = name.isNotBlank() && members.size >= 2 && !saving,
-                ) { Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleSmall) }
+                if (saving) {
+                    CircularProgressIndicator(modifier = Modifier.padding(end = 12.dp).size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    TextButton(
+                        onClick = {
+                            haptics.tap()
+                            saving = true
+                            scope.launch {
+                                if (onCreate(name, members)) onDismiss()
+                                saving = false
+                            }
+                        },
+                        enabled = name.isNotBlank() && members.size >= 2,
+                    ) { Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleSmall) }
+                }
             }
             OutlinedTextField(
                 value = name,
@@ -95,7 +103,8 @@ fun NewGroupSheet(bots: List<BotProfile>, onCreate: suspend (String, List<BotPro
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             )
             Text(
-                stringResource(R.string.groups_members),
+                if (members.isNotEmpty()) "${stringResource(R.string.groups_members)} · ${members.size}"
+                else stringResource(R.string.groups_members),
                 style = MaterialTheme.typography.labelLarge,
                 color = palette.secondary,
                 modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 4.dp),
@@ -107,7 +116,10 @@ fun NewGroupSheet(bots: List<BotProfile>, onCreate: suspend (String, List<BotPro
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable { picked = if (selected) picked - bot.id else picked + bot.id }
+                            .clickable {
+                                haptics.tap()
+                                picked = if (selected) picked - bot.id else picked + bot.id
+                            }
                             .padding(horizontal = 20.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Start,

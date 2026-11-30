@@ -157,6 +157,11 @@ export default function OctopBotPage() {
     showList,
   );
   const [dragging, setDragging] = useState(false);
+  const [dragTarget, setDragTarget] = useState<string | null>(null);
+  const handleDragging = useCallback((active: boolean) => {
+    setDragging(active);
+    if (!active) setDragTarget(null);
+  }, []);
   const revealSection = useRef<string>();
   const sectionNodes = useRef(new Map<string, HTMLElement>());
   const [searchOpen, setSearchOpen] = useState(false);
@@ -188,24 +193,66 @@ export default function OctopBotPage() {
   useEffect(() => {
     if (!standalone) return;
     const keydown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.repeat) return;
+      const inModal =
+        document.querySelector("[data-section-editor]") ||
+        (event.target instanceof Element &&
+          event.target.closest('[aria-modal="true"]') &&
+          !searchOpen &&
+          !showList);
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-        if (
-          event.isComposing ||
-          document.querySelector("[data-section-editor]") ||
-          event.repeat ||
-          (event.target instanceof Element &&
-            event.target.closest('[aria-modal="true"]') &&
-            !searchOpen &&
-            !showList)
-        )
-          return;
+        if (inModal) return;
         event.preventDefault();
         setSearchOpen((open) => !open);
+        return;
+      }
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key === "\\" &&
+        !mobile &&
+        !inModal &&
+        !searchOpen
+      ) {
+        event.preventDefault();
+        toggle();
+        return;
+      }
+      if (
+        event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+        !inModal &&
+        !searchOpen
+      ) {
+        const target = event.target instanceof Element ? event.target : null;
+        if (
+          target?.closest(
+            'input, textarea, [contenteditable="true"], [role="combobox"], [role="listbox"]',
+          )
+        )
+          return;
+        const buttons = Array.from(
+          document.querySelectorAll<HTMLButtonElement>(
+            "#octop-bot-contacts [data-directory-item] > button:first-child",
+          ),
+        );
+        if (buttons.length < 2) return;
+        const currentIndex = buttons.findIndex(
+          (btn) => btn.getAttribute("aria-current") === "page",
+        );
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        const nextIndex =
+          currentIndex < 0
+            ? 0
+            : (currentIndex + step + buttons.length) % buttons.length;
+        event.preventDefault();
+        buttons[nextIndex]?.click();
       }
     };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [standalone, searchOpen, showList]);
+  }, [standalone, searchOpen, showList, mobile, toggle]);
   const [dialog, setDialog] = useState<
     "bot" | "managed" | "group" | "editGroup" | "section" | "retained" | null
   >(null);
@@ -701,14 +748,23 @@ export default function OctopBotPage() {
       next[destination] = { ...next[destination], collapsed: false };
     void setLayout({ pinned, sections: next });
   };
-  const onDragOver = (e: React.DragEvent) => {
-    if (e.dataTransfer.types.includes(DIRECTORY_DRAG_TYPE)) e.preventDefault();
+  const onDragOver = (e: React.DragEvent, targetKey?: string) => {
+    if (e.dataTransfer.types.includes(DIRECTORY_DRAG_TYPE)) {
+      e.preventDefault();
+      if (targetKey && dragTarget !== targetKey) setDragTarget(targetKey);
+    }
+  };
+  const onDragLeaveTarget = (e: React.DragEvent, targetKey: string) => {
+    const next = e.relatedTarget;
+    if (!(next instanceof Node && e.currentTarget.contains(next))) {
+      setDragTarget((prev) => (prev === targetKey ? null : prev));
+    }
   };
   const onDrop = (e: React.DragEvent, index?: number) => {
     const key = e.dataTransfer.getData(DIRECTORY_DRAG_TYPE);
     if (key) {
       e.preventDefault();
-      setDragging(false);
+      handleDragging(false);
       moveItem(key, index, true);
     }
   };
@@ -899,7 +955,7 @@ export default function OctopBotPage() {
         overflowProps={directoryMenu.overflowProps}
         onAction={onItemAction}
         onPick={onItemPick}
-        onDragging={setDragging}
+        onDragging={handleDragging}
       />
     );
     // Point at the group Chief just built, next to the sidebar.
@@ -929,6 +985,10 @@ export default function OctopBotPage() {
       <section
         className={styles.section}
         data-section-name={options?.section.name}
+        data-drop-target={
+          (options && dragTarget === "section:" + options.section.name) ||
+          undefined
+        }
         aria-label={compactDirectory ? name : undefined}
         ref={(node) => {
           if (!options) return;
@@ -936,7 +996,14 @@ export default function OctopBotPage() {
           else sectionNodes.current.delete(name);
         }}
         key={options ? "section:" + name : "default:" + name}
-        onDragOver={onDragOver}
+        onDragOver={(e) =>
+          onDragOver(e, options ? "section:" + options.section.name : undefined)
+        }
+        onDragLeave={
+          options
+            ? (e) => onDragLeaveTarget(e, "section:" + options.section.name)
+            : undefined
+        }
         onDrop={(e) => onDrop(e, options?.index)}
       >
         {compactDirectory ? null : options ? (
@@ -1098,7 +1165,7 @@ export default function OctopBotPage() {
           <button
             className={directory.directoryToggle}
             type="button"
-            title={toggleLabel}
+            title={toggleLabel + (mobile ? "" : " (Ctrl / ⌘ \\)")}
             aria-label={toggleLabel}
             aria-expanded={!compactDirectory}
             aria-controls="octop-bot-contacts"
@@ -1198,7 +1265,9 @@ export default function OctopBotPage() {
         {dragging && sections.length > 0 && (
           <div
             className={sectionStyles.drop}
-            onDragOver={onDragOver}
+            data-drop-target={dragTarget === "__ungrouped__" || undefined}
+            onDragOver={(e) => onDragOver(e, "__ungrouped__")}
+            onDragLeave={(e) => onDragLeaveTarget(e, "__ungrouped__")}
             onDrop={(e) => onDrop(e)}
           >
             {t("octopBot.sectionUI.dropUngrouped")}
@@ -1432,6 +1501,7 @@ export default function OctopBotPage() {
             )}
             onChanged={() => void refresh()}
             onDelete={() => setDeleteTarget(selectedBot)}
+            onNewChat={() => startPrivateChat(selectedBot.agent_id)}
             composerTop={chiefGuide}
           />
         ) : selectedGroup ? (
