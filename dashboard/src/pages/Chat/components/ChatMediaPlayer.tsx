@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { requestBlob } from "../../../api/request";
+import { resolveDirectMediaUrl } from "../../../utils/mediaDirectUrl";
 import {
   agentAttachmentAccessUrl,
   isDataUrl,
@@ -74,11 +75,22 @@ export function ChatMediaPlayer({
           }
           return;
         }
+        if (!isDataUrl(resolvedUrl)) {
+          const directUrl = await resolveDirectMediaUrl(resolvedUrl);
+          if (cancelled) return;
+          if (directUrl) {
+            if (objectUrlRef.current) {
+              URL.revokeObjectURL(objectUrlRef.current);
+              objectUrlRef.current = undefined;
+            }
+            setSrc(directUrl);
+            setLoadState("ready");
+            return;
+          }
+        }
         const blob = isDataUrl(resolvedUrl)
           ? await (await fetch(resolvedUrl)).blob()
-          : await requestBlob(apiPathFromUrl(resolvedUrl), {
-              cache: "no-store",
-            });
+          : await requestBlob(apiPathFromUrl(resolvedUrl));
         if (cancelled) return;
         const objectUrl = URL.createObjectURL(typedBlob(blob, mediaType));
         if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);

@@ -26,13 +26,17 @@ import base64
 import hashlib
 import json
 import logging
+import os
 import re
 import time
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import wraps
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import httpx
@@ -42,21 +46,27 @@ from langchain_core.tools import BaseTool
 from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
 from octop_harness.media import MediaGenerationError
+from octop_harness.media.artifacts import WorkspaceMediaArtifactStore
 from octop_harness.media.http import detect_media, response_error
+from octop_harness.media.manager import MediaManager
 from octop_harness.media.models import (
     GeneratedMedia,
     ImageGenerationRequest,
     MediaCapabilities,
+    MediaGenerationResult,
     MediaJobUpdate,
+    MediaKind,
     MediaSubmission,
     ProviderTask,
     RemoteArtifact,
+    StoredMedia,
     VideoGenerationRequest,
 )
 from pydantic import Field, create_model
 
 from octop.i18n import tr
 from octop.infra.auth.lynxce_cloud import LYNXCE_APP_HEADERS
+from octop.infra.cloud.bot_cloud import files as cloud_files
 from octop.infra.utils.locale import DEFAULT_LOCALE, Locale
 
 if TYPE_CHECKING:
@@ -83,6 +93,18 @@ _RUNNING = frozenset({"running", "queued", "pending", "submitting", "processing"
 _FAILED = frozenset({"failed", "timeout", "cancelled"})
 
 
+def _label_wait_seconds() -> float:
+    raw = (os.environ.get("OCTOP_MEDIA_LABEL_WAIT_SECONDS") or "").strip()
+    if raw:
+        try:
+            value = float(raw)
+            if value >= 0:
+                return value
+        except ValueError:
+            pass
+    return float(_LABEL_WAIT)
+
+
 @dataclass
 class _MediaRun:
     call_id: str
@@ -90,7 +112,9 @@ class _MediaRun:
     client: httpx.AsyncClient
     started: float = field(default_factory=time.monotonic)
     accepted: float | None = None
+    finalizing_started: float | None = None
     ready: float | None = None
+    oss_copy_count: int = 0
     last: tuple[str, int | None] | None = None
 
     def report(self, phase: str, progress: object = None) -> None:
@@ -116,6 +140,8 @@ class _MediaRun:
         if self.ready is not None:
             times["delivery_ms"] = round((end - self.ready) * 1000)
             times["ready_ms"] = round((self.ready - self.started) * 1000)
+            if self.finalizing_started is not None:
+                times["label_ms"] = max(0, round((self.ready - self.finalizing_started) * 1000))
         return times
 
 
@@ -217,7 +243,7 @@ class LynxceMediaProvider:
     capabilities = MediaCapabilities(
         image_references=True, video_first_frame=True, video_references=True
     )
-    poll_interval_seconds = 4.0
+    poll_interval_seconds = 1.5
     task_timeout_seconds = _GENERATION_WAIT + _LABEL_WAIT + 2 * poll_interval_seconds
 
     def __init__(
@@ -375,9 +401,11 @@ class LynxceMediaProvider:
         if status == "succeeded":
             if body.get("aigc_label_ready") is not True:
                 since = float(task.metadata.setdefault("finalizing_since", str(now)))
+                if run and run.finalizing_started is None:
+                    run.finalizing_started = since
                 error = body.get("error")
                 failed = isinstance(error, dict) and error.get("code") == "aigc_label_failed"
-                if not failed and now - since < _LABEL_WAIT:
+                if not failed and now - since < _label_wait_seconds():
                     if run:
                         run.report("finalizing")
                     return MediaJobUpdate(status="running")
@@ -499,10 +527,15 @@ class LynxceMediaProvider:
             assert artifact.url is not None
             try:
                 # Result links are signed storage URLs: no Lynxce credential goes with them.
-                if self._client is not None:
-                    response = await self._client.get(artifact.url, follow_redirects=True)
+                run = _media_run.get()
+                pooled = self._client or (run.client if run else None)
+                if pooled is not None:
+                    response = await pooled.get(artifact.url, follow_redirects=True)
                 else:
-                    async with httpx.AsyncClient(timeout=300, follow_redirects=True) as client:
+                    async with httpx.AsyncClient(
+                        timeout=httpx.Timeout(connect=10.0, read=180.0, write=30.0, pool=10.0),
+                        follow_redirects=True,
+                    ) as client:
                         response = await client.get(artifact.url)
                 response.raise_for_status()
             except httpx.HTTPError as exc:
@@ -625,7 +658,9 @@ class LynxceMediaTools(AgentMiddleware[Any, Any]):
         call = request.tool_call
         if call.get("name") not in {"generate_image", "generate_video"}:
             return await handler(request)
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=10.0, read=180.0, write=30.0, pool=10.0)
+        ) as client:
             run = _MediaRun(str(call.get("id") or ""), request.runtime.stream_writer, client)
             token = _media_run.set(run)
             try:
@@ -662,7 +697,21 @@ def _with_label_notice(
                 result["final_delivery"] = True
             run = _media_run.get()
             if run is not None:
-                result["timing"] = run.timings()
+                timings = run.timings()
+                result["timing"] = timings
+                if result.get("status") == "completed":
+                    logger.info(
+                        "lynxce_media completed tool=%s model=%s submit_ms=%s ready_ms=%s "
+                        "label_ms=%s delivery_ms=%s total_ms=%s oss_copy=%d",
+                        result.get("tool"),
+                        result.get("model"),
+                        timings.get("submit_ms"),
+                        timings.get("ready_ms"),
+                        timings.get("label_ms"),
+                        timings.get("delivery_ms"),
+                        timings.get("total_ms"),
+                        run.oss_copy_count,
+                    )
             if _unlabelled.get():
                 result["message"] = (
                     f"{result['message']} Tell the user in their language that the AI-generated content label could not be added."
@@ -674,11 +723,237 @@ def _with_label_notice(
     return deliver
 
 
+def _extension_for_artifact(artifact: RemoteArtifact, *, kind: MediaKind) -> tuple[str, str]:
+    default_mime, default_ext = ("video/mp4", "mp4") if kind == "video" else ("image/png", "png")
+    mime = artifact.media_type or default_mime
+    if artifact.url:
+        suffix = PurePosixPath(urlsplit(artifact.url).path).suffix.lstrip(".").lower()
+        if suffix in {"png", "jpg", "jpeg", "webp", "gif", "mp4", "webm", "mov"}:
+            ext = "jpg" if suffix == "jpeg" else suffix
+            if ext in {"png", "jpg", "webp", "gif"}:
+                mime = f"image/{'jpeg' if ext == 'jpg' else ext}"
+            elif ext == "webm":
+                mime = "video/webm"
+            elif ext == "mov":
+                mime = "video/quicktime"
+            else:
+                mime = "video/mp4"
+            return mime, ext
+    return mime, default_ext
+
+
+class _CloudFastArtifactStore(WorkspaceMediaArtifactStore):
+    """Avoid Base64 reference bloat, serial uploads, and cloud ``materialize_local`` re-downloads."""
+
+    def __init__(
+        self,
+        workspace: BackendWorkspace,
+        *,
+        output_dir: str,
+        owner_id: int | None = None,
+        bot_id: str | None = None,
+    ) -> None:
+        super().__init__(workspace, output_dir=output_dir)
+        self._owner_id = owner_id
+        self._bot_id = bot_id
+
+    def _cloud_store_target(self) -> tuple[cloud_files.FileStoreConfig, int, str] | None:
+        if self._owner_id is None or not self._bot_id:
+            return None
+        cfg = cloud_files.raw_store_config()
+        if cfg is None:
+            return None
+        return cfg, self._owner_id, self._bot_id
+
+    async def _normalize_references(self, references: tuple[str, ...]) -> tuple[str, ...]:
+        target = self._cloud_store_target()
+        if target is None or not references:
+            return await super()._normalize_references(references)
+        cfg, owner_id, bot_id = target
+
+        async def resolve_one(reference: str) -> str:
+            raw = reference.strip()
+            if not raw:
+                raise ValueError("reference image paths and URLs must not be empty")
+            if urlsplit(raw).scheme in {"http", "https", "data"}:
+                return raw
+            key = cloud_files.raw_key_for_agent_path(cfg, owner_id, bot_id, raw)
+            if key is not None:
+                info = await asyncio.to_thread(cloud_files.head_raw_object, key, config=cfg)
+                if info is not None:
+                    return await asyncio.to_thread(
+                        cloud_files.sign_object_url,
+                        key,
+                        disposition="inline",
+                        content_type=info.content_type,
+                        ttl=cloud_files.REFERENCE_URL_TTL_SECONDS,
+                        config=cfg,
+                    )
+            return (await super(_CloudFastArtifactStore, self)._normalize_references((raw,)))[0]
+
+        resolved = await asyncio.gather(*(resolve_one(ref) for ref in references))
+        return tuple(resolved)
+
+    async def store(
+        self, generated: list[GeneratedMedia], *, kind: str, prefix: str
+    ) -> tuple[StoredMedia, ...]:
+        if not generated:
+            raise RuntimeError("media provider returned no artifacts")
+        timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        target = self._cloud_store_target()
+        if target is not None:
+            cfg, owner_id, bot_id = target
+
+            async def write_raw(artifact: GeneratedMedia) -> StoredMedia:
+                extension = artifact.extension.strip(".") or "bin"
+                filename = f"{prefix}-{timestamp}-{uuid4().hex[:12]}.{extension}"
+                path = str(PurePosixPath(self._output_dir) / kind / filename)
+                key = cloud_files.agent_media_key(cfg, owner_id, bot_id, path)
+                await asyncio.to_thread(
+                    cloud_files.put_raw_object,
+                    key,
+                    artifact.data,
+                    artifact.media_type,
+                    config=cfg,
+                )
+                return StoredMedia(
+                    path=path,
+                    local_path=path,
+                    media_type=artifact.media_type,
+                    size_bytes=len(artifact.data),
+                )
+
+            return tuple(await asyncio.gather(*(write_raw(item) for item in generated)))
+
+        from octop_harness.backends.workspace import is_cloud_storage_backend  # noqa: PLC0415
+
+        backend = getattr(self._workspace.backend, "default", self._workspace.backend)
+        remote_backend = is_cloud_storage_backend(backend)
+
+        async def write_workspace(artifact: GeneratedMedia) -> StoredMedia:
+            extension = artifact.extension.strip(".") or "bin"
+            filename = f"{prefix}-{timestamp}-{uuid4().hex[:12]}.{extension}"
+            path = str(PurePosixPath(self._output_dir) / kind / filename)
+            await self._workspace.aupload_bytes(path, artifact.data)
+            if remote_backend:
+                local_path = path
+            else:
+                local = await asyncio.to_thread(self._workspace.materialize_local, path)
+                local_path = str(local) if local is not None else path
+            return StoredMedia(
+                path=path,
+                local_path=local_path,
+                media_type=artifact.media_type,
+                size_bytes=len(artifact.data),
+            )
+
+        return tuple(await asyncio.gather(*(write_workspace(item) for item in generated)))
+
+
+class _FastMediaManager(MediaManager):
+    """Parallel artifact delivery with same-bucket OSS server-side copy in cloud mode."""
+
+    def __init__(
+        self,
+        workspace: BackendWorkspace,
+        *,
+        output_dir: str,
+        owner_id: int | None = None,
+        bot_id: str | None = None,
+    ) -> None:
+        super().__init__(workspace, output_dir=output_dir)
+        self._fast_store = _CloudFastArtifactStore(
+            workspace, output_dir=output_dir, owner_id=owner_id, bot_id=bot_id
+        )
+        self._artifacts = self._fast_store
+        self._output_dir = output_dir.strip("/")
+
+    async def _materialize(
+        self,
+        entry: Any,
+        *,
+        kind: MediaKind,
+        prompt: str,
+        artifacts: tuple[RemoteArtifact, ...],
+        provider_task_id: str | None,
+    ) -> MediaGenerationResult:
+        if not artifacts:
+            raise MediaGenerationError("Media provider returned no artifacts")
+        target = self._fast_store._cloud_store_target()
+        sub_dir = "images" if kind == "image" else "videos"
+        if target is not None:
+            cfg, owner_id, bot_id = target
+            timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+            run = _media_run.get()
+
+            async def deliver_one(artifact: RemoteArtifact) -> StoredMedia:
+                if artifact.data is None and artifact.url:
+                    src_key = cloud_files.extract_same_bucket_key(artifact.url, cfg)
+                    if src_key:
+                        mime, ext = _extension_for_artifact(artifact, kind=kind)
+                        filename = f"{kind}-{timestamp}-{uuid4().hex[:12]}.{ext}"
+                        rel_path = str(PurePosixPath(self._output_dir) / sub_dir / filename)
+                        dst_key = cloud_files.agent_media_key(cfg, owner_id, bot_id, rel_path)
+                        copied = await asyncio.to_thread(
+                            cloud_files.copy_same_bucket_object,
+                            src_key,
+                            dst_key,
+                            content_type=mime,
+                            config=cfg,
+                        )
+                        if copied is not None:
+                            if run is not None:
+                                run.oss_copy_count += 1
+                            return StoredMedia(
+                                path=rel_path,
+                                local_path=rel_path,
+                                media_type=copied.content_type,
+                                size_bytes=copied.size,
+                            )
+                media = await entry.provider.load_artifact(artifact)
+                extension = media.extension.strip(".") or "bin"
+                filename = f"{kind}-{timestamp}-{uuid4().hex[:12]}.{extension}"
+                rel_path = str(PurePosixPath(self._output_dir) / sub_dir / filename)
+                dst_key = cloud_files.agent_media_key(cfg, owner_id, bot_id, rel_path)
+                await asyncio.to_thread(
+                    cloud_files.put_raw_object,
+                    dst_key,
+                    media.data,
+                    media.media_type,
+                    config=cfg,
+                )
+                return StoredMedia(
+                    path=rel_path,
+                    local_path=rel_path,
+                    media_type=media.media_type,
+                    size_bytes=len(media.data),
+                )
+
+            stored = tuple(await asyncio.gather(*(deliver_one(item) for item in artifacts)))
+        else:
+            generated = list(
+                await asyncio.gather(*(entry.provider.load_artifact(item) for item in artifacts))
+            )
+            stored = await self._artifacts.store(generated, kind=sub_dir, prefix=kind)
+
+        model = entry.provider.image_model if kind == "image" else entry.provider.video_model
+        return MediaGenerationResult(
+            kind=kind,
+            prompt=prompt,
+            provider_id=entry.id,
+            provider_type=entry.provider.provider_id,
+            model=model,
+            artifacts=stored,
+            provider_task_id=provider_task_id,
+        )
+
+
 def lynxce_media_tools(
     workspace: BackendWorkspace,
     auth: AuthSource,
     *,
     bot_id: str | None = None,
+    owner_id: int | None = None,
     cloud_tenant: bool = False,
 ) -> list[Any]:
     """The harness's ``generate_image`` / ``generate_video`` tools, routed to Lynxce."""
@@ -686,10 +961,14 @@ def lynxce_media_tools(
     from octop_harness.builtin.tools.media_generation import (  # noqa: PLC0415
         build_media_generation_tools,
     )
-    from octop_harness.media import MediaManager  # noqa: PLC0415
 
     config = MediaGenerationConfig()
-    manager = MediaManager(workspace, output_dir=config.output_dir)
+    manager = _FastMediaManager(
+        workspace,
+        output_dir=config.output_dir,
+        owner_id=owner_id if cloud_tenant else None,
+        bot_id=bot_id if cloud_tenant else None,
+    )
     manager.add_provider(
         "lynxce",
         LynxceMediaProvider(

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import mimetypes
 import re
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from octop_harness.backends.utils import BackendOperationNotSupportedError
 from pydantic import BaseModel, Field
@@ -34,8 +35,11 @@ from octop.infra.desktop import bot_cloud_enabled
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.backend_files import (
     backend_workspace_path,
+    extract_workspace_rel,
     is_allowed_host_download_abs_path,
     is_host_absolute_path,
+    is_previewable_mime,
+    media_preview_url,
     resolve_preview_payload,
     tenant_workspace_path,
 )
@@ -169,6 +173,106 @@ _FROM_WORKSPACE_DESC = (
 )
 
 
+def _cloud_owner_and_agent(
+    ws: Any, agent_id: str, *, user: Any, as_user: int | None = None
+) -> tuple[int, str]:
+    pair = cloud_files.owner_and_agent_from_workspace(ws)
+    if pair is not None:
+        return pair
+    return int(as_user if as_user is not None else user.id), agent_id
+
+
+def _cloud_raw_target(
+    ws: Any,
+    agent_id: str,
+    io_path: str,
+    *,
+    user: Any,
+    as_user: int | None = None,
+) -> tuple[cloud_files.FileStoreConfig, str] | None:
+    cfg = cloud_files.raw_store_config()
+    if cfg is None:
+        return None
+    owner_id, effective_agent = _cloud_owner_and_agent(ws, agent_id, user=user, as_user=as_user)
+    key = cloud_files.raw_key_for_agent_path(cfg, owner_id, effective_agent, io_path)
+    if key is None:
+        return None
+    return cfg, key
+
+
+async def _cloud_media_tree_rows(
+    ws: Any,
+    agent_id: str,
+    io_path: str,
+    *,
+    user: Any,
+    as_user: int | None = None,
+) -> list[dict[str, Any]]:
+    """Surface raw OSS generated media entries inside Workspace tree listings."""
+    cfg = cloud_files.raw_store_config()
+    if cfg is None or is_host_absolute_path(io_path):
+        return []
+    norm = io_path.strip().replace("\\", "/").strip("/")
+    owner_id, effective_agent = _cloud_owner_and_agent(ws, agent_id, user=user, as_user=as_user)
+    media_prefix = cloud_files.agent_media_prefix(cfg, owner_id, effective_agent)
+    if norm in {"", "."}:
+        items = await asyncio.to_thread(cloud_files.list_raw_prefix, media_prefix, config=cfg)
+        if not items:
+            return []
+        return [{"path": "/generated", "is_dir": True, "size": 0}]
+    if norm == "generated":
+        items = await asyncio.to_thread(cloud_files.list_raw_prefix, media_prefix, config=cfg)
+        return [
+            {
+                "path": f"/generated/{item['name']}",
+                "is_dir": bool(item["is_dir"]),
+                "size": int(item.get("size") or 0),
+            }
+            for item in items
+        ]
+    if norm in {"generated/images", "generated/videos"} or norm.startswith(
+        ("generated/images/", "generated/videos/")
+    ):
+        sub = norm[len("generated/") :]
+        prefix = f"{media_prefix}{sub}/"
+        items = await asyncio.to_thread(cloud_files.list_raw_prefix, prefix, config=cfg)
+        return [
+            {
+                "path": f"/{norm}/{item['name']}",
+                "is_dir": bool(item["is_dir"]),
+                "size": int(item.get("size") or 0),
+            }
+            for item in items
+        ]
+    return []
+
+
+def _parse_byte_range(range_header: str | None, total: int) -> tuple[int, int] | None:
+    """Parse a single HTTP ``Range: bytes=start-end`` header; ``None`` when absent/unsatisfiable."""
+    if not range_header or total <= 0:
+        return None
+    raw = range_header.strip()
+    if not raw.lower().startswith("bytes="):
+        return None
+    spec = raw[6:].split(",", 1)[0].strip()
+    if "-" not in spec:
+        return None
+    start_s, end_s = spec.split("-", 1)
+    try:
+        if not start_s:
+            suffix = int(end_s)
+            if suffix <= 0:
+                return None
+            return max(0, total - suffix), total - 1
+        start = int(start_s)
+        end = int(end_s) if end_s else total - 1
+    except ValueError:
+        return None
+    if start < 0 or start >= total or end < start:
+        return None
+    return start, min(end, total - 1)
+
+
 router = APIRouter()
 
 
@@ -191,13 +295,16 @@ async def list_tree(
     )
     _keep_computer_off(ws, io_path)
     result = await ws.als(io_path)
-    if result is None:
+    extra_rows = await _cloud_media_tree_rows(ws, agent_id, io_path, user=user, as_user=as_user)
+    if result is None and not extra_rows:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot list {path!r}")
-    entries = getattr(result, "entries", None) or []
+    entries = getattr(result, "entries", None) or [] if result is not None else []
     rows = [file_info_to_dict(f) for f in entries]
     if not is_host_absolute_path(io_path):
         for row in rows:
             row["path"] = reanchor_entry_path(str(row.get("path") or ""), parent=io_path)
+    if extra_rows:
+        rows.extend(extra_rows)
     return dedupe_tree_rows(rows, parent=io_path)
 
 
@@ -339,10 +446,25 @@ async def delete_workspace_file(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
     _keep_computer_off(ws, rel)
+    raw_target = _cloud_raw_target(ws, agent_id, rel, user=user, as_user=as_user)
+    raw_existed = False
+    if raw_target is not None:
+        cfg, raw_key = raw_target
+        raw_existed = (
+            await asyncio.to_thread(cloud_files.head_raw_object, raw_key, config=cfg) is not None
+        )
+        if raw_existed:
+            await asyncio.to_thread(cloud_files.delete_raw_object, raw_key, config=cfg)
     try:
         await ws.adelete(rel)
+    except FileNotFoundError:
+        if not raw_existed:
+            raise _map_workspace_fs_error(
+                FileNotFoundError(rel), operation="delete", path=path
+            ) from None
     except Exception as exc:
-        raise _map_workspace_fs_error(exc, operation="delete", path=path) from exc
+        if not raw_existed:
+            raise _map_workspace_fs_error(exc, operation="delete", path=path) from exc
     return Response(status_code=204)
 
 
@@ -455,6 +577,25 @@ async def download_file_head(
 ) -> Response:
     """Same path rules and guards as the download, but only the headers: ``Content-Length``
     is the file size, so chat file cards can show it without transferring the file."""
+    ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
+    io_path = _workspace_io_path(path, from_workspace=from_workspace)
+    io_path = _guard_workspace_read(
+        io_path, ws.workspace_dir, host_files=_host_files(server, agent_id)
+    )
+    _keep_computer_off(ws, io_path)
+    raw_target = _cloud_raw_target(ws, agent_id, io_path, user=user, as_user=as_user)
+    if raw_target is not None:
+        cfg, raw_key = raw_target
+        info = await asyncio.to_thread(cloud_files.head_raw_object, raw_key, config=cfg)
+        if info is not None:
+            fname = _download_filename(io_path)
+            return Response(
+                media_type="application/octet-stream",
+                headers={
+                    "Content-Length": str(info.size),
+                    "Content-Disposition": content_disposition(fname),
+                },
+            )
     fname, file_blob = await _read_download(
         agent_id, path, from_workspace=from_workspace, as_user=as_user, user=user, server=server
     )
@@ -483,6 +624,13 @@ async def _read_download(
     )
     _keep_computer_off(ws, io_path)
 
+    raw_target = _cloud_raw_target(ws, agent_id, io_path, user=user, as_user=as_user)
+    if raw_target is not None:
+        cfg, raw_key = raw_target
+        raw_obj = await asyncio.to_thread(cloud_files.get_raw_object, raw_key, config=cfg)
+        if raw_obj is not None:
+            return _download_filename(io_path), raw_obj[0]
+
     try:
         file_blob = await ws.adownload_bytes(io_path)
     except PermissionError as exc:
@@ -502,6 +650,16 @@ class DownloadLink(BaseModel):
     expires_in: int = Field(description="Seconds the URL stays valid.")
 
 
+class MediaUrlResponse(BaseModel):
+    url: str = Field(description="Direct signed object-store URL or fallback API preview path.")
+    direct: bool = Field(
+        description="True when url points directly to object storage (supports native HTTP Range)."
+    )
+    expires_in: int = Field(description="Seconds the signed URL remains valid (0 when fallback).")
+    content_type: str | None = Field(default=None, description="Resolved MIME type when known.")
+    size: int | None = Field(default=None, description="File size in bytes when known.")
+
+
 @router.post(
     "/agents/{agent_id}/workspace/download-link",
     summary="Get a signed download link for a workspace file (Octop Bot cloud)",
@@ -514,10 +672,32 @@ async def download_link(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> DownloadLink:
-    """Cloud mode only: copy the file out of the agent's workspace into the object store and
-    return a short-lived link, so the download comes straight from the store (or its CDN)."""
+    """Cloud mode only: sign an existing raw OSS object in-place, or copy a workspace file
+    into the object store and return a short-lived link."""
     if not bot_cloud_enabled():
         raise OctopError.localized(ErrorCode.NOT_FOUND)
+    ws = await require_agent_workspace(agent_id, user=user, as_user=None, server=server)
+    io_path = _workspace_io_path(path, from_workspace=from_workspace)
+    io_path = _guard_workspace_read(
+        io_path, ws.workspace_dir, host_files=_host_files(server, agent_id)
+    )
+    _keep_computer_off(ws, io_path)
+    raw_target = _cloud_raw_target(ws, agent_id, io_path, user=user, as_user=None)
+    if raw_target is not None:
+        cfg, raw_key = raw_target
+        info = await asyncio.to_thread(cloud_files.head_raw_object, raw_key, config=cfg)
+        if info is not None:
+            fname = _download_filename(io_path)
+            url = await asyncio.to_thread(
+                cloud_files.sign_object_url,
+                raw_key,
+                disposition="attachment",
+                filename=fname,
+                content_type=info.content_type,
+                ttl=cloud_files.DOWNLOAD_TTL_SECONDS,
+                config=cfg,
+            )
+            return DownloadLink(url=url, expires_in=cloud_files.DOWNLOAD_TTL_SECONDS)
     fname, file_blob = await _read_download(
         agent_id, path, from_workspace=from_workspace, as_user=None, user=user, server=server
     )
@@ -594,6 +774,82 @@ async def write_doc(
     return {"path": path, "size": len(data)}
 
 
+def _resolve_media_rel_path(
+    source: str,
+    ws: Any,
+    *,
+    host_files: bool,
+) -> str | None:
+    rel = extract_workspace_rel(source)
+    if rel:
+        return rel
+    path = backend_workspace_path(source)
+    if path is None:
+        return None
+    if is_host_absolute_path(path) and not host_files:
+        mapped = tenant_workspace_path(path, [ws.workspace_dir])
+        if any(part == ".." for part in mapped.replace("\\", "/").split("/")):
+            return None
+        return mapped
+    return path
+
+
+@router.get(
+    "/agents/{agent_id}/media/url",
+    summary="Resolve a direct signed OSS URL for an image, video, or audio preview",
+    response_model=MediaUrlResponse,
+)
+async def resolve_media_url(
+    agent_id: str,
+    source: str = Query(..., description="``file://`` URL or workspace-relative path"),
+    mime_type: str | None = Query(default=None, alias="mime_type"),
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> MediaUrlResponse:
+    """Return a short-lived signed object-store URL when the file lives in raw cloud OSS.
+
+    Falls back to ``direct=False`` with the authenticated ``/media/preview`` path on local
+    deployments or legacy JSON-wrapped workspace files.
+    """
+    path_agent = _agent_id_from_media_source(source)
+    effective_agent = path_agent or agent_id
+    ws = await require_agent_workspace(effective_agent, user=user, as_user=as_user, server=server)
+    host_files = _host_files(server, effective_agent)
+    rel_path = _resolve_media_rel_path(source, ws, host_files=host_files)
+    if rel_path is not None:
+        _keep_computer_off(ws, rel_path)
+        raw_target = _cloud_raw_target(ws, effective_agent, rel_path, user=user, as_user=as_user)
+        if raw_target is not None:
+            cfg, raw_key = raw_target
+            info = await asyncio.to_thread(cloud_files.head_raw_object, raw_key, config=cfg)
+            if info is not None:
+                mime = (mime_type or "").split(";", 1)[0].strip().lower() or info.content_type
+                if is_previewable_mime(mime):
+                    signed = await asyncio.to_thread(
+                        cloud_files.sign_object_url,
+                        raw_key,
+                        disposition="inline",
+                        content_type=mime,
+                        ttl=cloud_files.MEDIA_URL_TTL_SECONDS,
+                        config=cfg,
+                    )
+                    return MediaUrlResponse(
+                        url=signed,
+                        direct=True,
+                        expires_in=cloud_files.MEDIA_URL_TTL_SECONDS,
+                        content_type=mime,
+                        size=info.size,
+                    )
+    return MediaUrlResponse(
+        url=media_preview_url(effective_agent, source, mime_type or ""),
+        direct=False,
+        expires_in=0,
+        content_type=(mime_type or None),
+        size=None,
+    )
+
+
 @router.get(
     "/agents/{agent_id}/media/preview",
     summary="Preview image or video",
@@ -601,25 +857,67 @@ async def write_doc(
 )
 async def preview_media(
     agent_id: str,
+    request: Request,
     source: str = Query(..., description="``file://`` URL or workspace-relative path"),
     mime_type: str | None = Query(default=None, alias="mime_type"),
     as_user: int | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
-) -> StreamingResponse:
-    """Stream an image or video inline for dashboard tool-result previews."""
+) -> Response:
+    """Stream an image, video, or audio inline with HTTP Range (206) and ETag caching."""
     path_agent = _agent_id_from_media_source(source)
     effective_agent = path_agent or agent_id
     ws = await require_agent_workspace(effective_agent, user=user, as_user=as_user, server=server)
-    payload = await resolve_preview_payload(
-        source=source,
-        workspace=ws,
-        mime_hint=mime_type or "",
-        host_files=_host_files(server, effective_agent),
-    )
+    host_files = _host_files(server, effective_agent)
+    payload: tuple[bytes, str] | None = None
+    rel_path = _resolve_media_rel_path(source, ws, host_files=host_files)
+    if rel_path is not None:
+        raw_target = _cloud_raw_target(ws, effective_agent, rel_path, user=user, as_user=as_user)
+        if raw_target is not None:
+            cfg, raw_key = raw_target
+            raw_obj = await asyncio.to_thread(cloud_files.get_raw_object, raw_key, config=cfg)
+            if raw_obj is not None:
+                raw_data, raw_mime = raw_obj
+                resolved_mime = (mime_type or "").split(";", 1)[0].strip().lower() or raw_mime
+                if is_previewable_mime(resolved_mime):
+                    payload = (raw_data, resolved_mime)
+    if payload is None:
+        payload = await resolve_preview_payload(
+            source=source,
+            workspace=ws,
+            mime_hint=mime_type or "",
+            host_files=host_files,
+        )
     if payload is None:
         raise OctopError(ErrorCode.NOT_FOUND, "preview not available for this source")
     data, mime = payload
+    etag = f'"{hashlib.sha256(data).hexdigest()[:24]}"'
+    base_headers = {
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "private, max-age=3600",
+        "Content-Disposition": "inline",
+        "Content-Security-Policy": "sandbox",
+        "ETag": etag,
+        "X-Content-Type-Options": "nosniff",
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=base_headers)
+
+    total = len(data)
+    byte_range = _parse_byte_range(request.headers.get("range"), total)
+    if byte_range is not None:
+        start, end = byte_range
+        chunk = data[start : end + 1]
+        return StreamingResponse(
+            iter([chunk]),
+            status_code=206,
+            media_type=mime,
+            headers={
+                **base_headers,
+                "Content-Length": str(len(chunk)),
+                "Content-Range": f"bytes {start}-{end}/{total}",
+            },
+        )
 
     # The source bytes are user-controlled (uploads, tool outputs). Serving them
     # inline without a sandbox CSP would let a navigated SVG (any image/* type)
@@ -629,9 +927,8 @@ async def preview_media(
         iter([data]),
         media_type=mime,
         headers={
-            "Content-Disposition": "inline",
-            "Content-Security-Policy": "sandbox",
-            "X-Content-Type-Options": "nosniff",
+            **base_headers,
+            "Content-Length": str(total),
         },
     )
 

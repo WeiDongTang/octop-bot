@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { requestBlob } from "../api/request";
+import { resolveDirectMediaUrl } from "../utils/mediaDirectUrl";
 import {
   asImageBlob,
   isDataUrl,
@@ -12,6 +13,7 @@ type HeldAuthImage = { url: string; filename?: string };
 
 type AuthImageCacheEntry = {
   objectUrl?: string;
+  isObjectUrl?: boolean;
   refs: number;
   inflight?: Promise<string>;
 };
@@ -33,7 +35,8 @@ function evictIdleAuthImages(): void {
   for (const [key, entry] of authImageCache) {
     if (idle <= AUTH_IMAGE_CACHE_LIMIT) break;
     if (entry.refs > 0 || entry.inflight) continue;
-    if (entry.objectUrl) URL.revokeObjectURL(entry.objectUrl);
+    if (entry.objectUrl && entry.isObjectUrl)
+      URL.revokeObjectURL(entry.objectUrl);
     authImageCache.delete(key);
     idle -= 1;
   }
@@ -55,7 +58,7 @@ export async function fetchAuthImageBlob(
     const res = await fetch(url);
     return asImageBlob(await res.blob(), filename);
   }
-  const blob = await requestBlob(apiPathFromUrl(url), { cache: "no-store" });
+  const blob = await requestBlob(apiPathFromUrl(url));
   return asImageBlob(blob, filename);
 }
 
@@ -80,22 +83,33 @@ export function acquireAuthImageSrc(
   }
   if (!entry.inflight) {
     const pending = entry;
-    pending.inflight = fetchAuthImageBlob(url, filename)
-      .then((blob) => {
-        const objectUrl = URL.createObjectURL(blob);
-        pending.objectUrl = objectUrl;
-        pending.inflight = undefined;
-        touchAuthImage(key, pending);
-        evictIdleAuthImages();
-        return objectUrl;
-      })
-      .catch((err: unknown) => {
-        pending.inflight = undefined;
-        if (pending.refs <= 0) {
-          authImageCache.delete(key);
+    pending.inflight = (async () => {
+      if (!isDataUrl(url)) {
+        const directUrl = await resolveDirectMediaUrl(url);
+        if (directUrl) {
+          pending.objectUrl = directUrl;
+          pending.isObjectUrl = false;
+          pending.inflight = undefined;
+          touchAuthImage(key, pending);
+          evictIdleAuthImages();
+          return directUrl;
         }
-        throw err;
-      });
+      }
+      const blob = await fetchAuthImageBlob(url, filename);
+      const objectUrl = URL.createObjectURL(blob);
+      pending.objectUrl = objectUrl;
+      pending.isObjectUrl = true;
+      pending.inflight = undefined;
+      touchAuthImage(key, pending);
+      evictIdleAuthImages();
+      return objectUrl;
+    })().catch((err: unknown) => {
+      pending.inflight = undefined;
+      if (pending.refs <= 0) {
+        authImageCache.delete(key);
+      }
+      throw err;
+    });
   }
   if (!entry.inflight) {
     throw new Error("auth image cache missing inflight");

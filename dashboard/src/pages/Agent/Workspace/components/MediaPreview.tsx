@@ -3,6 +3,7 @@ import { Image } from "antd";
 import { useTranslation } from "react-i18next";
 import { requestBlob } from "../../../../api/request";
 import { isNotFoundApiError } from "../../../../utils/apiError";
+import { resolveDirectMediaUrl } from "../../../../utils/mediaDirectUrl";
 import {
   asImageBlob,
   toMediaPreviewSource,
@@ -60,6 +61,18 @@ function useWorkspaceBlob(
 
     const load = async () => {
       try {
+        if (refreshToken === 0) {
+          const directUrl = await resolveDirectMediaUrl(apiPath);
+          if (cancelled) return;
+          if (directUrl) {
+            if (objectUrlRef.current) {
+              URL.revokeObjectURL(objectUrlRef.current);
+              objectUrlRef.current = undefined;
+            }
+            setSrc(directUrl);
+            return;
+          }
+        }
         const blob = await requestBlob(apiPath);
         if (cancelled) return;
         const objUrl = URL.createObjectURL(toBlob(blob, filename));

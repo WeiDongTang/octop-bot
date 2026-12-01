@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { requestBlob, getAuthToken } from "../../../api/request";
 import { getApiUrl } from "../../../api/config";
 import { useAuthImageSrc } from "../../../hooks/useAuthImageSrc";
+import { resolveDirectMediaUrl } from "../../../utils/mediaDirectUrl";
 import {
   needsAuthBlobFetch,
   workspacePathFromAccessUrl,
@@ -61,6 +62,12 @@ function RefreshableVideo({
 
     const load = async () => {
       if (needsAuthBlobFetch(item.url)) {
+        const directUrl = await resolveDirectMediaUrl(item.url);
+        if (cancelled) return;
+        if (directUrl) {
+          setSrc(directUrl);
+          return;
+        }
         const apiPath = item.url.replace(/^\/api/, "");
         const blob = await requestBlob(apiPath);
         if (cancelled) return;

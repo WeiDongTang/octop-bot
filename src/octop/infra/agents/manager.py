@@ -5416,6 +5416,7 @@ class AgentManager:
                             ws,
                             lambda: media_auth(account_services, owner),
                             bot_id=row.agent_id,
+                            owner_id=owner,
                             cloud_tenant=cloud_tenant,
                         ),
                         locale=resolve_user_locale(

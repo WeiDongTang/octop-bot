@@ -429,8 +429,15 @@ async def write_inbound(
     filename: str,
     media_type: str,
     max_bytes: int | None = None,
+    owner_id: int | None = None,
+    agent_id: str | None = None,
 ) -> InboundFile:
-    """Persist bytes under ``inbound/{unix_ts}_{original}``."""
+    """Persist bytes under ``inbound/{unix_ts}_{original}`` (and raw OSS in cloud mode)."""
+    import asyncio  # noqa: PLC0415
+    import logging  # noqa: PLC0415
+
+    from octop.infra.cloud.bot_cloud import files as cloud_files  # noqa: PLC0415
+
     validate_inbound_size(data, max_bytes=max_bytes)
     normalized_type = validate_inbound_media_type(media_type, filename)
 
@@ -439,7 +446,39 @@ async def write_inbound(
         display_name = f"{display_name}{inbound_extension(display_name, normalized_type)}"
     stored_name = build_timestamped_inbound_name(display_name)
     path = f"{INBOUND_DIR}/{stored_name}"
-    await workspace.aupload_bytes(path, data)
+
+    cfg = cloud_files.raw_store_config()
+    raw_key: str | None = None
+    if cfg is not None:
+        resolved_owner = owner_id
+        resolved_agent = agent_id
+        if not (resolved_owner and resolved_agent):
+            pair = cloud_files.owner_and_agent_from_workspace(workspace)
+            if pair is not None:
+                resolved_owner, resolved_agent = pair
+        if resolved_owner and resolved_agent:
+            raw_key = cloud_files.agent_attachment_key(cfg, resolved_owner, resolved_agent, path)
+
+    if raw_key is not None and cfg is not None:
+
+        async def _write_raw() -> None:
+            try:
+                await asyncio.to_thread(
+                    cloud_files.put_raw_object,
+                    raw_key,
+                    data,
+                    normalized_type,
+                    config=cfg,
+                )
+            except Exception as exc:  # noqa: BLE001 - workspace copy remains authoritative fallback
+                logging.getLogger(__name__).warning(
+                    "Failed to mirror inbound %s to raw OSS: %s", raw_key, exc
+                )
+
+        await asyncio.gather(workspace.aupload_bytes(path, data), _write_raw())
+    else:
+        await workspace.aupload_bytes(path, data)
+
     return InboundFile(
         path=path,
         filename=display_name,
