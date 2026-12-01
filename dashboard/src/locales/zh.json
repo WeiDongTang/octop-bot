@@ -169,7 +169,13 @@
     "memorySaved": "记忆已保存",
     "memoryUnsaved": "有未保存的更改",
     "memoryShortcut": "Ctrl / ⌘ S 保存",
-    "memoryChars": "{{count}} 字"
+    "memoryChars": "{{count}} 字",
+    "replyTo": "回应 {{name}} 的派活：{{task}}",
+    "continue": "继续",
+    "stopAll": "全部停止",
+    "stopAllHint": "停止本群正在进行的所有工作，成员在私聊和其他群里的工作不受影响。",
+    "maxHops": "每条消息的协作上限",
+    "maxHopsHelp": "成员之间派活、交回结果最多来回这么多次，用完会暂停，等你点「继续」。"
   },
   "botDirectory": {
     "preparing": "准备中",

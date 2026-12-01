@@ -9,6 +9,7 @@ import logging
 import re
 import time
 from contextlib import suppress
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
@@ -16,6 +17,13 @@ from pydantic import ValidationError
 
 from octop.i18n import tr
 from octop.i18n.domains.stream import format_stream_error
+from octop.infra.bot_groups.calls import (
+    SETTLED,
+    RoomTurnContext,
+    active_turn,
+    batch_id,
+    running_threads,
+)
 from octop.infra.bot_groups.service import (
     Goal,
     Group,
@@ -168,6 +176,16 @@ def show_room_history(messages: list[dict[str, Any]], repo: BotGroupRepo, thread
             ]
 
 
+@dataclass(frozen=True)
+class Spoken:
+    """A member turn as stored: ``role`` is assistant, error or pass."""
+
+    role: str
+    text: str
+    message_id: str | None
+    created_batch: bool
+
+
 def _is_pass(reply: str) -> bool:
     return reply.strip().rstrip("。.!！").strip().upper() == "[PASS]"
 
@@ -203,24 +221,43 @@ class RoomTurn:
         stage_index: int | None = None,
         assignment: str | None = None,
         may_pass: bool = False,
-    ) -> str:
+        call: dict[str, Any] | None = None,
+        collect: list[dict[str, Any]] | None = None,
+    ) -> Spoken:
         """Run one member's turn and store its reply.
 
         Only a member that may stay silent (``may_pass``: a non-administrator in
         an all-members round it was not mentioned in) is offered ``[PASS]``.
         Everyone else must answer: a ``[PASS]`` from them is asked again once,
         and a second one leaves a visible notice instead of an empty turn.
+
+        ``call`` is a hand-off this member works on; ``collect`` is the settled batch of
+        hand-offs this member made, whose results it now reads.
         """
         group = self.group
-        slot = "wrap:" + agent_id if wrap else "reply:" + agent_id
-        if stage_index is not None:
-            slot = f"stage-{stage_index}:{slot}"
+        if call is not None:
+            slot = f"call:{call['call_id']}"
+            depth, serving = int(call["depth"]), str(call["call_id"])
+        elif collect:
+            slot = f"collect:{collect[0]['batch_id']}"
+            depth, serving = int(collect[0]["depth"]) - 1, collect[0]["parent_call_id"]
+        else:
+            slot = "wrap:" + agent_id if wrap else "reply:" + agent_id
+            if stage_index is not None:
+                slot = f"stage-{stage_index}:{slot}"
+            depth, serving = 0, None
+        own_batch = batch_id(self.request_id, slot)
         # On retry, continue from existing member replies (including silent [PASS] turns).
         for saved in await asyncio.to_thread(
             self.repo.messages, group.group_id, request_id=self.request_id, internal=True
         ):
-            if saved["slot"] == slot:
-                return str(saved["text"]) if saved["role"] == "assistant" else ""
+            if saved["slot"] in {slot, "wrap:" + slot}:
+                return Spoken(
+                    str(saved["role"]),
+                    str(saved["text"]),
+                    str(saved["message_id"]),
+                    await asyncio.to_thread(self._has_batch, own_batch),
+                )
         thread_id = None
         try:
             room = await asyncio.to_thread(group_row, self.services, self.user.id, group.group_id)
@@ -271,7 +308,14 @@ class RoomTurn:
                         ),
                     )
                 )
-            if agent_id == group.admin_id and not room["goal"] and not wrap and not assignment:
+            if (
+                agent_id == group.admin_id
+                and not room["goal"]
+                and not wrap
+                and not assignment
+                and call is None
+                and not collect
+            ):
                 prompt.append(tr("bot_rooms.first_answer", self.user.locale))
             context = {
                 "team_memory": await asyncio.to_thread(
@@ -312,6 +356,21 @@ class RoomTurn:
                         )
             elif assignment:
                 prompt.append(tr("bot_rooms.stage", self.user.locale, title=assignment))
+            elif call is not None:
+                sender = names.get(call["from_agent"] or "", call["from_agent"] or "")
+                prompt.append(
+                    tr("bot_rooms.delegated", self.user.locale, sender=sender, task=call["task"])
+                )
+                if call["expect"]:
+                    prompt.append(
+                        tr("bot_rooms.delegated_expect", self.user.locale, expect=call["expect"])
+                    )
+            elif collect:
+                results = await asyncio.to_thread(self._results, collect, names)
+                prompt.append(tr("bot_rooms.collect", self.user.locale))
+                if agent_id == group.admin_id and depth == 0:
+                    prompt.append(tr("bot_rooms.collect_admin", self.user.locale))
+                prompt.append(json.dumps(results, ensure_ascii=False))
             registry = self.runtime.gateway.thread_registry
             channel_type = ThreadRegistry.CHANNEL_BOT_GROUP
             session_key = ThreadRegistry.make_key(
@@ -447,13 +506,32 @@ class RoomTurn:
                     tr("bot_rooms.interrupted", self.user.locale),
                     thread_id,
                 )
-                return ""
-            role, reply = await stream("\n\n".join(prompt))
-            if role == "pass" and not may_pass:
-                # This member has to answer this turn; ask once more in the same thread.
-                role, reply = await stream(tr("bot_rooms.pass_retry", self.user.locale))
-                if role == "pass":
-                    role, reply = "error", tr("bot_rooms.pass_fallback", self.user.locale)
+                return Spoken(
+                    "error",
+                    tr("bot_rooms.interrupted", self.user.locale),
+                    await asyncio.to_thread(self._message_id, slot),
+                    await asyncio.to_thread(self._has_batch, own_batch),
+                )
+            context_for_tools = RoomTurnContext(
+                group_id=group.group_id,
+                request_id=self.request_id,
+                token=self.token,
+                owner_id=self.user.id,
+                agent_id=agent_id,
+                admin_id=group.admin_id,
+                turn_key=slot,
+                depth=depth,
+                serving_call_id=serving,
+                names=active_names,
+                may_delegate=stage_index is None,
+            )
+            with active_turn(thread_id, context_for_tools):
+                role, reply = await stream("\n\n".join(prompt))
+                if role == "pass" and not may_pass:
+                    # This member has to answer this turn; ask once more in the same thread.
+                    role, reply = await stream(tr("bot_rooms.pass_retry", self.user.locale))
+                    if role == "pass":
+                        role, reply = "error", tr("bot_rooms.pass_fallback", self.user.locale)
             if agent_id == group.admin_id and role == "assistant" and (stage_index is None or wrap):
                 safe_text, proposed = _goal_edit(reply, room, group, history)
                 review = None
@@ -481,53 +559,170 @@ class RoomTurn:
                     ).strip()
         except Exception as exc:
             role, reply = "error", format_stream_error(exc, self.user.locale)
+        created = await asyncio.to_thread(self._has_batch, own_batch)
+        # The coordinator's last reading of results is the team summary.
+        final = bool(collect) and agent_id == group.admin_id and depth == 0 and not created
+        stored = "wrap:" + slot if final else slot
         await asyncio.to_thread(
             self.repo.reply,
             group.group_id,
             self.request_id,
             self.token,
-            slot,
+            stored,
             role,
             agent_id,
             reply,
             thread_id,
+            draft_slot=slot,
         )
-        return reply if role == "assistant" else ""
+        message_id = await asyncio.to_thread(self._message_id, stored)
+        return Spoken(role, reply, message_id, created)
+
+    def _message_id(self, slot: str) -> str | None:
+        return next(
+            (
+                str(m["message_id"])
+                for m in self.repo.messages(
+                    self.group.group_id, request_id=self.request_id, internal=True
+                )
+                if m["slot"] == slot
+            ),
+            None,
+        )
+
+    def _has_batch(self, batch: str) -> bool:
+        return any(
+            c["batch_id"] == batch for c in self.repo.calls(self.group.group_id, self.request_id)
+        )
+
+    def _results(self, batch: list[dict[str, Any]], names: dict[str, str]) -> list[dict[str, Any]]:
+        texts = {
+            m["message_id"]: m["text"]
+            for m in self.repo.messages(self.group.group_id, request_id=self.request_id)
+        }
+        return [
+            {
+                "member": names.get(c["to_agent"], c["to_agent"]),
+                "task": c["task"],
+                "status": c["status"],
+                "result": texts.get(c["result_message_id"] or "", "")[-3000:],
+                "message_id": c["result_message_id"],
+            }
+            for c in batch
+        ]
 
     async def run(self, names: dict[str, str], explicit: list[str]) -> None:
+        """Invite the owner's addressees, then run the hand-offs they make until settled."""
         group = self.group
         first = explicit or mentions(self.text, names)
         sequential = not first and group.reply_mode == "all_members"
         targets = first or (list(names) if sequential else [group.admin_id])
-        visited: set[str] = set()
-        delegated = False
-        while targets:
-            visited.update(targets)
-            if sequential:
-                # Everyone answers in turn; members other than the administrator may pass.
-                replies = [
-                    await self.speak(key, names, may_pass=key != group.admin_id and len(names) > 1)
-                    for key in targets
-                ]
-                sequential = False
-            else:
-                replies = await asyncio.gather(*(self.speak(key, names) for key in targets))
-            targets = list(
-                dict.fromkeys(
-                    key for reply in replies for key in mentions(reply, names) if key not in visited
+        if sequential:
+            # Everyone answers in turn; members other than the administrator may pass.
+            for key in targets:
+                await self.speak(key, names, may_pass=key != group.admin_id and len(names) > 1)
+        else:
+            await asyncio.gather(*(self.speak(key, names) for key in targets))
+        await self.drain(names)
+
+    async def drain(self, names: dict[str, str]) -> None:
+        """Run queued hand-offs and wake delegators whose batch settled, a round at a time.
+
+        A member works on one thing at a time in a group. Each member turn started here
+        counts against the group's hop limit; reaching it pauses the turn.
+        """
+        group_id, request_id = self.group.group_id, self.request_id
+        while True:
+            state = await asyncio.to_thread(self.repo.turn_state, group_id, request_id)
+            if state is None or state["paused"]:
+                return
+            calls = await asyncio.to_thread(self.repo.calls, group_id, request_id)
+            saved = {
+                m["slot"]
+                for m in await asyncio.to_thread(
+                    self.repo.messages, group_id, request_id=request_id, internal=True
                 )
+            }
+            by_id = {c["call_id"]: c for c in calls}
+            batches: dict[str, list[dict[str, Any]]] = {}
+            for c in calls:
+                batches.setdefault(c["batch_id"], []).append(c)
+            busy: set[str] = set()
+            jobs: list[tuple[str, Any]] = []
+            for key, rows in batches.items():
+                owner = rows[0]["from_agent"]
+                parent = by_id.get(rows[0]["parent_call_id"] or "")
+                if (
+                    owner is None
+                    or owner in busy
+                    or any(r["status"] not in SETTLED for r in rows)
+                    or {f"collect:{key}", f"wrap:collect:{key}"} & saved
+                    or (parent is not None and parent["status"] in SETTLED)
+                ):
+                    continue
+                jobs.append(("collect", rows))
+                busy.add(owner)
+            for c in calls:
+                # A "running" call at the start of a round was left by an interrupted process.
+                if c["status"] in {"queued", "running"} and c["to_agent"] not in busy:
+                    jobs.append(("call", c))
+                    busy.add(c["to_agent"])
+            if not jobs:
+                return
+            granted = await asyncio.to_thread(
+                self.repo.take_hops, group_id, request_id, self.token, len(jobs), state["max_hops"]
             )
-            if targets:
-                room = await asyncio.to_thread(
-                    group_row, self.services, self.user.id, group.group_id
-                )
-                if room["goal"] and Goal.model_validate_json(room["goal"]).status == "draft":
-                    # The first round already honored user mentions. Names in a proposed
-                    # plan are future assignments until the user activates that plan.
-                    break
-            delegated |= bool(targets)
-        if delegated and group.admin_id in visited:
-            await self.speak(group.admin_id, names, wrap=True)
+            if not granted:
+                await self.pause("limit", limit=state["max_hops"])
+                return
+            await asyncio.gather(
+                *(self._run_job(kind, item, names) for kind, item in jobs[:granted])
+            )
+
+    async def _run_job(self, kind: str, item: Any, names: dict[str, str]) -> None:
+        if kind == "call":
+            call_id = item["call_id"]
+            if not await asyncio.to_thread(
+                self.repo.move_call, call_id, "running", only_from=("queued", "running")
+            ):
+                return
+            spoken = await self.speak(item["to_agent"], names, call=item)
+            status = (
+                "waiting"
+                if spoken.created_batch
+                else "done"
+                if spoken.role == "assistant"
+                else "failed"
+            )
+            await asyncio.to_thread(
+                self.repo.move_call,
+                call_id,
+                status,
+                result_message_id=spoken.message_id,
+                only_from=("running",),
+            )
+            return
+        spoken = await self.speak(item[0]["from_agent"], names, collect=item)
+        parent = item[0]["parent_call_id"]
+        if parent and not spoken.created_batch:
+            await asyncio.to_thread(
+                self.repo.move_call,
+                parent,
+                "done" if spoken.role == "assistant" else "failed",
+                result_message_id=spoken.message_id,
+                only_from=("waiting",),
+            )
+
+    async def pause(self, reason: str, **values: Any) -> None:
+        group_id, request_id = self.group.group_id, self.request_id
+        if await asyncio.to_thread(self.repo.pause, group_id, request_id, reason):
+            await asyncio.to_thread(
+                self.repo.event,
+                group_id,
+                request_id,
+                f"event:{reason}:{new_ulid()}",
+                tr(f"bot_rooms.paused_{reason}", self.user.locale, **values),
+            )
 
     async def run_goal(self, names: dict[str, str]) -> None:
         """Advance only while the administrator has accepted the previous evidence."""
@@ -555,7 +750,8 @@ class RoomTurn:
                 return
             idx, stage = current
             actor = stage.assignee_id or self.group.admin_id
-            if not await self.speak(actor, names, stage_index=idx, assignment=stage.title):
+            delivered = await self.speak(actor, names, stage_index=idx, assignment=stage.title)
+            if delivered.role != "assistant":
                 return
             await self.speak(self.group.admin_id, names, stage_index=idx, wrap=True)
             updated = await asyncio.to_thread(
@@ -731,3 +927,58 @@ async def recover_room_turns(services: SharedServices, runtime: AppRuntime) -> N
             )
 
     await asyncio.gather(*(recover(turn) for turn in pending))
+
+
+async def continue_turn(
+    services: SharedServices, runtime: AppRuntime, user: User, group_id: str
+) -> list[Message]:
+    """Resume the latest turn that its hop limit or a lack of progress paused."""
+    repo = services.repos.bot_group_repo
+    await asyncio.to_thread(group_row, services, user.id, group_id)
+    turn = await asyncio.to_thread(repo.paused_turn, group_id, user.id)
+    if turn is None or not await asyncio.to_thread(repo.reopen, group_id, turn["request_id"]):
+        raise OctopError.localized(
+            ErrorCode.SLASH_BAD_ARGS,
+            details={"reason": tr("bot_rooms.nothing_to_continue", user.locale)},
+        )
+    request_id = str(turn["request_id"])
+    await asyncio.to_thread(
+        repo.event,
+        group_id,
+        request_id,
+        f"event:continued:{new_ulid()}",
+        tr("bot_rooms.continued", user.locale),
+    )
+    inputs = json.loads(turn["input_json"])
+    text, explicit, goal_run = inputs[:3]
+    return await send_message(
+        services,
+        runtime,
+        user,
+        group_id,
+        text=text,
+        mention_ids=explicit,
+        request_id=request_id,
+        goal_run=goal_run,
+        attachment_paths=inputs[3] if len(inputs) > 3 else None,
+    )
+
+
+async def stop_group(
+    services: SharedServices, runtime: AppRuntime, user: User, group_id: str
+) -> int:
+    """Stop the group's running turns, their hand-offs and the members working now."""
+    repo = services.repos.bot_group_repo
+    await asyncio.to_thread(group_row, services, user.id, group_id)
+    turns = await asyncio.to_thread(repo.stop, group_id, user.id)
+    for agent_id, thread_id in running_threads(group_id):
+        runtime.agent_registry.cancel_stream(agent_id, thread_id)
+    for request_id in turns:
+        await asyncio.to_thread(
+            repo.event,
+            group_id,
+            request_id,
+            f"event:stopped:{new_ulid()}",
+            tr("bot_rooms.stopped", user.locale),
+        )
+    return len(turns)

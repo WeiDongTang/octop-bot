@@ -516,6 +516,30 @@ function GroupRoomView({
       fromComposer: false,
     });
   };
+  const [continuing, setContinuing] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const resume = async () => {
+    setContinuing(true);
+    try {
+      const done = await octopBotApi.continueRoom(group.group_id);
+      if (active.current) setRows((prev) => mergeMessages(prev, done));
+    } catch (e) {
+      if (active.current) setError(describeError(e));
+    } finally {
+      if (active.current) setContinuing(false);
+    }
+  };
+  const stopAll = async () => {
+    setStopping(true);
+    try {
+      await octopBotApi.stopRoom(group.group_id);
+      setReload((n) => n + 1);
+    } catch (e) {
+      if (active.current) setError(describeError(e));
+    } finally {
+      if (active.current) setStopping(false);
+    }
+  };
   const fileName = (path: string) => path.split("/").pop() || path;
   const download = async (path: string) => {
     try {
@@ -725,6 +749,31 @@ function GroupRoomView({
                       rows[index - 1].created_at * 1000,
                       timezone,
                     ));
+              if (row.role === "event")
+                return (
+                  <div
+                    key={row.message_id}
+                    role="status"
+                    className={groupStyles.eventLine}
+                  >
+                    <span>{row.text}</span>
+                    {(row.event === "limit" || row.event === "no_progress") &&
+                      index === rows.length - 1 && (
+                        <Button
+                          size="small"
+                          type="primary"
+                          loading={continuing}
+                          disabled={Boolean(sending || uploading)}
+                          onClick={() => void resume()}
+                        >
+                          {t("botGroupChat.continue")}
+                        </Button>
+                      )}
+                  </div>
+                );
+              const handedBy = row.reply_to
+                ? bots.find((bot) => bot.agent_id === row.reply_to?.from_agent)
+                : undefined;
               return (
                 <Fragment key={row.message_id}>
                   {date && (
@@ -787,6 +836,18 @@ function GroupRoomView({
                               {t("octopBot.admin")}
                             </small>
                           )
+                        )}
+                        {row.reply_to && (
+                          <small
+                            className={groupStyles.replyTo}
+                            title={row.reply_to.task}
+                          >
+                            {t("botGroupChat.replyTo", {
+                              name:
+                                handedBy?.name ?? row.reply_to.from_agent ?? "",
+                              task: row.reply_to.task,
+                            })}
+                          </small>
                         )}
                         <small>
                           {standalone
@@ -956,6 +1017,19 @@ function GroupRoomView({
             </Button>
           )}
         </div>
+        {drafts.length > 0 && (
+          <div className={groupStyles.stopBar}>
+            <Button
+              size="small"
+              danger
+              loading={stopping}
+              title={t("botGroupChat.stopAllHint")}
+              onClick={() => void stopAll()}
+            >
+              {t("botGroupChat.stopAll")}
+            </Button>
+          </div>
+        )}
         {standalone && goal && goal.status !== "done" && (
           <div className={groupStyles.goalBar}>
             <button type="button" onClick={() => setGoalOpen(true)}>

@@ -36,6 +36,8 @@ vi.mock("../../api/modules/octopBot", () => ({
     drafts: vi.fn(),
     send: vi.fn(),
     upload: vi.fn(),
+    continueRoom: vi.fn(),
+    stopRoom: vi.fn(),
   },
 }));
 
@@ -392,6 +394,51 @@ describe("Octop Bot group timeline", () => {
       ),
     );
     expect(screen.getByRole("textbox")).toHaveValue("Separate draft");
+  });
+  it("labels delegated replies and continues a paused hand-off chain", async () => {
+    const reply: GroupMessage = {
+      ...sample,
+      message_id: "delegated",
+      text: "Draft ready",
+      reply_to: { from_agent: "chief", task: "Write the intro" },
+    };
+    const pause: GroupMessage = {
+      ...sample,
+      message_id: "pause",
+      role: "event",
+      agent_id: null,
+      event: "limit",
+      text: "Paused at the limit",
+    };
+    const summary: GroupMessage = {
+      ...sample,
+      message_id: "summary",
+      agent_id: "chief",
+      text: "Team summary",
+      is_wrap_up: true,
+    };
+    vi.mocked(octopBotApi.messages).mockResolvedValue([reply, pause]);
+    vi.mocked(octopBotApi.continueRoom).mockResolvedValue([
+      reply,
+      pause,
+      summary,
+    ]);
+    room("paused");
+    expect(await screen.findByText("Paused at the limit")).toBeInTheDocument();
+    expect(screen.getByText("botGroupChat.replyTo")).toHaveAttribute(
+      "title",
+      "Write the intro",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "botGroupChat.continue" }),
+    );
+    await waitFor(() =>
+      expect(octopBotApi.continueRoom).toHaveBeenCalledWith("paused"),
+    );
+    expect(await screen.findByText("Team summary")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "botGroupChat.continue" }),
+    ).not.toBeInTheDocument();
   });
   it("preserves the reader's position and counts newly polled messages", async () => {
     vi.useFakeTimers();

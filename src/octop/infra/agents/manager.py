@@ -5383,12 +5383,16 @@ class AgentManager:
         elif room_workspace is not None and not team_host:
             # A group member points and types on its own cloud computer too; its file tools
             # stay on the group's shared files.
+            from octop.infra.agents.middleware.bot_workspace import BotWorkspaceTools
+            from octop.infra.bot_groups.tools import group_tools
+
             computer_tools = self._cloud_computer_tools(row, room=True)
+            agent_middleware.append(
+                BotWorkspaceTools((), [*computer_tools, *group_tools(self._repos.bot_group_repo)])
+            )
             if computer_tools:
-                from octop.infra.agents.middleware.bot_workspace import BotWorkspaceTools
                 from octop.infra.cloud.computers.computer_use import ComputerBriefing
 
-                agent_middleware.append(BotWorkspaceTools((), computer_tools))
                 agent_middleware.append(ComputerBriefing(room=True))
         if cron_tools:
             merged_tools.extend(cron_tools)

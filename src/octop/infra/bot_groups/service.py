@@ -17,6 +17,7 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 ReplyMode = Literal["admin_first", "all_members"]
 GoalStatus = Literal["draft", "active", "done"]
 MAX_GROUP_MEMBERS = 64
+DEFAULT_MAX_HOPS = 8
 
 
 class Group(BaseModel):
@@ -25,15 +26,26 @@ class Group(BaseModel):
     admin_id: str
     member_ids: list[str]
     reply_mode: ReplyMode
+    max_hops: int = Field(
+        default=DEFAULT_MAX_HOPS,
+        ge=1,
+        le=10,
+        description="Member turns that hand-offs may start per owner message before pausing.",
+    )
 
     @classmethod
     def from_record(cls, row: dict[str, Any]) -> Self:
         return cls.model_validate({**row, "member_ids": json.loads(row["member_ids"])})
 
 
+class CallSummary(BaseModel):
+    from_agent: str | None = Field(description="Member who handed this work over.")
+    task: str = Field(description="The hand-off's task, shortened for display.")
+
+
 class Message(BaseModel):
     message_id: str
-    role: Literal["user", "assistant", "error"]
+    role: Literal["user", "assistant", "error", "event"]
     agent_id: str | None
     text: str
     created_at: int
@@ -46,11 +58,22 @@ class Message(BaseModel):
     stage_number: int | None = Field(
         default=None, description="One-based Goal stage, when assigned."
     )
+    event: str | None = Field(
+        default=None,
+        description="For role=event: limit, no_progress, stopped or continued.",
+    )
+    reply_to: CallSummary | None = Field(
+        default=None, description="The hand-off this reply answers, when a member delegated it."
+    )
 
     @classmethod
-    def from_record(cls, row: dict[str, Any]) -> Self:
+    def from_record(cls, row: dict[str, Any], calls: dict[str, CallSummary] | None = None) -> Self:
         # The scheduler persists the slot before delivering a reply, including on retries.
         slot = str(row["slot"])
+        event = slot.split(":")[1] if slot.startswith("event:") else None
+        reply_to = (
+            (calls or {}).get(slot.removeprefix("call:")) if slot.startswith("call:") else None
+        )
         stage = None
         if slot.startswith("stage-"):
             prefix, _, slot = slot.partition(":")
@@ -58,7 +81,13 @@ class Message(BaseModel):
             if index.isdecimal():
                 stage = int(index) + 1
         return cls.model_validate(
-            {**row, "is_wrap_up": slot.startswith("wrap:"), "stage_number": stage}
+            {
+                **row,
+                "is_wrap_up": slot.startswith("wrap:"),
+                "stage_number": stage,
+                "event": event,
+                "reply_to": reply_to,
+            }
         )
 
 
@@ -144,7 +173,13 @@ def update_group(
     group = Group.model_validate({**Group.from_record(row).model_dump(), **changes})
     group.member_ids = _roster(services, user_id, group.admin_id, group.member_ids)
     services.repos.bot_group_repo.update(
-        group_id, user_id, group.name, group.admin_id, group.member_ids, group.reply_mode
+        group_id,
+        user_id,
+        group.name,
+        group.admin_id,
+        group.member_ids,
+        group.reply_mode,
+        group.max_hops,
     )
     return group
 
@@ -199,9 +234,12 @@ def list_messages(
     request_id: str | None = None,
 ) -> list[Message]:
     group_row(services, user_id, group_id)
+    repo = services.repos.bot_group_repo
+    calls = {
+        c["call_id"]: CallSummary(from_agent=c["from_agent"], task=c["task"][:160])
+        for c in repo.calls(group_id, request_id)
+    }
     return [
-        Message.from_record(row)
-        for row in services.repos.bot_group_repo.messages(
-            group_id, after_id=after_id, request_id=request_id
-        )
+        Message.from_record(row, calls)
+        for row in repo.messages(group_id, after_id=after_id, request_id=request_id)
     ]

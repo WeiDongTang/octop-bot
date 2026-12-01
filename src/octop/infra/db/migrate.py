@@ -117,6 +117,20 @@ def _ensure_column(db: DatabasePool, table: str, column: str, definition: str) -
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
+def _ensure_bot_group_calls_schema(db: DatabasePool) -> None:
+    """v30: group delegation records and hop limits. Idempotent, also after a v27 repair."""
+    if not _table_exists(db, "bot_groups"):
+        return
+    path = next(p for version, p in _discover(db.dialect) if version == 30)
+    ddl = path.read_text(encoding="utf-8").split("ALTER TABLE", 1)[0]
+    with db.transaction() as conn:
+        for statement in _split_pg_sql(ddl):
+            conn.execute(statement)
+    _ensure_column(db, "bot_groups", "max_hops", "INTEGER NOT NULL DEFAULT 8")
+    _ensure_column(db, "bot_group_turns", "hops", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(db, "bot_group_turns", "paused", "TEXT")
+
+
 _AGENT_PROFILE_COLUMNS = (
     "color",
     "icon_name",
@@ -2433,6 +2447,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
+    if version == 30:
+        _ensure_bot_group_calls_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
     if version == 2:
         if _table_exists(db, "cron_jobs"):
             _ensure_column(
@@ -2874,6 +2893,8 @@ def run_migrations(db: DatabasePool) -> None:
         with db.transaction() as conn:
             for statement in _split_pg_sql(sql):
                 conn.execute(statement)
+    if _current_version(db) >= 30:
+        _ensure_bot_group_calls_schema(db)
     if _current_version(db) >= 29 and not all(
         _table_exists(db, name) for name in ("bot_handoffs", "bot_handoff_deadlines")
     ):

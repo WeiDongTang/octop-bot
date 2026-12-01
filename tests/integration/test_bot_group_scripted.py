@@ -99,37 +99,96 @@ async def test_mentioned_members_answer_from_their_own_scripts(room: Room) -> No
         assert context["user_request"] == "Please both take a look."
 
 
-async def test_admin_hands_off_by_mention_then_wraps_up(room: Room) -> None:
-    """Pins today's protocol: a mention in a Bot's reply dispatches that member.
+def delegate(member: str, task: str, expect: str = "") -> ToolCall:
+    return ToolCall("group_delegate", {"member": member, "task": task, "expect": expect})
 
-    G1 of docs/octop-bot-group-collaboration.md replaces this with ``group_delegate``;
-    update this test then.
-    """
+
+async def test_admin_delegates_in_parallel_then_writes_team_summary(room: Room) -> None:
     room.llm.script(
-        "fake-lead", Reply("I'll have @Writer draft the intro."), Reply("Done: intro drafted.")
+        "fake-lead",
+        Reply(
+            tool_calls=[delegate("Writer", "Draft the intro."), delegate("Checker", "List risks.")]
+        ),
+        Reply("Asked Writer and Checker.", match="Handed to"),
+        Reply("Summary: intro drafted, two risks.", match="status"),
     )
-    room.llm.script("fake-writer", Reply("Intro: hello world."))
+    room.llm.script("fake-writer", Reply("Intro: hello world.", match="Draft the intro."))
+    room.llm.script("fake-checker", Reply("Risks: A, B.", match="List risks."))
 
-    messages = await room.send("We need an intro paragraph.")
+    messages = await room.send("We need an intro and a risk list.")
 
     timeline = [
         (room.speaker(m), m["text"], m["is_wrap_up"]) for m in messages if m["role"] == "assistant"
     ]
-    assert timeline == [
-        ("Lead", "I'll have @Writer draft the intro.", False),
+    assert timeline[0] == ("Lead", "Asked Writer and Checker.", False)
+    assert sorted(timeline[1:3]) == [
+        ("Checker", "Risks: A, B.", False),
         ("Writer", "Intro: hello world.", False),
-        ("Lead", "Done: intro drafted.", True),
     ]
+    assert timeline[3] == ("Lead", "Summary: intro drafted, two risks.", True)
     room.llm.assert_drained()
     assert not room.llm.unscripted
-    assert not room.llm.requests_for("fake-checker")
-    # The writer saw the lead's hand-off among the quoted room messages.
-    writer_context = json.loads(
-        room.llm.requests_for("fake-writer")[0].last_input.rsplit("\n\n", 1)[-1]
+    # Each reply names the hand-off it answers; the lead read both results in one wake-up.
+    by_speaker = {room.speaker(m): m for m in messages if m["role"] == "assistant"}
+    assert by_speaker["Writer"]["reply_to"] == {
+        "from_agent": room.bots["Lead"],
+        "task": "Draft the intro.",
+    }
+    collected = room.llm.requests_for("fake-lead")[-1].last_input
+    results = json.loads(collected.rsplit("\n\n", 1)[-1])
+    assert {r["member"]: r["status"] for r in results} == {"Writer": "done", "Checker": "done"}
+    calls = await room.client.get(f"/api/octop-bot/groups/{room.group_id}/calls", headers=room.auth)
+    assert {c["status"] for c in calls.json()} == {"done"}
+
+
+async def test_mentions_in_replies_no_longer_dispatch(room: Room) -> None:
+    room.llm.script("fake-lead", Reply("Thanks @Writer, I'll take it from here."))
+
+    messages = await room.send("Quick question.")
+
+    assert [room.speaker(m) for m in messages if m["role"] == "assistant"] == ["Lead"]
+    assert not room.llm.requests_for("fake-writer")
+    assert not room.llm.unscripted
+
+
+async def test_hop_limit_pauses_and_continue_resumes(room: Room) -> None:
+    patch = await room.client.patch(
+        f"/api/octop-bot/groups/{room.group_id}", headers=room.auth, json={"max_hops": 2}
     )
-    assert "I'll have @Writer draft the intro." in [
-        m["text"] for m in writer_context["recent_messages"]
-    ]
+    patch.raise_for_status()
+    assert patch.json()["max_hops"] == 2
+    room.llm.script(
+        "fake-lead",
+        Reply(
+            tool_calls=[delegate("Writer", "Draft the intro."), delegate("Checker", "List risks.")]
+        ),
+        Reply("On it.", match="Handed to"),
+        Reply("Summary after continuing.", match="status"),
+    )
+    room.llm.script("fake-writer", Reply("Intro: hello world."))
+    room.llm.script("fake-checker", Reply("Risks: A, B."))
+
+    paused = await room.send("Intro and risks, please.")
+
+    events = [m for m in paused if m["role"] == "event"]
+    assert [e["event"] for e in events] == ["limit"]
+    assert "2" in events[0]["text"]
+    # Both members used the two turns; reading their results waits for Continue.
+    assert len([m for m in paused if m["role"] == "assistant"]) == 3
+
+    resumed = await room.client.post(
+        f"/api/octop-bot/groups/{room.group_id}/continue", headers=room.auth
+    )
+    resumed.raise_for_status()
+    after = resumed.json()
+    assert [m["event"] for m in after if m["role"] == "event"] == ["limit", "continued"]
+    assert after[-1]["is_wrap_up"] and after[-1]["text"] == "Summary after continuing."
+    room.llm.assert_drained()
+    assert not room.llm.unscripted
+    again = await room.client.post(
+        f"/api/octop-bot/groups/{room.group_id}/continue", headers=room.auth
+    )
+    assert again.status_code == 400
 
 
 async def test_member_tool_call_writes_to_the_shared_group_folder(room: Room) -> None:

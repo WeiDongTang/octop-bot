@@ -75,6 +75,8 @@ export interface BotGroup {
   admin_id: string;
   member_ids: string[];
   reply_mode: "admin_first" | "all_members";
+  /** Member turns hand-offs may start per owner message before pausing (1–10). */
+  max_hops?: number;
 }
 
 export type SectionColor = "blue" | "orange" | "green" | "purple" | "pink";
@@ -100,8 +102,12 @@ export interface GroupMessage {
   is_wrap_up?: boolean;
   stage_number?: number | null;
   attachment_paths?: string[];
+  /** For role "event": limit, no_progress, stopped or continued. */
+  event?: string | null;
+  /** The hand-off this reply answers. */
+  reply_to?: { from_agent: string | null; task: string } | null;
   message_id: string;
-  role: "user" | "assistant" | "error";
+  role: "user" | "assistant" | "error" | "event";
   agent_id: string | null;
   text: string;
   created_at: number;
@@ -184,6 +190,12 @@ export const octopBotApi = {
       groupPath(id) + "/messages",
       body("POST", { text, mention_ids, request_id, attachment_paths }),
     ),
+  continueRoom: (id: string) =>
+    request<GroupMessage[]>(groupPath(id) + "/continue", { method: "POST" }),
+  stopRoom: (id: string) =>
+    request<{ stopped_turns: number }>(groupPath(id) + "/stop", {
+      method: "POST",
+    }),
   goal: (id: string) => request<GroupGoal | null>(groupPath(id) + "/goal"),
   drafts: (id: string) => request<GroupDraft[]>(groupPath(id) + "/drafts"),
   saveGoal: (id: string, goal: GroupGoal) =>

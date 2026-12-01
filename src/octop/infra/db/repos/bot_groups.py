@@ -149,13 +149,20 @@ class BotGroupRepo:
         )
 
     def update(
-        self, group_id: str, user_id: int, name: str, admin: str, members: list[str], mode: str
+        self,
+        group_id: str,
+        user_id: int,
+        name: str,
+        admin: str,
+        members: list[str],
+        mode: str,
+        max_hops: int = 8,
     ) -> None:
         with self._db.transaction() as conn:
             conn.execute(
-                "UPDATE bot_groups SET name=?,admin_id=?,member_ids=?,reply_mode=? "
+                "UPDATE bot_groups SET name=?,admin_id=?,member_ids=?,reply_mode=?,max_hops=? "
                 "WHERE group_id=? AND user_id=?",
-                (name, admin, json.dumps(members), mode, group_id, user_id),
+                (name, admin, json.dumps(members), mode, max_hops, group_id, user_id),
             )
 
     def delete(self, group_id: str, user_id: int) -> None:
@@ -465,6 +472,8 @@ class BotGroupRepo:
         agent_id: str,
         text: str,
         thread_id: str | None,
+        *,
+        draft_slot: str | None = None,
     ) -> None:
         with self._db.transaction() as conn:
             conn.execute(
@@ -488,5 +497,198 @@ class BotGroupRepo:
             conn.execute(
                 "DELETE FROM bot_group_drafts WHERE group_id=? AND request_id=? AND slot=? AND EXISTS "
                 "(SELECT 1 FROM bot_group_turns WHERE group_id=? AND request_id=? AND lease_token=?)",
-                (group_id, request_id, slot, group_id, request_id, token),
+                (group_id, request_id, draft_slot or slot, group_id, request_id, token),
+            )
+
+    # -- delegation records (bot_group_calls) ----------------------------------------------
+
+    OPEN_CALL = ("queued", "running", "waiting")
+
+    def add_call(
+        self,
+        group_id: str,
+        request_id: str,
+        token: str,
+        *,
+        batch_id: str,
+        kind: str,
+        from_agent: str | None,
+        to_agent: str,
+        parent_call_id: str | None,
+        depth: int,
+        task: str,
+        expect: str = "",
+        goal_task_id: str | None = None,
+    ) -> str | None:
+        """Record a hand-off while this process still holds the turn's lease."""
+        call_id = new_ulid()
+        with self._db.transaction() as conn:
+            created = conn.execute(
+                "INSERT INTO bot_group_calls(call_id,group_id,request_id,batch_id,kind,from_agent,"
+                "to_agent,parent_call_id,depth,task,expect,goal_task_id,status,created_at) "
+                "SELECT ?,group_id,request_id,?,?,?,?,?,?,?,?,?,'queued',? FROM bot_group_turns "
+                "WHERE group_id=? AND request_id=? AND lease_token=? AND finished=0",
+                (
+                    call_id,
+                    batch_id,
+                    kind,
+                    from_agent,
+                    to_agent,
+                    parent_call_id,
+                    depth,
+                    task,
+                    expect,
+                    goal_task_id,
+                    now_ts(),
+                    group_id,
+                    request_id,
+                    token,
+                ),
+            ).rowcount
+        return call_id if created else None
+
+    def calls(self, group_id: str, request_id: str | None = None) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM bot_group_calls WHERE group_id=?"
+        params: list[Any] = [group_id]
+        if request_id is not None:
+            sql += " AND request_id=?"
+            params.append(request_id)
+        with self._db.connect() as conn:
+            rows = conn.execute(sql + " ORDER BY id", tuple(params)).fetchall()
+        return [dict(row) for row in rows]
+
+    def open_calls(self, group_id: str) -> list[dict[str, Any]]:
+        """Unsettled hand-offs of the group's turns that are still running."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT c.* FROM bot_group_calls c JOIN bot_group_turns t "
+                "ON t.group_id=c.group_id AND t.request_id=c.request_id "
+                "WHERE c.group_id=? AND t.finished=0 AND c.status IN (?,?,?) ORDER BY c.id",
+                (group_id, *self.OPEN_CALL),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def move_call(
+        self,
+        call_id: str,
+        status: str,
+        *,
+        result_message_id: str | None = None,
+        only_from: tuple[str, ...] = OPEN_CALL,
+    ) -> bool:
+        """Change an open call's state; a settled call never changes again."""
+        settled = status in {"done", "failed", "stopped"}
+        marks = ",".join("?" for _ in only_from)
+        with self._db.transaction() as conn:
+            return bool(
+                conn.execute(
+                    "UPDATE bot_group_calls SET status=?,"
+                    "result_message_id=COALESCE(?,result_message_id),settled_at=? "
+                    f"WHERE call_id=? AND status IN ({marks})",
+                    (
+                        status,
+                        result_message_id,
+                        now_ts() if settled else None,
+                        call_id,
+                        *only_from,
+                    ),
+                ).rowcount
+            )
+
+    def take_hops(self, group_id: str, request_id: str, token: str, wanted: int, limit: int) -> int:
+        """Reserve up to ``wanted`` member turns under the turn's limit; returns how many."""
+        with self._db.transaction() as conn:
+            row = conn.execute(
+                "SELECT hops FROM bot_group_turns WHERE group_id=? AND request_id=? "
+                "AND lease_token=? AND finished=0",
+                (group_id, request_id, token),
+            ).fetchone()
+            if row is None:
+                return 0
+            granted = max(0, min(wanted, limit - int(row["hops"])))
+            if granted:
+                conn.execute(
+                    "UPDATE bot_group_turns SET hops=hops+? WHERE group_id=? AND request_id=? "
+                    "AND lease_token=?",
+                    (granted, group_id, request_id, token),
+                )
+        return granted
+
+    def turn_state(self, group_id: str, request_id: str) -> dict[str, Any] | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT t.hops,t.paused,t.finished,g.max_hops FROM bot_group_turns t "
+                "JOIN bot_groups g ON g.group_id=t.group_id WHERE t.group_id=? AND t.request_id=?",
+                (group_id, request_id),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def pause(self, group_id: str, request_id: str, reason: str) -> bool:
+        with self._db.transaction() as conn:
+            return bool(
+                conn.execute(
+                    "UPDATE bot_group_turns SET paused=? WHERE group_id=? AND request_id=? "
+                    "AND paused IS NULL",
+                    (reason, group_id, request_id),
+                ).rowcount
+            )
+
+    def stop(self, group_id: str, user_id: int) -> list[str]:
+        """Stop the group's running turns and their open hand-offs; returns the turns."""
+        with self._db.transaction() as conn:
+            if not conn.execute(
+                "SELECT 1 FROM bot_groups WHERE group_id=? AND user_id=?", (group_id, user_id)
+            ).fetchone():
+                return []
+            turns = [
+                str(row["request_id"])
+                for row in conn.execute(
+                    "SELECT request_id FROM bot_group_turns WHERE group_id=? AND finished=0",
+                    (group_id,),
+                ).fetchall()
+            ]
+            for request_id in turns:
+                conn.execute(
+                    "UPDATE bot_group_turns SET paused='stopped' WHERE group_id=? AND request_id=?",
+                    (group_id, request_id),
+                )
+                conn.execute(
+                    "UPDATE bot_group_calls SET status='stopped',settled_at=? WHERE group_id=? "
+                    "AND request_id=? AND status IN (?,?,?)",
+                    (now_ts(), group_id, request_id, *self.OPEN_CALL),
+                )
+        return turns
+
+    def paused_turn(self, group_id: str, user_id: int) -> dict[str, Any] | None:
+        """The owner's latest turn, when its limit or a lack of progress paused it."""
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT t.request_id,t.input_json,t.paused FROM bot_group_turns t "
+                "JOIN bot_groups g ON g.group_id=t.group_id WHERE t.group_id=? AND g.user_id=? "
+                "AND t.paused IN ('limit','no_progress') AND t.request_id=(SELECT m.request_id "
+                "FROM bot_group_messages m WHERE m.group_id=? AND m.role='user' "
+                "ORDER BY m.id DESC LIMIT 1)",
+                (group_id, user_id, group_id),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def reopen(self, group_id: str, request_id: str) -> bool:
+        """Let a paused turn run again with a fresh hop allowance."""
+        with self._db.transaction() as conn:
+            return bool(
+                conn.execute(
+                    "UPDATE bot_group_turns SET paused=NULL,hops=0,finished=0,lease_until=0 "
+                    "WHERE group_id=? AND request_id=? AND paused IN ('limit','no_progress')",
+                    (group_id, request_id),
+                ).rowcount
+            )
+
+    def event(self, group_id: str, request_id: str, slot: str, text: str) -> None:
+        """A system line in the timeline (pause, stop, continue). Idempotent per slot."""
+        with self._db.transaction() as conn:
+            conn.execute(
+                "INSERT INTO bot_group_messages(message_id,group_id,request_id,slot,role,text,"
+                "created_at) SELECT ?,group_id,request_id,?,'event',?,? FROM bot_group_turns "
+                "WHERE group_id=? AND request_id=? ON CONFLICT(group_id,request_id,slot) DO NOTHING",
+                (new_ulid(), slot, text, now_ts(), group_id, request_id),
             )

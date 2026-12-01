@@ -5,6 +5,7 @@ import {
   Checkbox,
   Form,
   Input,
+  InputNumber,
   Modal,
   Select,
   Space,
@@ -294,6 +295,15 @@ export function GroupForm({
             }))}
           />
         </Form.Item>
+        {group && (
+          <Form.Item
+            name="max_hops"
+            label={t("botGroupChat.maxHops")}
+            extra={t("botGroupChat.maxHopsHelp")}
+          >
+            <InputNumber min={1} max={10} precision={0} />
+          </Form.Item>
+        )}
         {error && <Alert type="error" showIcon message={error} />}
       </Form>
       {group && !isBotClient() && (
