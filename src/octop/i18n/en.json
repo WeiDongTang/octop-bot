@@ -40,7 +40,8 @@
     "paused_limit": "This round reached its limit of {limit} member turns and is paused. Click Continue to allow the same number again.",
     "stopped": "Stopped the work running in this group.",
     "continued": "Continued the collaboration.",
-    "nothing_to_continue": "There is no paused collaboration to continue."
+    "nothing_to_continue": "There is no paused collaboration to continue.",
+    "paused_no_progress": "The collaboration made no progress for {rounds} rounds in a row: no file, Goal or new reply changed. It is paused. Click Continue to go on, or send a new message to redirect it."
   },
   "octop_bot": {
     "media_delivered": "Generated files available to open or download in this chat ({count}).",
