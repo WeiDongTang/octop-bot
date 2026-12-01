@@ -28,6 +28,7 @@ from octop.infra.bot_groups.service import (
     list_groups,
     list_messages,
     mark_group_read,
+    resolve_revision,
     set_goal,
     update_group,
 )
@@ -368,6 +369,9 @@ def save_goal(
     server: OctopServer = Depends(get_server),
 ) -> Goal:
     prior = get_goal(services, user.id, group_id)
+    if body.status == "active" and prior is not None and prior.revision is not None:
+        # The administrator's proposed change is decided with /goal/revision first.
+        raise OctopError.localized(ErrorCode.THREAD_TURN_ACTIVE)
     if body.status in {"draft", "active"} and (
         issues := draft_issues(
             body, Group.from_record(group_row(services, user.id, group_id)).member_ids
@@ -382,6 +386,36 @@ def save_goal(
         )
     if saved.status == "stopped" and prior is not None and prior.status != "stopped":
         background_tasks.add_task(stop_group, services, server.app_runtime, user, group_id)
+    return saved
+
+
+class RevisionDecision(BaseModel):
+    accept: bool = Field(description="True applies the proposed stages and resumes the Goal.")
+
+
+@router.post(
+    "/{group_id}/goal/revision",
+    summary="Accept or reject the administrator's proposed Goal change",
+    description=(
+        "While a Goal runs, the administrator may propose replacing the stages that have not "
+        "passed; the Goal pauses until the owner decides. Accepting applies the change and "
+        "resumes; rejecting keeps the plan and leaves the Goal paused."
+    ),
+)
+def decide_revision(
+    group_id: str,
+    body: RevisionDecision,
+    services: Services,
+    user: Owner,
+    background_tasks: BackgroundTasks,
+    server: OctopServer = Depends(get_server),
+) -> Goal:
+    saved = resolve_revision(services, user.id, group_id, accept=body.accept)
+    if saved.status == "active":
+        assert server.app_runtime is not None
+        background_tasks.add_task(
+            run_confirmed_goal, services, server.app_runtime, user, group_id, saved
+        )
     return saved
 
 

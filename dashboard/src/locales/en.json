@@ -9666,6 +9666,10 @@
     "pause": "Pause",
     "resume": "Continue",
     "stop": "Stop",
-    "stopConfirm": "Stopping also stops the work running in this group, and the Goal cannot continue. Stop it?"
+    "stopConfirm": "Stopping also stops the work running in this group, and the Goal cannot continue. Stop it?",
+    "revisionPending": "The administrator proposes a change: {{reason}}",
+    "acceptRevision": "Accept change",
+    "rejectRevision": "Reject",
+    "revisionTitle": "The administrator proposes replacing the unfinished stages with these"
   }
 }

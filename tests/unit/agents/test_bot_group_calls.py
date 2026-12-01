@@ -17,6 +17,7 @@ from octop.infra.bot_groups.turns import send_message
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.services import build_shared_services
+from octop.infra.errors import OctopError
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.users.identity import User
 from octop.infra.utils.paths import PathLayout
@@ -441,3 +442,61 @@ def test_goal_tools_check_roles_and_stage_state(room, monkeypatch):
         ]
     with active_turn("thread", _context(group, agent_id="b", goal_review_task="other")):
         assert "only record a verdict" in review(task_id="t1", verdict="pass")
+
+
+def test_revise_pauses_until_the_owner_decides(room, monkeypatch):
+    from octop.infra.bot_groups.service import get_goal, resolve_revision, set_goal
+    from octop.infra.bot_groups.tools import Plan
+
+    services, user, group = room
+    repo = services.repos.bot_group_repo
+    repo.claim(group.group_id, "r", "[]", "hi", "t")
+    goal = _v2_goal()
+    goal.stages[0].status, goal.stages[0].evidence = "passed", "ok"
+    later = goal.stages[0].model_copy(update={"id": "s2", "status": "active", "evidence": ""})
+    goal.stages.append(later)
+    set_goal(services, user.id, group.group_id, goal)
+    monkeypatch.setattr(room_tools, "_thread_id", lambda: "thread")
+    tool = _tool(services, "group_goal")
+    change = Plan.model_validate(
+        {
+            "title": "ignored",
+            "criteria": "ignored",
+            "stages": [
+                {
+                    "id": "s3",
+                    "title": "Shorter",
+                    "tasks": [
+                        {
+                            "id": "t3",
+                            "assignee": "Coder",
+                            "task": "Trim it",
+                            "checks": [{"id": "m", "kind": "manual", "text": "Short"}],
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+    with active_turn("thread", _context(group, owner_id=user.id)):
+        assert "needs plan.stages" in tool(action="revise", plan=change)
+        assert "paused until the owner" in tool(action="revise", plan=change, reason="Too long")
+    pending = get_goal(services, user.id, group.group_id)
+    assert (pending.status, pending.revision.reason) == ("paused", "Too long")
+    assert [s.id for s in pending.stages] == ["s1", "s2"]
+
+    rejected = resolve_revision(services, user.id, group.group_id, accept=False)
+    assert (rejected.status, rejected.revision, [s.id for s in rejected.stages]) == (
+        "paused",
+        None,
+        ["s1", "s2"],
+    )
+    with pytest.raises(OctopError):
+        resolve_revision(services, user.id, group.group_id, accept=True)
+
+    with active_turn("thread", _context(group, owner_id=user.id)):
+        tool(action="revise", plan=change, reason="Too long")
+    accepted = resolve_revision(services, user.id, group.group_id, accept=True)
+    assert (accepted.status, accepted.revision) == ("active", None)
+    assert [(s.id, s.status) for s in accepted.stages] == [("s1", "passed"), ("s3", "pending")]
+    assert accepted.stages[1].tasks[0].assignee_id == "b"

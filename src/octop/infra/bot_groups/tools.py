@@ -15,6 +15,7 @@ from octop.infra.bot_groups.goal import (
     Check,
     Deliverable,
     Goal,
+    GoalRevision,
     GoalStage,
     GoalTask,
     draft_issues,
@@ -44,7 +45,9 @@ member should review. Refused plans come back with problem codes to fix.
 - accept_stage: the current stage passed; `evidence` says what you verified.
 - rework: send `task_id` back to its assignee with `reason`.
 - complete: every stage passed; `summary` for the owner, checked against the criteria.
-- wait_user: you need the owner's decision; then ask them in your reply."""
+- wait_user: you need the owner's decision; then ask them in your reply.
+- revise: while the Goal runs, replace the stages that have not passed with `plan.stages` \
+and say why (`reason`). The Goal pauses until the owner accepts the change."""
 
 REVIEW_DESCRIPTION = """Record your review of the Goal task you were asked to review: \
 verdict pass or fail, and for fail 1-10 concrete failures the assignee must fix."""
@@ -159,7 +162,7 @@ class Plan(BaseModel):
 
 
 class GoalArgs(BaseModel):
-    action: Literal["show", "propose", "accept_stage", "rework", "complete", "wait_user"]
+    action: Literal["show", "propose", "accept_stage", "rework", "complete", "wait_user", "revise"]
     plan: Plan | None = None
     evidence: str = ""
     task_id: str = ""
@@ -183,6 +186,35 @@ def _issues_of(error: ValidationError) -> list[str]:
     ]
 
 
+def stages_of(context: Any, stages: list[PlanStage]) -> list[GoalStage]:
+    """Plan stages as Goal stages, with member names resolved to ids."""
+
+    def person(value: str | None) -> str | None:
+        return resolve_member(context.names, value) or value if value else value
+
+    return [
+        GoalStage(
+            id=stage.id,
+            title=stage.title,
+            tasks=[
+                GoalTask(
+                    id=task.id,
+                    assignee_id=person(task.assignee),
+                    task=task.task,
+                    deliverables=task.deliverables,
+                    checks=[
+                        c.model_copy(update={"reviewer_id": person(c.reviewer_id)})
+                        for c in task.checks
+                    ],
+                    max_fix_rounds=task.max_fix_rounds,
+                )
+                for task in stage.tasks
+            ],
+        )
+        for stage in stages
+    ]
+
+
 def goal_tools(repo: BotGroupRepo) -> list[StructuredTool]:
     def load(context: Any) -> tuple[str | None, Goal | None]:
         row = repo.get(context.group_id, context.owner_id)
@@ -201,37 +233,7 @@ def goal_tools(repo: BotGroupRepo) -> list[StructuredTool]:
                 title=plan.title,
                 criteria=plan.criteria,
                 constraints=plan.constraints,
-                stages=[
-                    GoalStage(
-                        id=stage.id,
-                        title=stage.title,
-                        tasks=[
-                            GoalTask(
-                                id=task.id,
-                                assignee_id=resolve_member(context.names, task.assignee)
-                                or task.assignee,
-                                task=task.task,
-                                deliverables=task.deliverables,
-                                checks=[
-                                    c.model_copy(
-                                        update={
-                                            "reviewer_id": resolve_member(
-                                                context.names, c.reviewer_id
-                                            )
-                                            or c.reviewer_id
-                                        }
-                                    )
-                                    if c.reviewer_id
-                                    else c
-                                    for c in task.checks
-                                ],
-                                max_fix_rounds=task.max_fix_rounds,
-                            )
-                            for task in stage.tasks
-                        ],
-                    )
-                    for stage in plan.stages
-                ],
+                stages=stages_of(context, plan.stages),
             )
             issues = draft_issues(goal, list(context.names))
         except ValidationError as error:
@@ -254,6 +256,31 @@ def goal_tools(repo: BotGroupRepo) -> list[StructuredTool]:
             "summarize it briefly and ask them to review it. Do not start the work yourself."
         )
 
+    def revise(
+        context: Any, raw: str | None, goal: Goal | None, plan: Plan | None, reason: str
+    ) -> str:
+        if goal is None or goal.status not in {"active", "paused", "waiting_user"}:
+            return "Refused: only a running Goal can be revised."
+        if plan is None or not plan.stages or not reason.strip():
+            return "Refused: revise needs plan.stages (the stages still to do) and a reason."
+        kept = [s for s in goal.stages if s.status == "passed"]
+        try:
+            stages = stages_of(context, plan.stages)
+            proposal = goal.model_copy(update={"stages": [*kept, *stages], "status": "draft"})
+            issues = draft_issues(Goal.model_validate(proposal.model_dump()), list(context.names))
+            revision = GoalRevision(reason=reason.strip()[:300], stages=stages)
+        except ValidationError as error:
+            issues = _issues_of(error)
+        if issues:
+            return "Refused, fix and revise again:\n" + "\n".join(issues)
+        goal.revision, goal.status = revision, "paused"
+        if not save(context, raw, goal):
+            return "Refused: the Goal changed meanwhile. Call show and try again."
+        return (
+            "The Goal is paused until the owner accepts your change. Explain the change and "
+            "why in your reply; do not continue the work meanwhile."
+        )
+
     def group_goal(
         action: str,
         plan: Plan | None = None,
@@ -274,6 +301,8 @@ def goal_tools(repo: BotGroupRepo) -> list[StructuredTool]:
             if plan is None:
                 return "Refused: propose needs a plan."
             return propose(context, raw, goal, plan)
+        if action == "revise":
+            return revise(context, raw, goal, plan, reason)
         if goal is None or goal.status != "active":
             return "Refused: there is no active Goal."
         stage = goal.current()
