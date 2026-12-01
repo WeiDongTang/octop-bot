@@ -273,3 +273,171 @@ async def test_rounds_without_progress_pause_the_turn(room, monkeypatch):
     repo = services.repos.bot_group_repo
     assert repo.turn_state(group.group_id, "r")["paused"] == "no_progress"
     assert repo.paused_turn(group.group_id, user.id)["request_id"] == "r"
+
+
+def _tool(services, name):
+    return next(t for t in group_tools(services.repos.bot_group_repo) if t.name == name).func
+
+
+def _v2_goal(**task):
+    from octop.infra.bot_groups.goal import Goal
+
+    return Goal.model_validate(
+        {
+            "title": "Post",
+            "criteria": "A reviewed post",
+            "status": "active",
+            "stages": [
+                {
+                    "id": "s1",
+                    "title": "Write",
+                    "tasks": [
+                        {
+                            "id": "t1",
+                            "assignee_id": "a",
+                            "task": "Write the post",
+                            "checks": [
+                                {"id": "tone", "kind": "manual", "text": "Friendly tone"},
+                                {"id": "rev", "kind": "review", "reviewer_id": "b"},
+                            ],
+                            **task,
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+
+
+async def test_review_failure_goes_back_to_the_author_then_the_stage_is_accepted(room, monkeypatch):
+    from octop.infra.bot_groups.service import get_goal, set_goal
+    from octop.infra.bot_groups.turns import run_confirmed_goal
+
+    services, user, group = room
+    goal = _v2_goal()
+    set_goal(services, user.id, group.group_id, goal)
+    verdicts = iter([("fail", ["Too short"]), ("pass", [])])
+    seen = []
+
+    async def run(msg):
+        monkeypatch.setattr(room_tools, "_thread_id", lambda: msg.metadata["thread_id"])
+        seen.append((msg.tenant_id, msg.text))
+        if msg.tenant_id == "a":
+            yield {"type": "token", "content": f"Draft {len(seen)}"}
+        elif msg.tenant_id == "b":
+            verdict, failures = next(verdicts)
+            note = _tool(services, "group_review")(task_id="t1", verdict=verdict, failures=failures)
+            assert note.startswith("Recorded"), note
+            yield {"type": "token", "content": f"Review: {verdict}"}
+        else:
+            tool = _tool(services, "group_goal")
+            if get_goal(services, user.id, group.group_id).current() is None:
+                tool(action="complete", summary="Reviewed post")
+            else:
+                tool(action="accept_stage", evidence="Tone is friendly")
+            yield {"type": "token", "content": "OK"}
+
+    await run_confirmed_goal(services, runtime(services, run), user, group.group_id, goal)
+
+    assert [agent for agent, _ in seen] == ["a", "b", "a", "b", "c", "c"]
+    assert "Too short" in seen[2][1]  # the fix assignment carries the review findings
+    saved = get_goal(services, user.id, group.group_id)
+    task = saved.stages[0].tasks[0]
+    assert (saved.status, task.status, task.fix_rounds, task.verdict) == (
+        "done",
+        "passed",
+        1,
+        "pass",
+    )
+
+
+async def test_blocked_task_wakes_the_admin_and_idle_admin_waits_for_the_owner(room, monkeypatch):
+    from octop.infra.bot_groups.service import get_goal, set_goal
+    from octop.infra.bot_groups.turns import run_confirmed_goal
+
+    services, user, group = room
+    goal = _v2_goal(
+        max_fix_rounds=0,
+        deliverables=[{"id": "f", "path": "post.md", "kind": "md"}],
+        checks=[{"id": "c", "kind": "exists", "deliverable": "f"}],
+    )
+    set_goal(services, user.id, group.group_id, goal)
+    seen = []
+
+    async def run(msg):
+        seen.append(msg.tenant_id)
+        yield {"type": "token", "content": "No file, sorry" if msg.tenant_id == "a" else "Hmm"}
+
+    await run_confirmed_goal(services, runtime(services, run), user, group.group_id, goal)
+
+    saved = get_goal(services, user.id, group.group_id)
+    task = saved.stages[0].tasks[0]
+    assert (task.status, saved.status) == ("blocked", "waiting_user")
+    assert "not found" in task.failures[0]
+    assert seen == ["a", "c", "c"]
+    history = list_messages(services, user.id, group.group_id)
+    assert [m.event for m in history if m.role == "event"] == ["waiting_user"]
+
+
+def test_goal_tools_check_roles_and_stage_state(room, monkeypatch):
+    from octop.infra.bot_groups.service import get_goal, set_goal
+
+    services, user, group = room
+    repo = services.repos.bot_group_repo
+    repo.claim(group.group_id, "r", "[]", "hi", "t")
+    monkeypatch.setattr(room_tools, "_thread_id", lambda: "thread")
+    goal_tool, review = _tool(services, "group_goal"), _tool(services, "group_review")
+    member = _context(group, agent_id="a", owner_id=user.id)
+    admin = _context(group, owner_id=user.id)
+    bad_plan = {
+        "title": "P",
+        "criteria": "c",
+        "stages": [
+            {
+                "id": "s",
+                "title": "S",
+                "tasks": [
+                    {
+                        "id": "t",
+                        "assignee": "Nobody",
+                        "task": "x",
+                        "checks": [{"id": "m", "kind": "manual", "text": "ok"}],
+                    }
+                ],
+            }
+        ],
+    }
+    with active_turn("thread", member):
+        assert goal_tool(action="show") == "This group has no Goal."
+        assert "only the group administrator" in goal_tool(action="propose", plan=bad_plan)
+    with active_turn("thread", admin):
+        from octop.infra.bot_groups.tools import Plan
+
+        plan = Plan.model_validate(bad_plan)
+        assert "assignee_not_member" in goal_tool(action="propose", plan=plan)
+        goal_tool(action="propose", plan=plan)
+        assert "Stop proposing" in goal_tool(action="propose", plan=plan)
+        good = Plan.model_validate(
+            {
+                **bad_plan,
+                "stages": [
+                    {
+                        **bad_plan["stages"][0],
+                        "tasks": [{**bad_plan["stages"][0]["tasks"][0], "assignee": "Editor"}],
+                    }
+                ],
+            }
+        )
+        assert goal_tool(action="propose", plan=good).startswith("Saved as a draft")
+        assert get_goal(services, user.id, group.group_id).stages[0].tasks[0].assignee_id == "a"
+        assert "no active Goal" in goal_tool(action="accept_stage", evidence="x")
+    set_goal(services, user.id, group.group_id, _v2_goal())
+    with active_turn("thread", admin):
+        assert "not ready" in goal_tool(action="accept_stage", evidence="x")
+        assert "not every stage" in goal_tool(action="complete", summary="x")
+        assert '"rework"' in goal_tool(action="rework", task_id="t1", reason="Shorter")
+        assert get_goal(services, user.id, group.group_id).stages[0].tasks[0].failures == [
+            "Shorter"
+        ]
+    with active_turn("thread", _context(group, agent_id="b", goal_review_task="other")):
+        assert "only record a verdict" in review(task_id="t1", verdict="pass")

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from octop.api.common.content_disposition import content_disposition
 from octop.api.common.upload_limit import read_upload_capped
 from octop.api.deps import current_user, get_server, require_permission
+from octop.infra.bot_groups.goal import draft_issues
 from octop.infra.bot_groups.im import ImSession, im_sessions, set_binding
 from octop.infra.bot_groups.service import (
     Goal,
@@ -43,6 +44,7 @@ from octop.infra.bot_groups.workspace import (
     upload_group_artifact,
 )
 from octop.infra.db.services import SharedServices
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.server import OctopServer
 from octop.infra.users.identity import User
 
@@ -348,7 +350,15 @@ def goal(group_id: str, services: Services, user: Owner) -> Goal | None:
     return get_goal(services, user.id, group_id)
 
 
-@router.put("/{group_id}/goal", summary="Set or confirm the group Goal")
+@router.put(
+    "/{group_id}/goal",
+    summary="Set or confirm the group Goal",
+    description=(
+        "Saving a draft or an active Goal validates its plan (each delivered file needs a "
+        "program check). Moving to active starts or resumes it; moving to stopped also "
+        "stops the work running in the group."
+    ),
+)
 def save_goal(
     group_id: str,
     body: Goal,
@@ -358,12 +368,20 @@ def save_goal(
     server: OctopServer = Depends(get_server),
 ) -> Goal:
     prior = get_goal(services, user.id, group_id)
+    if body.status in {"draft", "active"} and (
+        issues := draft_issues(
+            body, Group.from_record(group_row(services, user.id, group_id)).member_ids
+        )
+    ):
+        raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS, details={"reason": "\n".join(issues)})
     saved = set_goal(services, user.id, group_id, body)
+    assert server.app_runtime is not None
     if saved.status == "active" and (prior is None or prior.status != "active"):
-        assert server.app_runtime is not None
         background_tasks.add_task(
             run_confirmed_goal, services, server.app_runtime, user, group_id, saved
         )
+    if saved.status == "stopped" and prior is not None and prior.status != "stopped":
+        background_tasks.add_task(stop_group, services, server.app_runtime, user, group_id)
     return saved
 
 

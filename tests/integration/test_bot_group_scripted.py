@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -213,54 +213,108 @@ async def test_member_tool_call_writes_to_the_shared_group_folder(room: Room) ->
     assert "notes.md" in {item["name"] for item in files.json()}
 
 
-async def test_goal_runs_stage_and_records_accepted_evidence(room: Room) -> None:
-    """Pins today's Goal: fenced JSON draft, owner activation, ``[ACCEPT id]`` review.
+PLAN = {
+    "title": "Notes",
+    "criteria": "notes.md has an Intro and a Risks section.",
+    "stages": [
+        {
+            "id": "write",
+            "title": "Write the notes",
+            "tasks": [
+                {
+                    "id": "notes",
+                    "assignee": "Writer",
+                    "task": "Write notes.md with an Intro and a Risks section.",
+                    "deliverables": [
+                        {
+                            "id": "file",
+                            "path": "notes.md",
+                            "kind": "md",
+                            "sections": ["Intro", "Risks"],
+                        }
+                    ],
+                    "checks": [
+                        {"id": "exists", "kind": "exists", "deliverable": "file"},
+                        {"id": "sections", "kind": "sections", "deliverable": "file"},
+                    ],
+                }
+            ],
+        }
+    ],
+}
 
-    G3 of docs/octop-bot-group-collaboration.md replaces the fence and the accept line
-    with the ``group_goal`` tool; update this test then.
-    """
-    draft = {
-        "title": "Intro",
-        "criteria": "An intro paragraph is posted.",
-        "stages": [{"title": "Draft intro", "assignee_id": room.bots["Writer"]}],
-        "status": "draft",
-    }
-    room.llm.script("fake-lead", Reply(f"Plan below.\n```octop-goal\n{json.dumps(draft)}\n```"))
-    await room.send("Plan an intro.")
-    goal_url = f"/api/octop-bot/groups/{room.group_id}/goal"
-    saved = (await room.client.get(goal_url, headers=room.auth)).json()
-    assert saved["status"] == "draft"
-    assert saved["stages"][0]["assignee_id"] == room.bots["Writer"]
 
-    def accept(request: FakeRequest) -> Reply:
-        delivery = re.search(r"\[ACCEPT (\S+?)\]", request.last_input)
-        assert delivery, request.last_input
-        return Reply(f"The intro meets the criteria.\n[ACCEPT {delivery[1]}]")
+def write_notes(content: str) -> Callable[[FakeRequest], Reply]:
+    """Write notes.md into the Goal folder named in the member's assignment."""
 
-    room.llm.script("fake-writer", Reply("Intro: hello world."))
-    room.llm.script("fake-lead", accept)
-    response = await room.client.put(
-        goal_url, headers=room.auth, json={**saved, "status": "active"}
+    def reply(request: FakeRequest) -> Reply:
+        folder = re.search(r"(/goal/[0-9A-Za-z]+)/notes\.md", request.last_input)
+        assert folder, request.last_input
+        return Reply(
+            tool_calls=[
+                ToolCall("write_file", {"file_path": f"{folder[1]}/notes.md", "content": content})
+            ]
+        )
+
+    return reply
+
+
+async def test_goal_checks_deliveries_sends_back_fixes_and_completes(room: Room) -> None:
+    room.llm.script(
+        "fake-lead",
+        Reply(tool_calls=[ToolCall("group_goal", {"action": "propose", "plan": PLAN})]),
+        Reply("Plan saved; please start it.", match="Saved as a draft"),
     )
-    response.raise_for_status()
+    await room.send("Plan the notes.")
+    goal_url = f"/api/octop-bot/groups/{room.group_id}/goal"
+    draft = (await room.client.get(goal_url, headers=room.auth)).json()
+    assert draft["status"] == "draft"
+    assert draft["stages"][0]["tasks"][0]["assignee_id"] == room.bots["Writer"]
+
+    room.llm.script(
+        "fake-writer",
+        write_notes("# Intro\nHello.\n"),
+        Reply("Wrote notes.md.", match="notes.md"),
+        write_notes("# Intro\nHello.\n\n# Risks\nNone.\n"),
+        Reply("Added the Risks section.", match="notes.md"),
+    )
+    room.llm.script(
+        "fake-lead",
+        Reply(
+            tool_calls=[
+                ToolCall("group_goal", {"action": "accept_stage", "evidence": "Read notes.md"})
+            ]
+        ),
+        Reply("Stage accepted.", match="saved"),
+        Reply(
+            tool_calls=[ToolCall("group_goal", {"action": "complete", "summary": "Notes done."})]
+        ),
+        Reply("All done.", match="saved"),
+    )
+    started = await room.client.put(goal_url, headers=room.auth, json={**draft, "status": "active"})
+    started.raise_for_status()
 
     goal = (await room.client.get(goal_url, headers=room.auth)).json()
-    assert goal["status"] == "done"
+    task = goal["stages"][0]["tasks"][0]
+    assert (goal["status"], goal["summary"]) == ("done", "Notes done.")
+    assert (task["status"], task["fix_rounds"], task["failures"]) == ("passed", 1, [])
+    assert all(result["passed"] for result in task["results"])
+    # The fix assignment named the failed check.
+    fix_prompt = room.llm.requests_for("fake-writer")[2].last_input
+    assert "Risks" in fix_prompt
     timeline = (
         await room.client.get(f"/api/octop-bot/groups/{room.group_id}/messages", headers=room.auth)
     ).json()
-    writer_reply = next(m for m in timeline if m["agent_id"] == room.bots["Writer"])
-    assert writer_reply["stage_number"] == 1
-    assert goal["stages"][0] == {
-        **saved["stages"][0],
-        "status": "done",
-        "evidence": writer_reply["message_id"],
-    }
-    review = timeline[-1]
-    assert (room.speaker(review), review["is_wrap_up"], review["text"]) == (
-        "Lead",
-        True,
-        "The intro meets the criteria.",
+    deliveries = [m for m in timeline if m["agent_id"] == room.bots["Writer"]]
+    assert [(m["text"], m["stage_number"]) for m in deliveries] == [
+        ("Wrote notes.md.", 1),
+        ("Added the Risks section.", 1),
+    ]
+    files = await room.client.get(
+        f"/api/octop-bot/groups/{room.group_id}/files",
+        headers=room.auth,
+        params={"path": f"goal/{goal['goal_id']}"},
     )
+    assert [f["name"] for f in files.json()] == ["notes.md"]
     room.llm.assert_drained()
     assert not room.llm.unscripted

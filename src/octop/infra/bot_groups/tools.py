@@ -2,12 +2,23 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import json
+from typing import TYPE_CHECKING, Any, Literal
 
 from langchain_core.tools import StructuredTool
 from langgraph.config import get_config
+from pydantic import BaseModel, Field, ValidationError
 
 from octop.infra.bot_groups.calls import MAX_DEPTH, MAX_OPEN_CALLS, current_turn, waits_on
+from octop.infra.bot_groups.goal import (
+    MAX_REWRITES,
+    Check,
+    Deliverable,
+    Goal,
+    GoalStage,
+    GoalTask,
+    draft_issues,
+)
 
 if TYPE_CHECKING:
     from octop.infra.db.repos.bot_groups import BotGroupRepo
@@ -19,6 +30,24 @@ parallel. Writing @Name in your reply does not notify anyone: use this tool.
 member: the member's name or id. task: what to do, complete on its own (the member sees \
 this and the group context, not your reasoning). expect: what to hand back, e.g. "a table \
 of 5 competitors with prices". After calling it, end your reply briefly; do not wait."""
+
+GOAL_DESCRIPTION = """Read or change this group's Goal. Only the group administrator may \
+change it; others may only `show`.
+
+action:
+- show: the Goal with each task's status and check results.
+- propose: save `plan` as a draft for the owner to review and start. Each task names its \
+assignee, the files it delivers (paths inside the Goal folder) and at least one check the \
+program can run on every file (exists, opens, sections, table_columns); add `manual` items \
+for what only you can judge and `review` (with reviewer_id, not the assignee) when another \
+member should review. Refused plans come back with problem codes to fix.
+- accept_stage: the current stage passed; `evidence` says what you verified.
+- rework: send `task_id` back to its assignee with `reason`.
+- complete: every stage passed; `summary` for the owner, checked against the criteria.
+- wait_user: you need the owner's decision; then ask them in your reply."""
+
+REVIEW_DESCRIPTION = """Record your review of the Goal task you were asked to review: \
+verdict pass or fail, and for fail 1-10 concrete failures the assignee must fix."""
 
 TASK_MAX = 4000
 EXPECT_MAX = 500
@@ -102,5 +131,211 @@ def group_tools(repo: BotGroupRepo) -> list[StructuredTool]:
     return [
         StructuredTool.from_function(
             func=group_delegate, name="group_delegate", description=DELEGATE_DESCRIPTION
+        ),
+        *goal_tools(repo),
+    ]
+
+
+class PlanTask(BaseModel):
+    id: str = Field(description="Short key, unique in the plan: letters, digits, _ or -.")
+    assignee: str = Field(description="Member name or id who does the task.")
+    task: str = Field(description="What to do, complete on its own.")
+    deliverables: list[Deliverable] = Field(default_factory=list)
+    checks: list[Check]
+    max_fix_rounds: int = Field(default=2, ge=0, le=2)
+
+
+class PlanStage(BaseModel):
+    id: str
+    title: str
+    tasks: list[PlanTask]
+
+
+class Plan(BaseModel):
+    title: str
+    criteria: str = Field(description="How to tell the whole Goal is done.")
+    constraints: list[str] = Field(default_factory=list)
+    stages: list[PlanStage]
+
+
+class GoalArgs(BaseModel):
+    action: Literal["show", "propose", "accept_stage", "rework", "complete", "wait_user"]
+    plan: Plan | None = None
+    evidence: str = ""
+    task_id: str = ""
+    reason: str = ""
+    summary: str = ""
+
+
+class ReviewArgs(BaseModel):
+    task_id: str
+    verdict: Literal["pass", "fail"]
+    failures: list[str] = Field(default_factory=list, max_length=10)
+
+
+_REFUSED: dict[tuple[str, str], int] = {}
+
+
+def _issues_of(error: ValidationError) -> list[str]:
+    return [
+        f"invalid at {'.'.join(str(p) for p in item['loc'])}: {item['msg']}"
+        for item in error.errors()[:10]
+    ]
+
+
+def goal_tools(repo: BotGroupRepo) -> list[StructuredTool]:
+    def load(context: Any) -> tuple[str | None, Goal | None]:
+        row = repo.get(context.group_id, context.owner_id)
+        raw = row["goal"] if row else None
+        return raw, Goal.model_validate_json(raw) if raw else None
+
+    def save(context: Any, previous: str | None, goal: Goal) -> bool:
+        return repo.set_goal(context.group_id, context.owner_id, goal.model_dump_json(), previous)
+
+    def propose(context: Any, raw: str | None, current: Goal | None, plan: Plan) -> str:
+        if current is not None and current.status in {"active", "paused", "waiting_user"}:
+            return "Refused: a Goal is running. Finish it, or ask the owner to stop it first."
+        key = (context.group_id, context.request_id)
+        try:
+            goal = Goal(
+                title=plan.title,
+                criteria=plan.criteria,
+                constraints=plan.constraints,
+                stages=[
+                    GoalStage(
+                        id=stage.id,
+                        title=stage.title,
+                        tasks=[
+                            GoalTask(
+                                id=task.id,
+                                assignee_id=resolve_member(context.names, task.assignee)
+                                or task.assignee,
+                                task=task.task,
+                                deliverables=task.deliverables,
+                                checks=[
+                                    c.model_copy(
+                                        update={
+                                            "reviewer_id": resolve_member(
+                                                context.names, c.reviewer_id
+                                            )
+                                            or c.reviewer_id
+                                        }
+                                    )
+                                    if c.reviewer_id
+                                    else c
+                                    for c in task.checks
+                                ],
+                                max_fix_rounds=task.max_fix_rounds,
+                            )
+                            for task in stage.tasks
+                        ],
+                    )
+                    for stage in plan.stages
+                ],
+            )
+            issues = draft_issues(goal, list(context.names))
+        except ValidationError as error:
+            issues = _issues_of(error)
+        if issues:
+            _REFUSED[key] = _REFUSED.get(key, 0) + 1
+            if _REFUSED[key] > MAX_REWRITES:
+                return (
+                    "Refused again. Stop proposing; tell the owner these problems and ask how "
+                    "to proceed:\n" + "\n".join(issues)
+                )
+            return "Refused, fix and propose again:\n" + "\n".join(issues)
+        _REFUSED.pop(key, None)
+        if current is not None and current.status == "draft":
+            goal.goal_id = current.goal_id
+        if not save(context, raw, goal):
+            return "Refused: the Goal changed meanwhile. Call show and try again."
+        return (
+            "Saved as a draft. The owner sees the plan with its checks and must click Start; "
+            "summarize it briefly and ask them to review it. Do not start the work yourself."
         )
+
+    def group_goal(
+        action: str,
+        plan: Plan | None = None,
+        evidence: str = "",
+        task_id: str = "",
+        reason: str = "",
+        summary: str = "",
+    ) -> str:
+        context = current_turn(_thread_id())
+        if context is None:
+            return "Refused: group_goal works only in a group chat turn."
+        raw, goal = load(context)
+        if action == "show":
+            return goal.model_dump_json() if goal else "This group has no Goal."
+        if context.agent_id != context.admin_id:
+            return "Refused: only the group administrator changes the Goal."
+        if action == "propose":
+            if plan is None:
+                return "Refused: propose needs a plan."
+            return propose(context, raw, goal, plan)
+        if goal is None or goal.status != "active":
+            return "Refused: there is no active Goal."
+        stage = goal.current()
+        if action == "accept_stage":
+            if stage is None or stage.status != "review":
+                return (
+                    "Refused: the current stage is not ready for acceptance; its tasks are "
+                    "still running or blocked."
+                )
+            if not evidence.strip():
+                return "Refused: say what you verified (evidence)."
+            stage.status, stage.evidence = "passed", evidence.strip()[:8000]
+        elif action == "rework":
+            found = goal.task(task_id)
+            if stage is None or found is None or found[0].id != stage.id:
+                return "Refused: rework a task of the current stage (task_id)."
+            if not reason.strip():
+                return "Refused: say what the assignee must change (reason)."
+            task = found[1]
+            task.status, task.fix_rounds, task.verdict = "pending", 0, None
+            task.failures = [reason.strip()[:500]]
+            stage.status = "active"
+        elif action == "complete":
+            if stage is not None:
+                return "Refused: not every stage has passed yet."
+            if not summary.strip():
+                return "Refused: write the summary for the owner."
+            goal.status, goal.summary = "done", summary.strip()[:8000]
+        elif action == "wait_user":
+            goal.status = "waiting_user"
+        else:
+            return f"Refused: unknown action {action}."
+        if not save(context, raw, goal):
+            return "Refused: the Goal changed meanwhile. Call show and try again."
+        return json.dumps({"saved": action, "status": goal.status}, ensure_ascii=False)
+
+    def group_review(task_id: str, verdict: str, failures: list[str] | None = None) -> str:
+        context = current_turn(_thread_id())
+        if context is None or context.goal_review_task != task_id:
+            return "Refused: you can only record a verdict on the task you were asked to review."
+        raw, goal = load(context)
+        found = goal.task(task_id) if goal else None
+        if goal is None or found is None or found[1].status != "reviewing":
+            return "Refused: that task is not waiting for a review."
+        items = [f.strip()[:200] for f in failures or [] if f.strip()][:10]
+        if verdict == "fail" and not items:
+            return "Refused: list what the assignee must fix."
+        found[1].verdict = "pass" if verdict == "pass" else "fail"
+        if verdict == "fail":
+            found[1].failures = items
+        if not save(context, raw, goal):
+            return "Refused: the Goal changed meanwhile. Try again."
+        return f"Recorded {verdict}. End your reply with a short summary of the review."
+
+    return [
+        StructuredTool.from_function(
+            func=group_goal, name="group_goal", description=GOAL_DESCRIPTION, args_schema=GoalArgs
+        ),
+        StructuredTool.from_function(
+            func=group_review,
+            name="group_review",
+            description=REVIEW_DESCRIPTION,
+            args_schema=ReviewArgs,
+        ),
     ]

@@ -94,7 +94,8 @@ async def test_large_group_history_moves_over_actual_routes(both, monkeypatch):
     room = repo.get(imported["group_id"], tenant)
     assert set(json.loads(room["member_ids"])) == {room["admin_id"], helper}
     assert room["memory"] == "Remember the roster"
-    assert json.loads(room["goal"])["stages"][0]["assignee_id"] == helper
+    # The stored v1 Goal arrives upgraded, with the helper mapped to its cloud id.
+    assert json.loads(room["goal"])["stages"][0]["tasks"][0]["assignee_id"] == helper
     assert repo.activity(tenant)[0]["unread_count"] == 0
     assert not any(
         ":parts" in key

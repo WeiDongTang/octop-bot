@@ -112,10 +112,20 @@ describe("Octop Bot group timeline", () => {
         status,
         stages: [
           {
+            id: "s1",
             title: "Build the home page",
-            assignee_id: "writer",
             status: "pending",
             evidence: "",
+            tasks: [
+              {
+                id: "t1",
+                assignee_id: "writer",
+                task: "Build the home page",
+                deliverables: [],
+                checks: [{ id: "c1", kind: "manual", text: "Looks right" }],
+                max_fix_rounds: 2,
+              },
+            ],
           },
         ],
       });

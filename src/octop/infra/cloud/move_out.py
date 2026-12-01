@@ -322,7 +322,11 @@ async def _send_all(
             goal = goal_json(group["goal"])
             if goal:
                 for stage in goal["stages"]:
-                    stage["assignee_id"] = moved.get(stage["assignee_id"])
+                    for task in stage["tasks"]:
+                        task["assignee_id"] = moved.get(task["assignee_id"])
+                        for check in task["checks"]:
+                            if check["reviewer_id"] is not None:
+                                check["reviewer_id"] = moved.get(check["reviewer_id"])
             await _send_history(
                 cloud,
                 "groups",
