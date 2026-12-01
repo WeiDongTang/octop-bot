@@ -1,5 +1,35 @@
 package io.github.alisonxx.octopbot.ui.settings
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.PersonRemove
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.PhoneIphone
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.Language
 import io.github.alisonxx.octopbot.net.GitHubStars
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.rounded.Star
@@ -98,6 +128,7 @@ import io.github.alisonxx.octopbot.update.UpdatePhase
 import io.github.alisonxx.octopbot.update.UpdateState
 import kotlinx.coroutines.launch
 
+private val IconGray = Color(0xFF8E8E93)
 private const val ISSUE_URL = "https://github.com/alison-xx/octop-bot/issues/new"
 private const val LYNXCE_URL = "https://www.lynxce.cn"
 
@@ -382,15 +413,17 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                     state.balance.takeIf { state.wallet },
                     onBalance = actions.onCredits,
                     onRetry = actions.onRetryBalance,
+                    onSignInLynxce = actions.onSignOut.takeIf { state.phoneOnly },
                 )
 
             Group(stringResource(R.string.settings_general)) {
                 row {
-                    Item(stringResource(R.string.settings_language), value = language.second, chevron = true) { picker = Picker.Language }
+                    Item(stringResource(R.string.settings_language), RowIcon(Icons.Rounded.Language, Color(0xFF0A84FF)), value = language.second, chevron = true) { picker = Picker.Language }
                 }
                 row {
                     Item(
                         stringResource(R.string.settings_appearance),
+                        RowIcon(Icons.Rounded.Contrast, Color(0xFF5E5CE6)),
                         value = appearances.first { it.first == state.settings.appearance }.second,
                         chevron = true,
                     ) { picker = Picker.Appearance }
@@ -398,11 +431,12 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                 row {
                     Item(
                         stringResource(R.string.settings_text_size),
+                        RowIcon(Icons.Rounded.FormatSize, Color(0xFF30B0C7)),
                         value = textSizes.first { it.first == state.settings.textSize }.second,
                         chevron = true,
                     ) { picker = Picker.TextSize }
                 }
-                row { Toggle(stringResource(R.string.settings_haptics), state.settings.haptics, actions.onHaptics) }
+                row { Toggle(stringResource(R.string.settings_haptics), state.settings.haptics, RowIcon(Icons.Rounded.Vibration, Color(0xFFFF2D55)), actions.onHaptics) }
             }
 
             Group(stringResource(R.string.settings_chat)) {
@@ -410,17 +444,19 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                     row {
                         Item(
                             stringResource(R.string.settings_model),
+                            RowIcon(Icons.Rounded.Memory, Color(0xFFAF52DE)),
                             value = state.modelSummary,
                             chevron = true,
                             onClick = actions.onModels,
                         )
                     }
                 }
-                row { Toggle(stringResource(R.string.settings_expand_reasoning), state.settings.expandReasoning, actions.onExpandReasoning) }
-                row { Toggle(stringResource(R.string.settings_read_aloud), state.settings.readAloud, actions.onReadAloud) }
+                row { Toggle(stringResource(R.string.settings_expand_reasoning), state.settings.expandReasoning, RowIcon(Icons.Rounded.AutoAwesome, Color(0xFFFF9500)), actions.onExpandReasoning) }
+                row { Toggle(stringResource(R.string.settings_read_aloud), state.settings.readAloud, RowIcon(Icons.AutoMirrored.Rounded.VolumeUp, Color(0xFF34C759)), actions.onReadAloud) }
                 row {
                     Item(
                         stringResource(R.string.settings_speech_rate),
+                        RowIcon(Icons.Rounded.Speed, Color(0xFF00C7BE)),
                         value = speechRates.first { it.first == state.settings.speechRate }.second,
                         chevron = true,
                     ) { picker = Picker.SpeechRate }
@@ -442,7 +478,7 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                     null
                 },
             ) {
-                row { Toggle(stringResource(R.string.settings_notify), state.settings.notifications, actions.onNotifications) }
+                row { Toggle(stringResource(R.string.settings_notify), state.settings.notifications, RowIcon(Icons.Rounded.NotificationsActive, Color(0xFFFF3B30)), actions.onNotifications) }
             }
 
             Group(
@@ -474,21 +510,21 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                     }
                 },
             ) {
-                row { Toggle(stringResource(R.string.settings_device_health), state.deviceHealth, actions.onDeviceHealth) }
-                row { Toggle(stringResource(R.string.settings_device_calendar), state.deviceCalendar, actions.onDeviceCalendar) }
+                row { Toggle(stringResource(R.string.settings_device_health), state.deviceHealth, RowIcon(Icons.Rounded.Favorite, Color(0xFFFF2D55)), actions.onDeviceHealth) }
+                row { Toggle(stringResource(R.string.settings_device_calendar), state.deviceCalendar, RowIcon(Icons.Rounded.CalendarMonth, Color(0xFFFF9500)), actions.onDeviceCalendar) }
             }
 
             Group(stringResource(R.string.settings_storage), footer = { FooterText(stringResource(R.string.settings_clear_cache_footer)) }) {
-                row { Item(stringResource(R.string.settings_clear_cache)) { confirmClear = true } }
+                row { Item(stringResource(R.string.settings_clear_cache), RowIcon(Icons.Rounded.CleaningServices, IconGray)) { confirmClear = true } }
             }
 
             Group(stringResource(R.string.settings_account)) {
-                row { Item(stringResource(R.string.settings_signed_in_as), value = state.accountName) }
                 // A self-hosted server has no Lynxce wallet: no credits row at all.
                 if (state.wallet) {
                     row {
                         Item(
                             stringResource(R.string.settings_recharge),
+                            RowIcon(Icons.Rounded.CreditCard, Color(0xFFFF9500)),
                             value = (state.balance as? BalanceState.Value)?.let {
                                 stringResource(R.string.settings_balance_chip, credits(it.credits))
                             },
@@ -502,22 +538,21 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                     val address = state.serverAddress
                     Item(
                         stringResource(R.string.settings_connection),
+                        RowIcon(if (address != null) Icons.Rounded.Dns else if (state.phoneOnly) Icons.Rounded.PhoneIphone else Icons.Rounded.Cloud, Color(0xFF32ADE6)),
                         value = address ?: connection,
                         onClick = address?.let { { actions.onCopyAddress(it) } },
                     )
                 }
-                if (state.phoneOnly) {
-                    // Phone-only use has no account to leave; the keys and chats stay for next time.
-                    row { Item(stringResource(R.string.models_lynxce_sign_in), chevron = true, onClick = actions.onSignOut) }
-                } else {
-                    row { Item(stringResource(R.string.settings_switch_account), chevron = true, onClick = actions.onSwitchAccount) }
-                    row { Item(stringResource(R.string.settings_sign_out), danger = true) { confirmSignOut = true } }
+                // Phone-only use has no account to leave (the card above offers a Lynxce sign-in instead).
+                if (!state.phoneOnly) {
+                    row { Item(stringResource(R.string.settings_switch_account), RowIcon(Icons.Rounded.SwapHoriz, IconGray), chevron = true, onClick = actions.onSwitchAccount) }
+                    row { Item(stringResource(R.string.settings_sign_out), RowIcon(Icons.AutoMirrored.Rounded.Logout, Color(0xFFFF3B30)), danger = true) { confirmSignOut = true } }
                 }
             }
 
             if (state.wallet) {
                 Group(null, footer = { FooterText(stringResource(R.string.settings_delete_account_footer)) }) {
-                    row { Item(stringResource(R.string.settings_delete_account), danger = true) { confirmDelete = true } }
+                    row { Item(stringResource(R.string.settings_delete_account), RowIcon(Icons.Rounded.PersonRemove, Color(0xFFFF3B30)), danger = true) { confirmDelete = true } }
                 }
             }
 
@@ -528,13 +563,13 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                 }
                 row {
                     val busy = state.update.phase == UpdatePhase.Checking || state.update.phase is UpdatePhase.Downloading
-                    Item(stringResource(R.string.update_check), onClick = actions.onCheckUpdates.takeUnless { busy })
+                    Item(stringResource(R.string.update_check), RowIcon(Icons.Rounded.Sync, Color(0xFF0A84FF)), onClick = actions.onCheckUpdates.takeUnless { busy })
                 }
-                row { Toggle(stringResource(R.string.update_receive_beta), state.settings.receiveBeta, actions.onReceiveBeta) }
+                row { Toggle(stringResource(R.string.update_receive_beta), state.settings.receiveBeta, RowIcon(Icons.Rounded.Science, Color(0xFFAF52DE)), actions.onReceiveBeta) }
                 row { RepoItem(GitHubStars.bot) { actions.onOpenUrl(GitHubStars.bot.url) } }
                 row { RepoItem(GitHubStars.octop) { actions.onOpenUrl(GitHubStars.octop.url) } }
-                row { Item(stringResource(R.string.settings_report), external = true) { actions.onOpenUrl(ISSUE_URL) } }
-                row { Item(stringResource(R.string.settings_lynxce_site), external = true) { actions.onOpenUrl(LYNXCE_URL) } }
+                row { Item(stringResource(R.string.settings_report), RowIcon(Icons.Rounded.BugReport, Color(0xFFFF9500)), external = true) { actions.onOpenUrl(ISSUE_URL) } }
+                row { Item(stringResource(R.string.settings_lynxce_site), RowIcon(Icons.Rounded.Public, Color(0xFF0A84FF)), external = true) { actions.onOpenUrl(LYNXCE_URL) } }
             }
             Spacer(Modifier.height(32.dp))
         }
@@ -586,17 +621,28 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
 
 /** The account card at the top: Chief, the account name, where it's connected, and the Lynxce balance. */
 @Composable
-private fun AccountCard(name: String, avatarImage: Any?, connection: String, balance: BalanceState?, onBalance: () -> Unit, onRetry: () -> Unit) {
+private fun AccountCard(
+    name: String,
+    avatarImage: Any?,
+    connection: String,
+    balance: BalanceState?,
+    onBalance: () -> Unit,
+    onRetry: () -> Unit,
+    /** Phone-only use: the one step up is a Lynxce account. */
+    onSignInLynxce: (() -> Unit)? = null,
+) {
     val palette = LocalPalette.current
-    Row(
+    val shape = RoundedCornerShape(22.dp)
+    Column(
         Modifier
             .padding(top = 8.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(palette.surface)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(CardRose.copy(alpha = 0.16f), CardViolet.copy(alpha = 0.06f))))
+            .border(1.dp, CardRose.copy(alpha = 0.22f), shape)
             .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         AccountAvatar(name, avatarImage, 56.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -632,6 +678,44 @@ private fun AccountCard(name: String, avatarImage: Any?, connection: String, bal
             }
         }
     }
+    onSignInLynxce?.let { signIn ->
+        Spacer(Modifier.height(14.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.background.copy(alpha = 0.7f))
+                .clickable(onClick = signIn)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            VendorLogo("lynxce", 18.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.models_lynxce_sign_in), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = palette.secondary)
+        }
+    }
+    }
+}
+
+private val CardRose = Color(0xFFE85D75)
+private val CardViolet = Color(0xFF8E44AD)
+
+/** A white symbol on a coloured rounded square, like the iOS app and system settings. */
+class RowIcon(val vector: ImageVector, val color: Color)
+
+@Composable
+private fun SettingsIcon(icon: RowIcon) {
+    Box(
+        Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Brush.verticalGradient(listOf(icon.color.copy(alpha = 0.85f), icon.color))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon.vector, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+    }
+    Spacer(Modifier.width(14.dp))
 }
 
 /** Rows of one settings group; dividers go between them, not after the last. */
@@ -657,7 +741,8 @@ private fun Group(title: String?, footer: (@Composable () -> Unit)? = null, buil
         }
         Column(Modifier.clip(RoundedCornerShape(18.dp)).background(palette.surface)) {
             rows.forEachIndexed { index, row ->
-                if (index > 0) HorizontalDivider(color = palette.hairline.copy(alpha = 0.6f), modifier = Modifier.padding(start = 16.dp))
+                // Inset to the titles, past the row icons.
+                if (index > 0) HorizontalDivider(color = palette.hairline.copy(alpha = 0.6f), modifier = Modifier.padding(start = 60.dp))
                 row()
             }
         }
@@ -698,6 +783,7 @@ private fun VersionItem(update: UpdateState) {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        SettingsIcon(RowIcon(Icons.Rounded.Info, IconGray))
         Column {
             Text(stringResource(R.string.settings_version), style = MaterialTheme.typography.bodyLarge, color = palette.text)
             Text(
@@ -724,7 +810,8 @@ private fun UpdateItem(version: String, phase: UpdatePhase, onUpdate: () -> Unit
     val palette = LocalPalette.current
     val downloading = phase as? UpdatePhase.Downloading
     Column(Modifier.fillMaxWidth().clickable(onClick = if (downloading != null) onCancel else onUpdate)) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            SettingsIcon(RowIcon(Icons.Rounded.Download, Color(0xFF0A84FF)))
             Text(
                 stringResource(R.string.update_install_to, version),
                 style = MaterialTheme.typography.bodyLarge,
@@ -765,6 +852,7 @@ private fun RepoItem(repo: GitHubStars.Repo, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        SettingsIcon(RowIcon(Icons.Rounded.Code, Color(0xFF5C6170)))
         Column(Modifier.weight(1f)) {
             Text(repo.name, style = MaterialTheme.typography.bodyLarge, color = palette.text)
             Text(repo.path, style = MaterialTheme.typography.bodySmall, color = palette.secondary)
@@ -785,6 +873,7 @@ private fun RepoItem(repo: GitHubStars.Repo, onClick: () -> Unit) {
 @Composable
 private fun Item(
     title: String,
+    icon: RowIcon? = null,
     value: String? = null,
     chevron: Boolean = false,
     external: Boolean = false,
@@ -797,9 +886,10 @@ private fun Item(
         Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 15.dp),
+            .padding(horizontal = 16.dp, vertical = if (icon != null) 11.dp else 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        icon?.let { SettingsIcon(it) }
         Text(
             title,
             style = MaterialTheme.typography.bodyLarge,
@@ -824,11 +914,12 @@ private fun Item(
 }
 
 @Composable
-private fun Toggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun Toggle(title: String, checked: Boolean, icon: RowIcon? = null, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        icon?.let { SettingsIcon(it) }
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(
             checked = checked,

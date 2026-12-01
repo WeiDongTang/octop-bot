@@ -560,4 +560,12 @@
     <string name="history_restored">Earlier conversations are now available.</string>
     <string name="history_restore_incomplete">Some earlier records could not be recovered. You can try again.</string>
     <string name="history_restore_retry">Recovery could not finish. Try again in Conversations.</string>
+    <string name="onboarding_sync_hint">Use the same account as bot.lynxce.cn and your cloud chats come along.</string>
+    <string name="onboarding_mode_code">Code</string>
+    <string name="onboarding_mode_password">Password</string>
+    <string name="onboarding_other_ways">Other ways in</string>
+    <string name="onboarding_own_model_short">Your own API key or a local model. Chats stay on this phone.</string>
+    <string name="onboarding_server_short">Your Octop Bot web or NAS build.</string>
+    <string name="home_bots">Your Bots</string>
+    <string name="chat_placeholder_to">Message %1$s</string>
 </resources>

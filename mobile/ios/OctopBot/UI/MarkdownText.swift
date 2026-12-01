@@ -65,6 +65,28 @@ struct MarkdownText: View {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
+
+    /// A reply still streaming, as one growing text: bold and code render, "- " items get bullets and
+    /// "#" headings lose their marks, without the block layout reflowing on every token.
+    static func streaming(_ text: String) -> AttributedString {
+        var inCode = false
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { raw -> String in
+            let line = String(raw)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") { inCode.toggle(); return "" }
+            if inCode { return line }
+            let indent = String(line.prefix { $0 == " " })
+            if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") || trimmed.hasPrefix("+ ") {
+                return indent + "•  " + trimmed.dropFirst(2)
+            }
+            if trimmed.hasPrefix("#") {
+                let title = trimmed.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)
+                return title.isEmpty ? "" : "**" + title + "**"
+            }
+            return line
+        }
+        return inline(lines.joined(separator: "\n"))
+    }
 }
 
 private struct CodeBlock: View {

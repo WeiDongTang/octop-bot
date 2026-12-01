@@ -92,7 +92,7 @@ import io.github.alisonxx.octopbot.ui.chat.MarkdownText
 import io.github.alisonxx.octopbot.ui.chat.TimeSeparator
 import io.github.alisonxx.octopbot.ui.chat.TypingDots
 import io.github.alisonxx.octopbot.ui.chat.rememberDictation
-import io.github.alisonxx.octopbot.ui.common.BackButton
+import io.github.alisonxx.octopbot.ui.common.BackOrDrawerButton
 import io.github.alisonxx.octopbot.ui.common.BottomFade
 import io.github.alisonxx.octopbot.ui.common.TopBar
 import io.github.alisonxx.octopbot.ui.common.chatText
@@ -199,7 +199,7 @@ fun GroupRoomContent(
         Column(Modifier.fillMaxSize()) {
             TopBar(
                 titleInset = 64.dp,
-                leading = { BackButton(onBack) },
+                leading = { BackOrDrawerButton(onBack) },
                 trailing = {
                     IconButton(onClick = onInfo) { Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.groups_info)) }
                 },

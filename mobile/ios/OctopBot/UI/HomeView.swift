@@ -1,13 +1,29 @@
 import SwiftUI
 
-/// Home: the Bot directory, like a messenger full of characters.
+/// Opens the Bot drawer from a conversation's title bar; nil where the directory is always beside it (iPad).
+private struct OpenDrawerKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var openDrawer: (() -> Void)? {
+        get { self[OpenDrawerKey.self] }
+        set { self[OpenDrawerKey.self] = newValue }
+    }
+}
+
+/// The signed-in app, laid out like bot.lynxce.cn on a phone: the open conversation fills the screen and the
+/// Bot directory slides in from the left (Chief, groups, Bots, then the account). Wide screens keep it beside.
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var path = NavigationPath()
-    @State private var selection: Route?
+    /// The conversation on screen; nil follows the last Bot (Chief on a first launch).
+    @State private var current: Route?
+    @State private var drawerOpen = false
+    @State private var drawerDrag: CGFloat = 0
+    @State private var searching = false
     @State private var showSettings = false
     @State private var showCredits = false
     @State private var editing: BotProfile?
@@ -15,34 +31,71 @@ struct HomeView: View {
     @State private var creatingGroup = false
     @State private var voiceBot: BotProfile?
     @State private var query = ""
+    @FocusState private var searchFocused: Bool
 
     enum Route: Hashable {
         case bot(String)
         case group(GroupSummary)
     }
 
+    private var shown: Route? { current ?? model.lastBot.map { .bot($0.id) } }
+
     var body: some View {
         Group {
             if sizeClass == .regular {
                 // Wide screens (iPad, an unfolded iPhone Duo) keep the directory beside the conversation.
                 NavigationSplitView {
-                    directory(selection: $selection)
-                        .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 420)
+                    drawer
+                        .navigationSplitViewColumnWidth(min: 300, ideal: 340, max: 400)
+                        .toolbar(.hidden, for: .navigationBar)
                 } detail: {
-                    NavigationStack {
-                        if let selection {
-                            destination(selection).id(selection)
-                        } else {
-                            ContentUnavailableView("home.pick", systemImage: "bubble.left.and.bubble.right")
-                                .background(Palette.background.ignoresSafeArea())
-                        }
-                    }
+                    main
                 }
                 .navigationSplitViewStyle(.balanced)
             } else {
-                NavigationStack(path: $path) {
-                    directory(selection: nil)
-                        .navigationDestination(for: Route.self) { destination($0) }
+                GeometryReader { geo in
+                    let width = min(geo.size.width * 0.84, 340)
+                    let offset = drawerOpen ? min(0, drawerDrag) : -width + max(0, drawerDrag)
+                    let progress = 1 + offset / width
+                    ZStack(alignment: .leading) {
+                        main
+                            .environment(\.openDrawer, { setDrawer(true) })
+                            .offset(x: (width + offset) * 0.18)
+                            .allowsHitTesting(!drawerOpen)
+                        Color.black.opacity(0.32 * progress)
+                            .ignoresSafeArea()
+                            .allowsHitTesting(drawerOpen)
+                            .onTapGesture { setDrawer(false) }
+                        drawer
+                            .frame(width: width)
+                            // The shadow belongs to the panel only, not to every row in it.
+                            .background(
+                                Palette.sidebar
+                                    .shadow(color: .black.opacity(progress > 0 ? 0.18 : 0), radius: 16, x: 4)
+                                    .ignoresSafeArea()
+                            )
+                            .offset(x: offset)
+                    }
+                    // Swipe from the left edge to open, or the drawer to the left to close.
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 12)
+                            .onChanged { value in
+                                if drawerOpen {
+                                    drawerDrag = min(0, value.translation.width)
+                                } else if value.startLocation.x < 28 {
+                                    drawerDrag = max(0, min(width, value.translation.width))
+                                }
+                            }
+                            .onEnded { value in
+                                let moved = drawerOpen ? -value.translation.width : value.translation.width
+                                let opening = !drawerOpen && value.startLocation.x < 28
+                                if drawerOpen ? moved > width * 0.3 : (opening && moved > width * 0.3) {
+                                    setDrawer(!drawerOpen)
+                                } else {
+                                    withAnimation(.snappy) { drawerDrag = 0 }
+                                }
+                            }
+                    )
                 }
             }
         }
@@ -57,8 +110,8 @@ struct HomeView: View {
                   model.server === server, model.notificationChat == target else { return }
             await model.session(for: bot).open(row)
             guard !Task.isCancelled, model.server === server, model.notificationChat == target else { return }
-            if sizeClass == .regular { selection = .bot(bot.id) }
-            else { path = NavigationPath([Route.bot(bot.id)]) }
+            current = .bot(bot.id)
+            setDrawer(false)
             model.notificationChat = nil
         }
         .onChange(of: scenePhase) { _, phase in
@@ -75,9 +128,12 @@ struct HomeView: View {
                 await model.refreshPreparingBots()
             }
         }
-        // A deleted Bot closes its conversation in the side-by-side layout.
+        // A deleted Bot or group closes its conversation; the last Bot (or Chief) takes over.
         .onChange(of: model.bots.map(\.id)) { _, ids in
-            if case .bot(let id)? = selection, !ids.contains(id) { selection = nil }
+            if case .bot(let id)? = current, !ids.contains(id) { current = nil }
+        }
+        .onChange(of: model.groups.map(\.id)) { _, ids in
+            if case .group(let group)? = current, !ids.contains(group.id) { current = nil }
         }
         .task {
             // A quiet update check shortly after launch; never in the way of the first screen.
@@ -102,124 +158,223 @@ struct HomeView: View {
         }
     }
 
-    private func directory(selection: Binding<Route?>?) -> some View {
-        List(selection: selection) {
-            if let release = AppUpdater.shared.bannerRelease {
-                UpdateBanner(release: release)
-                    .listRowBackground(Palette.background)
-                    .listRowSeparator(.hidden)
-            }
-            // The Lynxce balance, for accounts with a wallet here (not a self-hosted server).
-            if model.balance != nil && query.isEmpty {
-                HomeAccountRow { showCredits = true }
-                    .listRowBackground(Palette.background)
-                    .listRowSeparator(.hidden)
-            }
-            if let error = model.loadError, !model.bots.isEmpty {
-                Label(error, systemImage: "wifi.exclamationmark")
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
-                    .listRowBackground(Color.orange.opacity(0.12))
-                    .onTapGesture { Task { await model.refresh() } }
-            }
-            Section {
-                ForEach(shownBots) { bot in
-                    NavigationLink(value: Route.bot(bot.id)) { BotRow(bot: bot) }
-                        .listRowBackground(rowBackground(.bot(bot.id), selection))
-                        .listRowSeparatorTint(Palette.hairline)
-                        .contextMenu { menu(for: bot) }
-                        .swipeActions(edge: .trailing) {
-                            if bot.isLocal {
-                                Button("common.delete", systemImage: "trash", role: .destructive) { model.deleteLocalBot(bot) }
-                            }
-                            if model.canEdit(bot) {
-                                Button("bot.edit", systemImage: "paintpalette") { editing = bot }.tint(bot.accent)
-                            }
-                        }
-                        .swipeActions(edge: .leading) {
-                            Button("voice.title", systemImage: "waveform") { voiceBot = bot }.tint(.indigo).disabled(!bot.canSend)
-                        }
-                        .accessibilityIdentifier("bot-\(bot.name)")
-                }
-                if shownBots.isEmpty && shownGroups.isEmpty && !query.isEmpty {
-                    Text("home.noMatch").font(.subheadline).foregroundStyle(Palette.secondary)
-                        .listRowBackground(Palette.background)
-                }
-            } header: {
-                if !model.groups.isEmpty || model.server != nil { Text("home.bots") }
-            }
-            if model.server != nil && (query.isEmpty || !shownGroups.isEmpty) {
-                Section("groups.title") {
-                    ForEach(shownGroups) { group in
-                        NavigationLink(value: Route.group(group)) { GroupRow(group: group) }
-                            .listRowBackground(rowBackground(.group(group), selection))
-                            .listRowSeparatorTint(Palette.hairline)
-                    }
-                    if model.groups.isEmpty {
-                        Text("groups.empty").font(.subheadline).foregroundStyle(Palette.secondary)
-                            .listRowBackground(Palette.background)
-                    }
-                }
-            }
+    private func setDrawer(_ open: Bool) {
+        if open {
+            Haptics.tap()
+        } else {
+            searchFocused = false
         }
-        .animation(reduceMotion ? nil : .snappy, value: shownBots.map(\.id))
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(Palette.background.ignoresSafeArea())
-        .refreshable { await model.refresh() }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text("home.search"))
-        .overlay {
-            if model.bots.isEmpty {
-                if model.isLoading {
-                    ProgressView()
-                } else if let error = model.loadError {
-                    ContentUnavailableView {
-                        Label("home.offline", systemImage: "wifi.exclamationmark")
-                    } description: {
-                        Text(error)
-                    } actions: {
-                        Button("common.retry") { Task { await model.refresh() } }
-                    }
-                }
-            }
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.3)) {
+            drawerOpen = open
+            drawerDrag = 0
         }
-        .overlay(alignment: .bottomTrailing) { voiceButton }
-        .navigationTitle("Octop Bot")
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { showSettings = true } label: {
-                    LynxceAvatar(name: model.accountName, url: model.accountPhotoURL, localImage: model.localAccountImage, size: 26, branded: false)
-                }
-                .accessibilityLabel(Text("settings.title"))
-                .accessibilityIdentifier("openSettings")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                if model.server != nil {
-                    Menu {
-                        Button("bot.new", systemImage: "person.badge.plus") { creating = true }
-                        Button("groups.new", systemImage: "person.3") { creatingGroup = true }
-                    } label: { Image(systemName: "plus") }
-                        .accessibilityIdentifier("newMenu")
+    }
+
+    /// The open conversation, or what stands in for it while the Bots load.
+    private var main: some View {
+        NavigationStack {
+            Group {
+                if let shown {
+                    destination(shown).id(shown)
                 } else {
-                    Button { creating = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel(Text("bot.new"))
-                        .accessibilityIdentifier("newBot")
+                    placeholder
                 }
             }
         }
     }
 
-    /// The open conversation stands out in the side-by-side directory.
-    private func rowBackground(_ route: Route, _ selection: Binding<Route?>?) -> Color {
-        selection?.wrappedValue == route ? Palette.surface : Palette.background
+    private var placeholder: some View {
+        VStack(spacing: 0) {
+            HStack {
+                DrawerButton { setDrawer(true) }
+                    .opacity(sizeClass == .regular ? 0 : 1)
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            Spacer()
+            if model.isLoading || model.loadError == nil {
+                ProgressView()
+            } else if let error = model.loadError {
+                ContentUnavailableView {
+                    Label("home.offline", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(error)
+                } actions: {
+                    Button("common.retry") { Task { await model.refresh() } }
+                }
+            }
+            Spacer()
+        }
+        .background(Palette.background.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    // MARK: Drawer
+
+    /// The Bot directory: Chief on a tile of its own, the server's groups, every other Bot, and the account.
+    private var drawer: some View {
+        let chief = shownBots.first { $0.isChief }
+        let others = shownBots.filter { !$0.isChief }
+        return VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                CharacterView(look: .chief, size: 26, seed: "drawer")
+                Text(verbatim: "Octop Bot").font(.headline).foregroundStyle(Palette.text)
+                Spacer(minLength: 4)
+                drawerIcon(searching ? "xmark" : "magnifyingglass", label: "home.search") {
+                    withAnimation(.snappy) {
+                        searching.toggle()
+                        if !searching { query = "" }
+                    }
+                    searchFocused = searching
+                }
+                Group {
+                    if model.server != nil {
+                        Menu {
+                            Button("bot.new", systemImage: "person.badge.plus") { creating = true }
+                            Button("groups.new", systemImage: "person.3") { creatingGroup = true }
+                        } label: { drawerIconLabel("plus") }
+                            .accessibilityIdentifier("newMenu")
+                    } else {
+                        Button { creating = true } label: { drawerIconLabel("plus") }
+                            .accessibilityLabel(Text("bot.new"))
+                            .accessibilityIdentifier("newBot")
+                    }
+                }
+                .foregroundStyle(Palette.text)
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 8)
+            .padding(.vertical, 6)
+            if searching {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Palette.secondary)
+                    TextField("home.search", text: $query)
+                        .focused($searchFocused)
+                        .submitLabel(.search)
+                        .autocorrectionDisabled()
+                }
+                .font(.subheadline)
+                .padding(.horizontal, 12)
+                .frame(height: 38)
+                .background(Palette.raised, in: Capsule())
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let release = AppUpdater.shared.bannerRelease {
+                        UpdateBanner(release: release).padding(.bottom, 8)
+                    }
+                    if let error = model.loadError, !model.bots.isEmpty {
+                        Button { Task { await model.refresh() } } label: {
+                            Label(error, systemImage: "wifi.exclamationmark")
+                                .font(.footnote)
+                                .foregroundStyle(.orange)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(10)
+                                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.bottom, 8)
+                    }
+                    if let chief {
+                        ChiefTile(bot: chief, selected: shown == .bot(chief.id)) { open(.bot(chief.id)) }
+                            .contextMenu { menu(for: chief) }
+                            .accessibilityIdentifier("bot-\(chief.name)")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    if model.server != nil && (query.isEmpty || !shownGroups.isEmpty) {
+                        DrawerSection(title: "groups.title", count: model.groups.count)
+                        ForEach(shownGroups) { group in
+                            Button { open(.group(group)) } label: {
+                                DrawerGroupRow(group: group, selected: shown == .group(group))
+                            }
+                            .buttonStyle(DrawerRowStyle())
+                        }
+                        if model.groups.isEmpty {
+                            Text("groups.empty").font(.footnote).foregroundStyle(Palette.secondary)
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                        }
+                    }
+                    if !others.isEmpty {
+                        DrawerSection(title: "home.bots", count: others.count)
+                        ForEach(others) { bot in
+                            Button { open(.bot(bot.id)) } label: {
+                                DrawerBotRow(bot: bot, selected: shown == .bot(bot.id))
+                            }
+                            .buttonStyle(DrawerRowStyle())
+                            .contextMenu { menu(for: bot) }
+                            .accessibilityIdentifier("bot-\(bot.name)")
+                        }
+                    }
+                    if shownBots.isEmpty && shownGroups.isEmpty && !query.isEmpty {
+                        Text("home.noMatch").font(.subheadline).foregroundStyle(Palette.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 24)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 12)
+                .animation(reduceMotion ? nil : .snappy, value: shownBots.map(\.id))
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .refreshable { await model.refresh() }
+            Divider().overlay(Palette.hairline)
+            accountRow
+        }
+        .background(Palette.sidebar.ignoresSafeArea())
+    }
+
+    /// Who is signed in, with the Lynxce balance; opens Settings.
+    private var accountRow: some View {
+        Button { showSettings = true } label: {
+            HStack(spacing: 10) {
+                LynxceAvatar(name: model.accountName, url: model.accountPhotoURL, localImage: model.localAccountImage, size: 34, branded: false)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model.accountName).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
+                    if model.balance != nil {
+                        BalanceLabel(allowsRetry: false).font(.caption).foregroundStyle(Palette.secondary).lineLimit(1)
+                    } else {
+                        Label(model.modeLabel, systemImage: model.modeSymbol)
+                            .font(.caption).foregroundStyle(Palette.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "gearshape").font(.body).foregroundStyle(Palette.secondary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("settings.title"))
+        .accessibilityIdentifier("openSettings")
+    }
+
+    private func drawerIcon(_ symbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) { drawerIconLabel(symbol) }
+            .foregroundStyle(Palette.text)
+            .accessibilityLabel(Text(label))
+    }
+
+    private func drawerIconLabel(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 16, weight: .medium))
+            .frame(width: 38, height: 38)
+            .contentShape(Rectangle())
+    }
+
+    private func open(_ route: Route) {
+        Haptics.tap()
+        current = route
+        setDrawer(false)
     }
 
     @ViewBuilder
     private func destination(_ route: Route) -> some View {
-        consentGate(close: {
-            selection = nil
-            if !path.isEmpty { path.removeLast() }
-        }) { chatDestination(route) }
+        consentGate(close: { setDrawer(true) }) { chatDestination(route) }
     }
 
     @ViewBuilder
@@ -227,28 +382,7 @@ struct HomeView: View {
         if model.allowsAISharing {
             content()
         } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("aiConsent.title").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    if let recipient = model.aiRecipient {
-                        Text("aiConsent.data")
-                        Text(verbatim: L("aiConsent.recipient %@", recipient.destination)).bold()
-                        if recipient.official { Text("aiConsent.cloud") }
-                        if model.server != nil && !recipient.official { Text("aiConsent.selfHosted") }
-                        Text("aiConsent.voice")
-                        Link("aiConsent.policy", destination: URL(string: "https://octop-bot.lynxce.cn/privacy.html")!)
-                        Button("aiConsent.allow") { model.allowAISharing(with: recipient) }
-                            .buttonStyle(.borderedProminent).accessibilityIdentifier("allowAISharing")
-                    } else {
-                        Text("aiConsent.noRecipient")
-                        if model.server != nil {
-                            Button("aiConsent.refresh") { Task { await model.refreshServerKeys() } }
-                        }
-                    }
-                    Button("aiConsent.decline", action: close).buttonStyle(.bordered)
-                }
-                .padding(24).frame(maxWidth: 560, alignment: .leading)
-            }.frame(maxWidth: .infinity)
+            AIConsentView(close: close)
         }
     }
 
@@ -298,85 +432,54 @@ struct HomeView: View {
             Button("common.delete", systemImage: "trash", role: .destructive) { model.deleteLocalBot(bot) }
         }
     }
+}
 
-    private var voiceButton: some View {
-        Button { voiceBot = model.lastBot } label: {
-            Image(systemName: "waveform")
-                .font(.title2.weight(.semibold))
-                .frame(width: 60, height: 60)
-                .background(Palette.text, in: Circle())
-                .foregroundStyle(Palette.background)
-                .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+/// What a Bot is doing now, or its last message, or who it is.
+private struct BotStatusLine: View {
+    @Environment(AppModel.self) private var model
+    let bot: BotProfile
+    var lines = 2
+
+    var body: some View {
+        let motion = model.motion(of: bot)
+        let unread = model.unread.contains(bot.id)
+        Group {
+            if !bot.isLocal && bot.state == "failed" {
+                HStack(spacing: 6) {
+                    Text("bot.startFailed")
+                    Button("common.retry") { Task { await model.retryBot(bot) } }
+                        .buttonStyle(.borderless)
+                        .fontWeight(.semibold)
+                }
+                .foregroundStyle(Palette.secondary)
+            } else if !bot.isLocal && bot.preparing {
+                Text("bot.preparing").foregroundStyle(Palette.secondary)
+            } else if motion != .idle {
+                Text(motion == .thinking ? "chat.thinking" : "chat.typing").foregroundStyle(bot.accent)
+            } else {
+                Text(model.previews[bot.id]?.text ?? bot.subtitle ?? "")
+                    .foregroundStyle(unread ? Palette.text : Palette.secondary)
+                    .fontWeight(unread ? .medium : .regular)
+            }
         }
-        .accessibilityLabel(Text("voice.title"))
-        .disabled(model.lastBot?.canSend != true)
-        .padding(20)
-        .disabled(model.bots.isEmpty)
+        .lineLimit(lines)
+        .multilineTextAlignment(.leading)
     }
 }
 
-private struct BotRow: View {
+/// When the Bot last spoke, or a dot in its colour while unread.
+private struct BotBadge: View {
     @Environment(AppModel.self) private var model
     let bot: BotProfile
 
     var body: some View {
-        let motion = model.motion(of: bot)
-        let preview = model.previews[bot.id]
-        let unread = model.unread.contains(bot.id)
-        HStack(spacing: 14) {
-            CharacterView(look: bot.look, size: 52, motion: motion, seed: bot.id)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(bot.name).font(.body.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
-                    if bot.isChief {
-                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
-                    }
-                    Spacer(minLength: 4)
-                    if let date = preview?.date {
-                        Text(date.relative).font(.caption).foregroundStyle(unread ? bot.accent : Palette.secondary)
-                    }
-                    if unread {
-                        Circle().fill(bot.accent).frame(width: 9, height: 9)
-                            .accessibilityLabel(Text("home.unread"))
-                    }
-                }
-                Group {
-                    if !bot.isLocal && bot.state == "failed" {
-                        HStack {
-                            Text("bot.startFailed")
-                            Button("common.retry") { Task { await model.retryBot(bot) } }.buttonStyle(.borderless)
-                        }.foregroundStyle(Palette.secondary)
-                    } else if !bot.isLocal && bot.preparing {
-                        Text("bot.preparing").foregroundStyle(Palette.secondary)
-                    } else if motion != .idle {
-                        Text(motion == .thinking ? "chat.thinking" : "chat.typing").foregroundStyle(bot.accent)
-                    } else {
-                        Text(preview?.text ?? bot.subtitle ?? "")
-                            .foregroundStyle(unread ? Palette.text : Palette.secondary)
-                            .fontWeight(unread ? .semibold : .regular)
-                    }
-                }
-                .font(.subheadline)
-                .lineLimit(1)
-            }
+        if model.unread.contains(bot.id) {
+            Circle().fill(bot.accent).frame(width: 10, height: 10)
+                .overlay(Circle().stroke(Palette.background, lineWidth: 2).padding(-1.5))
+                .accessibilityLabel(Text("home.unread"))
+        } else if let date = model.previews[bot.id]?.date {
+            Text(date.relative).font(.caption2).monospacedDigit().foregroundStyle(Palette.secondary)
         }
-        .padding(.vertical, 6)
-    }
-}
-
-private struct GroupRow: View {
-    let group: GroupSummary
-
-    var body: some View {
-        HStack(spacing: 14) {
-            GroupCharacterView(members: group.members, size: 52)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(group.name).font(.body.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
-                Text(group.members.map(\.name).joined(separator: "、"))
-                    .font(.subheadline).foregroundStyle(Palette.secondary).lineLimit(1)
-            }
-        }
-        .padding(.vertical, 6)
     }
 }
 
@@ -441,6 +544,236 @@ private struct GroupCreator: View {
                 self.error = error.localizedDescription
             }
         }
+    }
+}
+
+/// Asks once before anything goes to an AI service: what is sent, to whom, and the policy.
+private struct AIConsentView: View {
+    @Environment(AppModel.self) private var model
+    var close: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Image(systemName: "hand.raised.fill")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 56, height: 56)
+                        .background(
+                            LinearGradient(colors: [Palette.brandButtonTop, Palette.brandButtonBottom], startPoint: .top, endPoint: .bottom),
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        )
+                    Text("aiConsent.title").font(.title2.bold()).foregroundStyle(Palette.text)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                if let recipient = model.aiRecipient {
+                    VStack(alignment: .leading, spacing: 0) {
+                        point("text.bubble", Text("aiConsent.data"))
+                        Divider().padding(.leading, 46)
+                        point("arrow.up.forward.app", Text(verbatim: L("aiConsent.recipient %@", recipient.destination)).fontWeight(.semibold))
+                        if recipient.official {
+                            Divider().padding(.leading, 46)
+                            point("cloud", Text("aiConsent.cloud"))
+                        }
+                        if model.server != nil && !recipient.official {
+                            Divider().padding(.leading, 46)
+                            point("server.rack", Text("aiConsent.selfHosted"))
+                        }
+                        Divider().padding(.leading, 46)
+                        point("waveform", Text("aiConsent.voice"))
+                    }
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    Link(destination: URL(string: "https://octop-bot.lynxce.cn/privacy.html")!) {
+                        Label("aiConsent.policy", systemImage: "doc.text")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.brandText)
+                    }
+                    VStack(spacing: 10) {
+                        Button { model.allowAISharing(with: recipient) } label: {
+                            Text("aiConsent.allow")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 52)
+                                .background(
+                                    LinearGradient(colors: [Palette.brandButtonTop, Palette.brandButtonBottom], startPoint: .top, endPoint: .bottom),
+                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                )
+                                .foregroundStyle(.white)
+                        }
+                        .buttonStyle(PressDown())
+                        .accessibilityIdentifier("allowAISharing")
+                        declineButton
+                    }
+                    .padding(.top, 4)
+                } else {
+                    Text("aiConsent.noRecipient").foregroundStyle(Palette.secondary)
+                    if model.server != nil {
+                        Button("aiConsent.refresh") { Task { await model.refreshServerKeys() } }
+                            .buttonStyle(PillButtonStyle(filled: true))
+                    }
+                    declineButton
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 560, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity)
+        .background(Palette.background.ignoresSafeArea())
+    }
+
+    private var declineButton: some View {
+        Button(action: close) {
+            Text("aiConsent.decline")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.secondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func point(_ symbol: String, _ text: Text) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Palette.brandText)
+                .frame(width: 20)
+            text
+                .font(.subheadline)
+                .foregroundStyle(Palette.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+    }
+}
+
+/// The title-bar button that slides the Bot drawer in.
+struct DrawerButton: View {
+    var action: () -> Void
+
+    var body: some View {
+        Button {
+            action()
+        } label: {
+            Image(systemName: "sidebar.left")
+                .font(.system(size: 18, weight: .regular))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .foregroundStyle(Palette.text)
+        .accessibilityLabel(Text("home.bots"))
+        .accessibilityIdentifier("openDrawer")
+    }
+}
+
+/// A drawer section heading with its count, like "Groups 2".
+private struct DrawerSection: View {
+    let title: LocalizedStringKey
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+            Text(verbatim: "\(count)").monospacedDigit()
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(Palette.secondary)
+        .padding(.horizontal, 10)
+        .padding(.top, 14)
+        .padding(.bottom, 4)
+    }
+}
+
+/// Drawer rows darken while pressed, like the web sidebar.
+private struct DrawerRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? Palette.raised.opacity(0.8) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// Chief at the top of the drawer: its character on a tile, the name under it.
+private struct ChiefTile: View {
+    @Environment(AppModel.self) private var model
+    let bot: BotProfile
+    var selected: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                CharacterView(look: bot.look, size: 64, motion: model.motion(of: bot), seed: bot.id)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 18, height: 18)
+                            .background(Color.orange.gradient, in: Circle())
+                            .overlay(Circle().stroke(Palette.raised, lineWidth: 2))
+                    }
+                HStack(spacing: 4) {
+                    Text(bot.name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
+                    if model.unread.contains(bot.id) {
+                        Circle().fill(bot.accent).frame(width: 7, height: 7)
+                    }
+                }
+            }
+            .frame(width: 116, height: 116)
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(selected ? bot.accent.opacity(0.7) : .clear, lineWidth: 1.5)
+            )
+        }
+        .buttonStyle(PressDown())
+    }
+}
+
+/// One Bot in the drawer: its character, name, and what it last said (or is doing).
+private struct DrawerBotRow: View {
+    let bot: BotProfile
+    var selected: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CharacterView(look: bot.look, size: 38, seed: bot.id)
+                .frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(bot.name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
+                BotStatusLine(bot: bot, lines: 1).font(.caption)
+            }
+            Spacer(minLength: 4)
+            BotBadge(bot: bot)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(selected ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(Rectangle())
+    }
+}
+
+private struct DrawerGroupRow: View {
+    let group: GroupSummary
+    var selected: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            GroupCharacterView(members: group.members, size: 40)
+                .frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(group.name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
+                Text(group.members.map(\.name).joined(separator: "、"))
+                    .font(.caption).foregroundStyle(Palette.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(selected ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(Rectangle())
     }
 }
 

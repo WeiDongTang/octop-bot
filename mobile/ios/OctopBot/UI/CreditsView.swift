@@ -319,35 +319,6 @@ struct BalanceLabel: View {
     }
 }
 
-/// Home: who is signed in, where, and the balance; tapping it opens 积分与充值.
-struct HomeAccountRow: View {
-    @Environment(AppModel.self) private var model
-    var open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 12) {
-                LynxceAvatar(name: model.accountName, url: model.accountPhotoURL, localImage: model.localAccountImage, size: 34, branded: false)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(model.accountName).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
-                    Label(model.modeLabel, systemImage: model.modeSymbol)
-                        .font(.caption)
-                        .foregroundStyle(Palette.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                BalanceLabel(allowsRetry: false).font(.footnote.weight(.semibold)).lineLimit(1)
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.secondary)
-            }
-            .padding(10)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("homeBalance")
-    }
-}
-
 /// Top of chat when the balance is under 1,000: "积分快用完了，余额 N 积分" + 充值, dismissible.
 struct LowBalanceBanner: View {
     @Environment(AppModel.self) private var model

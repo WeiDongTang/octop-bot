@@ -1,5 +1,7 @@
 package io.github.alisonxx.octopbot.ui.chat
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,6 +70,8 @@ fun Composer(
     onSend: () -> Unit,
     onStop: () -> Unit,
     onDictate: () -> Unit,
+    /** Voice mode, offered beside dictation while nothing is typed (like the web composer). */
+    onVoiceMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     allowPhotos: Boolean = true,
     enabled: Boolean = true,
@@ -178,14 +182,23 @@ fun Composer(
             }
             when {
                 !enabled -> RoundAction(Icons.Rounded.Mic, stringResource(R.string.chat_dictate), filled = false, enabled = false, onClick = {})
-                hasContent && !dictating -> RoundAction(Icons.Rounded.ArrowUpward, stringResource(R.string.chat_send), filled = true, onClick = onSend)
+                hasContent && !dictating ->
+                    RoundAction(Icons.Rounded.ArrowUpward, stringResource(R.string.chat_send), filled = true, accent = true, onClick = onSend)
                 streaming -> RoundAction(Icons.Rounded.Stop, stringResource(R.string.chat_stop), filled = true) {
                     haptics.tap()
                     onStop()
                 }
-                else -> RoundAction(Icons.Rounded.Mic, stringResource(R.string.chat_dictate), filled = dictating) {
-                    haptics.tap()
-                    onDictate()
+                else -> {
+                    RoundAction(Icons.Rounded.Mic, stringResource(R.string.chat_dictate), filled = dictating, quiet = !dictating) {
+                        haptics.tap()
+                        onDictate()
+                    }
+                    if (onVoiceMode != null && !dictating) {
+                        RoundAction(Icons.Rounded.GraphicEq, stringResource(R.string.voice_title), filled = true) {
+                            haptics.tap()
+                            onVoiceMode()
+                        }
+                    }
                 }
             }
         }
@@ -193,10 +206,36 @@ fun Composer(
 }
 
 @Composable
-private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, filled: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+private fun RoundAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    filled: Boolean,
+    enabled: Boolean = true,
+    /** Send takes the Bot's colour, like the iOS composer. */
+    accent: Boolean = false,
+    /** A plain icon without its round background (dictation beside voice mode). */
+    quiet: Boolean = false,
+    onClick: () -> Unit,
+) {
     val palette = LocalPalette.current
-    val bg by animateColorAsState(if (filled) palette.text else palette.raised, label = "composer-action-bg")
-    val tint by animateColorAsState(if (filled) palette.background else palette.text, label = "composer-action-tint")
+    val bg by animateColorAsState(
+        when {
+            filled && accent -> palette.accent
+            filled -> palette.text
+            quiet -> Color.Transparent
+            else -> palette.raised
+        },
+        label = "composer-action-bg",
+    )
+    val tint by animateColorAsState(
+        when {
+            filled && accent -> palette.onAccent
+            filled -> palette.background
+            quiet -> palette.secondary
+            else -> palette.text
+        },
+        label = "composer-action-tint",
+    )
     IconButton(
         onClick = onClick,
         enabled = enabled,

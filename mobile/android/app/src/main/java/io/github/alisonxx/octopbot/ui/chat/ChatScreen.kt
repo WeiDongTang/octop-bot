@@ -1,5 +1,8 @@
 package io.github.alisonxx.octopbot.ui.chat
 
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import io.github.alisonxx.octopbot.ui.common.BackOrDrawerButton
 import android.Manifest
 import android.content.ClipData
 import android.content.Context
@@ -21,6 +24,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,7 +53,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
@@ -103,7 +111,6 @@ import io.github.alisonxx.octopbot.model.Timeline
 import io.github.alisonxx.octopbot.model.ToolStep
 import io.github.alisonxx.octopbot.net.ChatBackend
 import io.github.alisonxx.octopbot.net.ServerBackend
-import io.github.alisonxx.octopbot.ui.common.BackButton
 import io.github.alisonxx.octopbot.ui.common.BottomFade
 import io.github.alisonxx.octopbot.ui.common.TopBar
 import io.github.alisonxx.octopbot.ui.common.accentOf
@@ -407,6 +414,15 @@ fun ChatContent(
                     state.messages.isEmpty() -> EmptyState(bot, Modifier.padding(bottom = composerHeight), onSuggestion)
                     else -> MessageList(bot, state, composerHeight, actionsFor, onCancelQueued, onEarlier)
                 }
+                // Messages fade out under the title bar instead of being cut off by it.
+                val page = LocalPalette.current.background
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(24.dp)
+                        .background(Brush.verticalGradient(listOf(page, page.copy(alpha = 0f)))),
+                )
                 if (cloudFloat != null) {
                     // Clear the composer, and the suggestion chips above it in an empty chat.
                     CloudFloatOverlay(cloudFloat, bot.name, composerHeight + if (state.messages.isEmpty()) 60.dp else 8.dp)
@@ -448,18 +464,17 @@ fun ChatContent(
                 onRemoveImage = onRemoveImage,
                 streaming = state.streaming,
                 dictating = dictating,
-                placeholder = stringResource(
-                    when {
-                        hitl == null || state.streaming -> R.string.chat_placeholder
-                        hitl.request.isQuestion -> R.string.hitl_composer_answer
-                        else -> R.string.hitl_composer_decline
-                    },
-                ),
+                placeholder = when {
+                    hitl == null || state.streaming -> stringResource(R.string.chat_placeholder_to, bot.name)
+                    hitl.request.isQuestion -> stringResource(R.string.hitl_composer_answer)
+                    else -> stringResource(R.string.hitl_composer_decline)
+                },
                 onPickPhotos = onPickPhotos,
                 onTakePhoto = onTakePhoto,
                 onSend = onSend,
                 onStop = onStop,
                 onDictate = onDictate,
+                onVoiceMode = onVoice.takeIf { bot.canSend },
             )
         }
     }
@@ -476,46 +491,55 @@ private fun ChatTopBar(
     onNewChat: () -> Unit,
     cloudFloat: CloudFloatState? = null,
 ) {
+    val palette = LocalPalette.current
     val showComputer = cloudFloat?.available == true
+    // Like bot.lynxce.cn on a phone: the drawer (or back) on the left, the Bot as a pill in the middle that opens
+    // its profile, history and a new chat on the right. Voice mode lives in the composer.
     TopBar(
-        titleInset = if (showComputer) 176.dp else 132.dp,
-        leading = { BackButton(onBack) },
+        titleInset = if (showComputer) 140.dp else 96.dp,
+        leading = { BackOrDrawerButton(onBack) },
         trailing = {
             if (showComputer) CloudFloatToggle(cloudFloat!!)
             IconButton(onClick = onHistory, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Rounded.History, contentDescription = stringResource(R.string.chat_history))
-            }
-            IconButton(onClick = onVoice, enabled = bot.canSend, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Rounded.GraphicEq, contentDescription = stringResource(R.string.chat_voice))
             }
             IconButton(onClick = onNewChat, enabled = !state.streaming, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Rounded.EditNote, contentDescription = stringResource(R.string.chat_new))
             }
         },
     ) {
-        val subtitle = when {
-            state.streaming && state.motion == BotMotion.Thinking -> stringResource(R.string.chat_thinking)
-            state.streaming -> stringResource(R.string.chat_replying)
-            else -> state.conversations.firstOrNull { it.id == state.conversationId }?.title?.takeIf { it.isNotBlank() }
-        }
         Row(
-            Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClick = onEditBot).padding(horizontal = 8.dp, vertical = 4.dp),
+            Modifier
+                .height(36.dp)
+                .shadow(2.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.1f), spotColor = Color.Black.copy(alpha = 0.1f))
+                .clip(CircleShape)
+                .background(palette.background)
+                .border(1.dp, palette.hairline, CircleShape)
+                .clickable(onClick = onEditBot)
+                .padding(start = 8.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BotCharacter(bot.look, 28.dp, motion = if (state.streaming) state.motion else BotMotion.Idle, seed = bot.id)
-            Spacer(Modifier.width(8.dp))
-            Column {
-                Text(bot.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                subtitle?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = LocalPalette.current.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            BotCharacter(bot.look, 24.dp, motion = if (state.streaming) state.motion else BotMotion.Idle, seed = bot.id)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                bot.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 120.dp),
+            )
+            if (state.streaming) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(if (state.motion == BotMotion.Thinking) R.string.chat_thinking else R.string.chat_replying),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.accent,
+                    maxLines = 1,
+                )
             }
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -570,8 +594,19 @@ private fun EmptyState(bot: BotProfile, modifier: Modifier, onSuggestion: (Strin
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        BotCharacter(bot.look, 168.dp, seed = bot.id)
-        Spacer(Modifier.height(20.dp))
+        val glow = palette.accent
+        BotCharacter(
+            bot.look,
+            140.dp,
+            seed = bot.id,
+            modifier = Modifier.drawBehind {
+                drawCircle(
+                    Brush.radialGradient(listOf(glow.copy(alpha = 0.28f), Color.Transparent), radius = size.minDimension * 0.85f),
+                    radius = size.minDimension * 0.85f,
+                )
+            },
+        )
+        Spacer(Modifier.height(22.dp))
         Text(stringResource(R.string.chat_greeting, bot.name), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         bot.subtitle?.let {
             Spacer(Modifier.height(6.dp))
@@ -585,19 +620,22 @@ private fun EmptyState(bot: BotProfile, modifier: Modifier, onSuggestion: (Strin
             )
         }
         Spacer(Modifier.height(28.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             suggestions.forEach { suggestion ->
                 Row(
                     Modifier
-                        .clip(RoundedCornerShape(20.dp))
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
                         .background(palette.surface)
-                        .clickable { onSuggestion(suggestion) }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .clickable(enabled = bot.canSend) { onSuggestion(suggestion) }
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.Chat, null, tint = palette.secondary, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(suggestion, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
-                    Text(suggestion, style = MaterialTheme.typography.bodyMedium)
+                    Icon(Icons.Rounded.NorthEast, null, tint = palette.secondary, modifier = Modifier.size(14.dp))
                 }
             }
         }

@@ -3139,13 +3139,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bots"
+            "value": "Your Bots"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bot"
+            "value": "我的 Bot"
           }
         }
       }
@@ -8458,6 +8458,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "积分与用量"
+          }
+        }
+      }
+    },
+    "onboarding.syncHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the same account as bot.lynxce.cn and your cloud chats come along."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与 bot.lynxce.cn 用同一个账号，云端会话自动同步。"
+          }
+        }
+      }
+    },
+    "onboarding.mode.code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "验证码登录"
+          }
+        }
+      }
+    },
+    "onboarding.mode.password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码登录"
+          }
+        }
+      }
+    },
+    "onboarding.otherWays": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other ways in"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他方式"
+          }
+        }
+      }
+    },
+    "onboarding.ownModelShort": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your own API key or a local model. Chats stay on this phone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用自己的 API Key 或本地模型，对话只存本机"
+          }
+        }
+      }
+    },
+    "onboarding.serverShort": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Octop Bot web or NAS build."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接你的 Octop Bot Web 版或 NAS"
+          }
+        }
+      }
+    },
+    "chat.placeholder.to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给 %@ 发消息"
           }
         }
       }

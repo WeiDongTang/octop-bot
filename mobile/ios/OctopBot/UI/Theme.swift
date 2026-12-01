@@ -9,6 +9,12 @@ enum Palette {
     static let hairline = dynamic(light: 0xE4E4E7, dark: 0x2A2A30)
     static let text = dynamic(light: 0x111113, dark: 0xF4F4F5)
     static let secondary = dynamic(light: 0x6B6B73, dark: 0x9A9AA3)
+    /// The user's own messages: a step above the page so they stand out on black.
+    static let bubble = dynamic(light: 0xEFEFF2, dark: 0x26262B)
+    /// The chosen side of a two-way switch, on a `surface` track.
+    static let segment = dynamic(light: 0xFFFFFF, dark: 0x36363D)
+    /// The Bot drawer, a shade off the page like the web sidebar.
+    static let sidebar = dynamic(light: 0xF7F7F8, dark: 0x0E0E10)
 
     // Octop Bot's rose, as on the desktop and web sign-in (Chief's colour).
     static let brand = dynamic(light: 0xE85D75, dark: 0xF07C90)
@@ -35,6 +41,18 @@ enum Palette {
 
 extension BotProfile {
     var accent: Color { look.isOctopus ? Characters.ink("rose") : Characters.ink(look.color) }
+
+    /// Text or symbols on the accent: dark on light inks (yellow, mint), white on the rest.
+    var accentForeground: Color {
+        var white: CGFloat = 0
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        let color = UIColor(accent).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+        guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+            return color.getWhite(&white, alpha: &alpha) && white > 0.6 ? Color(white: 0.07) : .white
+        }
+        let luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+        return luminance > 0.6 ? Color(white: 0.07) : .white
+    }
 }
 
 struct PillButtonStyle: ButtonStyle {

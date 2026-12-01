@@ -124,14 +124,19 @@ struct ModelSetupView: View {
         if let current = phone.current, phone.hasModel {
             Button(action: start) {
                 HStack {
-                    if starting { ProgressView().tint(Palette.background) }
+                    if starting { ProgressView().tint(.white) }
                     Text(L("models.setup.start %@", current.model)).font(.headline).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(Palette.text, in: Capsule())
-                .foregroundStyle(Palette.background)
+                .frame(height: 52)
+                // The same rose button as the sign-in page.
+                .background(
+                    LinearGradient(colors: [Palette.brandButtonTop, Palette.brandButtonBottom], startPoint: .top, endPoint: .bottom),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                )
+                .foregroundStyle(.white)
             }
+            .buttonStyle(PressDown())
             .disabled(starting)
             .padding(.horizontal, 20)
             .padding(.vertical, 10)

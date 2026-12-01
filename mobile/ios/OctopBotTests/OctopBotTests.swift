@@ -943,6 +943,23 @@ final class QueueTests: XCTestCase {
         XCTAssertFalse(app.allowsAISharing)
     }
 
+    func testAIConsentSurvivesRelaunchButNotANewSignIn() async throws {
+        let first = AppModel()
+        let backend = FakeBackend()
+        await first.use(backend)
+        first.allowAISharing(with: try XCTUnwrap(first.aiRecipient))
+        // Reopening the app restores the same sign-in without asking again.
+        let relaunched = AppModel()
+        await relaunched.use(FakeBackend(), rememberSelection: false)
+        XCTAssertTrue(relaunched.allowsAISharing)
+        // Signing in again asks again, and so does the next launch.
+        await relaunched.use(FakeBackend())
+        XCTAssertFalse(relaunched.allowsAISharing)
+        let later = AppModel()
+        await later.use(FakeBackend(), rememberSelection: false)
+        XCTAssertFalse(later.allowsAISharing)
+    }
+
     func testPreparingAndFailedBotsDoNotSend() async {
         let app = AppModel()
         let backend = FakeBackend()

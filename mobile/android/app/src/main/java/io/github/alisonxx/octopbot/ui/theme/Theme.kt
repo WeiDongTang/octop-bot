@@ -26,6 +26,12 @@ data class Palette(
     val secondary: Color,
     val accent: Color,
     val onAccent: Color,
+    /** The user's own messages: a step above the page so they stand out on black. */
+    val bubble: Color,
+    /** The chosen side of a two-way switch, on a `surface` track. */
+    val segment: Color,
+    /** The Bot drawer, a shade off the page like the web sidebar. */
+    val sidebar: Color,
 )
 
 private val DarkBase = Palette(
@@ -37,6 +43,9 @@ private val DarkBase = Palette(
     secondary = Color(0xFF9A9AA3),
     accent = Color(0xFFEC2F6B),
     onAccent = Color.White,
+    bubble = Color(0xFF26262B),
+    segment = Color(0xFF36363D),
+    sidebar = Color(0xFF0E0E10),
 )
 
 private val LightBase = Palette(
@@ -48,6 +57,9 @@ private val LightBase = Palette(
     secondary = Color(0xFF6B6B73),
     accent = Color(0xFFEC2F6B),
     onAccent = Color.White,
+    bubble = Color(0xFFEFEFF2),
+    segment = Color(0xFFFFFFFF),
+    sidebar = Color(0xFFF7F7F8),
 )
 
 val LocalPalette = staticCompositionLocalOf { DarkBase }

@@ -120,6 +120,7 @@ final class GroupRoom {
 struct GroupRoomView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openDrawer) private var openDrawer
     let group: GroupSummary
     @State private var room: GroupRoom?
     @State private var text = ""
@@ -139,6 +140,9 @@ struct GroupRoomView: View {
         .navigationTitle(group.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if let openDrawer {
+                ToolbarItem(placement: .topBarLeading) { DrawerButton(action: openDrawer) }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showInfo = true } label: { GroupCharacterView(members: group.members, size: 30) }
                     .accessibilityLabel(Text("groups.members"))

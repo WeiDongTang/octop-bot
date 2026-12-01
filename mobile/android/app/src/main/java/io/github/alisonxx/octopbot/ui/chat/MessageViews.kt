@@ -259,10 +259,10 @@ private fun UserBubble(message: ChatMessage, onLongPress: () -> Unit, onOpenImag
                 message.text,
                 style = chatText(MaterialTheme.typography.bodyLarge),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp))
                     .longPress(onLongPress, haptics::longPress)
-                    .background(palette.surface)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .background(palette.bubble)
+                    .padding(horizontal = 15.dp, vertical = 10.dp),
             )
         }
     }
@@ -274,19 +274,12 @@ private fun AssistantReply(message: ChatMessage, bot: BotProfile, motion: BotMot
     val palette = LocalPalette.current
     val haptics = rememberHaptics()
     val streaming = message.status == MessageStatus.Streaming
+    // Full width without an avatar, like the web: the Bot is already in the title bar.
     Row(
         Modifier
             .fillMaxWidth()
             .longPress(onLongPress, haptics::longPress),
     ) {
-        BotCharacter(
-            bot.look,
-            26.dp,
-            motion = if (streaming) motion else BotMotion.Idle,
-            seed = bot.id,
-            modifier = Modifier.padding(top = 1.dp),
-        )
-        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (message.thinking.isNotEmpty()) ThinkingRow(message.thinking, thinkingNow = streaming && message.text.isEmpty())
             if (message.tools.size > 2) {
@@ -297,9 +290,15 @@ private fun AssistantReply(message: ChatMessage, bot: BotProfile, motion: BotMot
                 }
             }
             when {
-                streaming && message.text.isNotEmpty() -> Text(message.text, style = chatText(MaterialTheme.typography.bodyLarge))
+                // Bold and bullets render while it streams, so "**" and "- " never show raw.
+                streaming && message.text.isNotEmpty() ->
+                    Text(remember(message.text) { StreamingMarkdown.render(message.text) }, style = chatText(MaterialTheme.typography.bodyLarge))
                 message.text.isNotEmpty() -> MarkdownText(message.text)
-                streaming && message.thinking.isEmpty() -> TypingDots(Modifier.padding(top = 8.dp))
+                streaming && message.thinking.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    BotCharacter(bot.look, 28.dp, motion = motion, seed = bot.id)
+                    Spacer(Modifier.width(8.dp))
+                    TypingDots()
+                }
             }
             if (message.images.isNotEmpty()) MessageImages(message.images, 160.dp, actions.openImage)
             actions.files?.let { fileActions ->
