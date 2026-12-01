@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Annotated
+import mimetypes
+from typing import Annotated, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, UploadFile
 from fastapi.responses import Response
@@ -32,8 +34,8 @@ from octop.infra.bot_groups.turns import run_confirmed_goal, send_message
 from octop.infra.bot_groups.workspace import (
     download_artifact,
     list_artifacts,
-    room_root,
-    upload_artifact,
+    sign_group_artifact_url,
+    upload_group_artifact,
 )
 from octop.infra.db.services import SharedServices
 from octop.infra.server import OctopServer
@@ -125,19 +127,63 @@ def files(group_id: str, services: Services, user: Owner, path: str = ".") -> li
     ]
 
 
+class RoomFileUrl(BaseModel):
+    url: str
+    direct: bool
+    expires_in: int
+    content_type: str | None = None
+    size: int | None = None
+
+
+@router.get(
+    "/{group_id}/file-url",
+    summary="Resolve a direct OSS URL for a shared file in a Bot group",
+    response_model=RoomFileUrl,
+)
+def file_url(
+    group_id: str,
+    path: str,
+    services: Services,
+    user: Owner,
+    disposition: Literal["inline", "attachment"] = Query(default="inline"),
+) -> RoomFileUrl:
+    signed = sign_group_artifact_url(services, user.id, group_id, path, disposition=disposition)
+    if signed is not None:
+        url, content_type, size, ttl = signed
+        return RoomFileUrl(
+            url=url, direct=True, expires_in=ttl, content_type=content_type, size=size
+        )
+    fallback = f"/api/octop-bot/groups/{quote(group_id, safe='')}/file?path={quote(path, safe='')}"
+    return RoomFileUrl(url=fallback, direct=False, expires_in=0)
+
+
 @router.get(
     "/{group_id}/file",
     summary="Download a shared file from a Bot group",
     response_class=Response,
     responses={200: {"content": {"application/octet-stream": {}}}},
 )
-def file(group_id: str, path: str, services: Services, user: Owner) -> Response:
+def file(
+    group_id: str,
+    path: str,
+    services: Services,
+    user: Owner,
+    inline: bool = Query(default=False),
+) -> Response:
     name, data = download_artifact(services, user.id, group_id, path)
-    return Response(
-        content=data,
-        media_type="application/octet-stream",
-        headers={"Content-Disposition": content_disposition(name)},
+    media_type = (
+        (mimetypes.guess_type(name)[0] or "application/octet-stream")
+        if inline
+        else "application/octet-stream"
     )
+    headers = {
+        "Content-Disposition": "inline" if inline else content_disposition(name),
+        "X-Content-Type-Options": "nosniff",
+    }
+    if inline:
+        headers["Content-Security-Policy"] = "sandbox"
+        headers["Cache-Control"] = "private, max-age=3600"
+    return Response(content=data, media_type=media_type, headers=headers)
 
 
 @router.post(
@@ -148,9 +194,16 @@ def file(group_id: str, path: str, services: Services, user: Owner) -> Response:
 async def upload(
     group_id: str, services: Services, user: Owner, file: Annotated[UploadFile, File()]
 ) -> RoomFile:
-    root = await asyncio.to_thread(room_root, services, user.id, group_id)
     data = await read_upload_capped(file, max_bytes=services.config.max_upload_bytes)
-    entry = await asyncio.to_thread(upload_artifact, root, file.filename or "", data)
+    entry = await asyncio.to_thread(
+        upload_group_artifact,
+        services,
+        user.id,
+        group_id,
+        file.filename or "",
+        data,
+        content_type=file.content_type,
+    )
     return RoomFile.model_validate(entry)
 
 

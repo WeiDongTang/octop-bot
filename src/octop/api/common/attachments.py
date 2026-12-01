@@ -53,17 +53,19 @@ async def save_attachment(
     workspace: BackendWorkspace,
     *,
     owner_id: int,
+    agent_id: str | None = None,
     filename: str,
     media_type: str,
     data: bytes,
     max_bytes: int | None = None,
 ) -> StoredAttachment:
-    del owner_id  # access control is JWT + agent scope at download time
     inbound = await write_inbound(
         workspace,
         data,
         filename=filename,
         media_type=media_type,
         max_bytes=max_bytes,
+        owner_id=owner_id,
+        agent_id=agent_id,
     )
-    return _stored_from_inbound(inbound)
+    return _stored_from_inbound(inbound, owner_id=owner_id)

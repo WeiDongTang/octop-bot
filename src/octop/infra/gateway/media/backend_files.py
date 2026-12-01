@@ -29,6 +29,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from octop.infra.cloud.bot_cloud import files as cloud_files
 from octop.infra.cloud.computers.backend import computer_off
 from octop.infra.cloud.computers.driver import WORKSPACE as COMPUTER_WORKSPACE
 from octop.infra.errors import ErrorCode, OctopError
@@ -385,8 +386,26 @@ def _is_host_absolute(path: str) -> bool:
     return is_host_absolute_path(path)
 
 
+async def _read_raw_cloud_bytes(workspace: BackendWorkspace, path: str) -> bytes | None:
+    """Fast path for cloud-mode generated media & attachments stored as raw OSS objects."""
+    cfg = cloud_files.raw_store_config()
+    if cfg is None:
+        return None
+    pair = cloud_files.owner_and_agent_from_workspace(workspace)
+    if pair is None:
+        return None
+    key = cloud_files.raw_key_for_agent_path(cfg, pair[0], pair[1], path)
+    if key is None:
+        return None
+    found = await asyncio.to_thread(cloud_files.get_raw_object, key, config=cfg)
+    return found[0] if found is not None else None
+
+
 async def _download_via_workspace(workspace: BackendWorkspace, path: str) -> bytes | None:
-    """``adownload_bytes`` that treats path-escape PermissionError as a miss."""
+    """``adownload_bytes`` that checks raw cloud OSS first and treats path-escape PermissionError as a miss."""
+    raw = await _read_raw_cloud_bytes(workspace, path)
+    if raw is not None:
+        return raw
     try:
         return await workspace.adownload_bytes(path)
     except PermissionError:

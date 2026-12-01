@@ -516,3 +516,113 @@ async def test_label_failure_or_deadline_delivers_with_notice(expired: bool) -> 
 
     result = await lynxce_media._with_label_notice(generate)()
     assert "label could not be added" in str(result["message"])
+
+
+async def test_cloud_oss_uses_same_bucket_copy_and_signed_reference_urls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.cloud.bot_cloud import files as cloud_files
+
+    monkeypatch.setenv("OCTOP_BOT_CLOUD", "1")
+    monkeypatch.setenv("OCTOP_FILE_STORE_BUCKET", "lynxce-aigc")
+    monkeypatch.setenv("OCTOP_FILE_STORE_ACCESS_KEY_ID", "AKID")
+    monkeypatch.setenv("OCTOP_FILE_STORE_SECRET_ACCESS_KEY", "secret")
+    monkeypatch.setenv("OCTOP_FILE_STORE_ENDPOINT", "https://oss-cn-hangzhou.aliyuncs.com")
+    monkeypatch.setenv("OCTOP_FILE_STORE_PREFIX", "octop-bot")
+
+    objects: dict[str, tuple[bytes, str]] = {
+        "octop-bot/attachments/42/agents/bot7/inbound/ref.png": (PNG, "image/png"),
+        "aigc/2026/video-1.mp4": (MP4, "video/mp4"),
+    }
+    copied: list[tuple[str, str]] = []
+    http_downloads: list[str] = []
+
+    def fake_head(key: str, *, config: Any = None, client: Any = None) -> Any:
+        del config, client
+        if key not in objects:
+            return None
+        body, ct = objects[key]
+        return cloud_files.RawObjectInfo(key=key, size=len(body), content_type=ct)
+
+    def fake_sign(
+        key: str,
+        *,
+        disposition: str = "inline",
+        filename: str | None = None,
+        content_type: str | None = None,
+        ttl: int = 900,
+        config: Any = None,
+        client: Any = None,
+    ) -> str:
+        del filename, content_type, ttl, config, client
+        return f"https://signed.example.com/{key}?cd={disposition}"
+
+    def fake_copy(
+        src_key: str,
+        dst_key: str,
+        *,
+        content_type: str | None = None,
+        cache_control: str | None = None,
+        config: Any = None,
+        client: Any = None,
+    ) -> Any:
+        del cache_control, config, client
+        copied.append((src_key, dst_key))
+        body, ct = objects[src_key]
+        objects[dst_key] = (body, content_type or ct)
+        return cloud_files.RawObjectInfo(
+            key=dst_key, size=len(body), content_type=content_type or ct
+        )
+
+    monkeypatch.setattr(cloud_files, "head_raw_object", fake_head)
+    monkeypatch.setattr(cloud_files, "sign_object_url", fake_sign)
+    monkeypatch.setattr(cloud_files, "copy_same_bucket_object", fake_copy)
+
+    posts: list[dict[str, Any]] = []
+
+    def gateway(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "lynxce-aigc.oss-cn-hangzhou.aliyuncs.com":
+            http_downloads.append(str(req.url))
+            return httpx.Response(200, content=MP4)
+        if req.method == "POST":
+            posts.append(json.loads(req.content))
+            return httpx.Response(
+                200,
+                json={
+                    "id": "vid-1",
+                    "status": "succeeded",
+                    "aigc_label_ready": True,
+                    "type": "video",
+                    "data": [
+                        {
+                            "url": "https://lynxce-aigc.oss-cn-hangzhou.aliyuncs.com/aigc/2026/video-1.mp4?Expires=999"
+                        }
+                    ],
+                },
+            )
+        return httpx.Response(404)
+
+    manager = lynxce_media._FastMediaManager(
+        _workspace(tmp_path), output_dir="generated", owner_id=42, bot_id="bot7"
+    )
+    client = httpx.AsyncClient(transport=httpx.MockTransport(gateway))
+    provider = LynxceMediaProvider(_auth, video_model=VIDEO_MODEL, client=client)
+    provider.poll_interval_seconds = 0.0
+    manager.add_provider("lynxce", provider)
+
+    result = await manager.generate_video(
+        VideoGenerationRequest(prompt="海浪", first_frame="inbound/ref.png")
+    )
+    # Reference image passed as signed OSS URL, NOT a huge base64 data URI.
+    assert posts[0]["images"] == [
+        "https://signed.example.com/octop-bot/attachments/42/agents/bot7/inbound/ref.png?cd=inline"
+    ]
+    # Output video used server-side OSS copy with ZERO HTTP downloads!
+    assert http_downloads == []
+    assert len(copied) == 1
+    assert copied[0][0] == "aigc/2026/video-1.mp4"
+    assert copied[0][1].startswith("octop-bot/media/42/agents/bot7/videos/video-")
+    assert result.artifacts[0].size_bytes == len(MP4)
+    assert result.artifacts[0].media_type == "video/mp4"
+    # No duplicate copy written to local tmp_path workspace.
+    assert not (tmp_path / result.artifacts[0].path).exists()

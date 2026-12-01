@@ -77,6 +77,7 @@ async def upload_attachment(
     stored = await save_attachment(
         ws,
         owner_id=user.id,
+        agent_id=agent_id,
         filename=filename,
         media_type=media_type,
         data=data,
