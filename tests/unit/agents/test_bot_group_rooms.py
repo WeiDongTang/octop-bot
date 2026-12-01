@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from octop.config import OctopConfig
+from octop.infra.bot_groups import tools as room_tools
 from octop.infra.bot_groups.service import (
     Goal,
     create_group,
@@ -12,6 +13,7 @@ from octop.infra.bot_groups.service import (
     list_messages,
     set_goal,
 )
+from octop.infra.bot_groups.tools import group_tools
 from octop.infra.bot_groups.turns import _goal_edit, mentions, send_message
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
@@ -137,14 +139,17 @@ async def test_mentions_start_in_parallel_and_replay_without_repeat(room):
 
 
 @pytest.mark.asyncio
-async def test_admin_handoff_once_then_wrap_and_member_state_is_scoped(room):
+async def test_admin_handoff_once_then_wrap_and_member_state_is_scoped(room, monkeypatch):
     services, user, group = room
     calls = []
+    delegate = group_tools(services.repos.bot_group_repo)[0]
 
     async def run(msg):
         calls.append((msg.tenant_id, msg.metadata["thread_id"], msg.text))
         if len(calls) == 1:
-            yield {"type": "token", "content": "@Editor please edit"}
+            monkeypatch.setattr(room_tools, "_thread_id", lambda: msg.metadata["thread_id"])
+            assert delegate.func(member="Editor", task="please edit").startswith("Handed to")
+            yield {"type": "token", "content": "Asked @Editor"}
         else:
             yield {"type": "token", "content": "finished"}
 

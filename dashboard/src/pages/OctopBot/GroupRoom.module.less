@@ -231,3 +231,34 @@
     text-overflow: ellipsis;
   }
 }
+
+.eventLine {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(640px, calc(100% - 34px));
+  margin: 6px auto;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--bot-card, var(--fn-bg-container));
+  color: var(--bot-muted, var(--fn-text-secondary));
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.replyTo {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--bot-muted, var(--fn-text-secondary));
+}
+
+.stopBar {
+  align-self: center;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 4px;
+}

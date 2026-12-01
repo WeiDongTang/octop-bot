@@ -169,7 +169,13 @@
     "memorySaved": "Memory saved",
     "memoryUnsaved": "Unsaved changes",
     "memoryShortcut": "Ctrl / ⌘ S to save",
-    "memoryChars": "{{count}} chars"
+    "memoryChars": "{{count}} chars",
+    "replyTo": "Answering {{name}}: {{task}}",
+    "continue": "Continue",
+    "stopAll": "Stop all",
+    "stopAllHint": "Stops all work running in this group. Members' private chats and other groups are not affected.",
+    "maxHops": "Collaboration limit per message",
+    "maxHopsHelp": "How many member turns hand-offs may start before the group pauses and waits for you to click Continue."
   },
   "botDirectory": {
     "preparing": "Preparing",

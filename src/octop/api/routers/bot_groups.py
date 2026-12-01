@@ -30,7 +30,12 @@ from octop.infra.bot_groups.service import (
     set_goal,
     update_group,
 )
-from octop.infra.bot_groups.turns import run_confirmed_goal, send_message
+from octop.infra.bot_groups.turns import (
+    continue_turn,
+    run_confirmed_goal,
+    send_message,
+    stop_group,
+)
 from octop.infra.bot_groups.workspace import (
     download_artifact,
     list_artifacts,
@@ -84,6 +89,27 @@ class GroupPatch(BaseModel):
     admin_id: Name | None = None
     member_ids: list[Name] | None = Field(default=None, max_length=64)
     reply_mode: ReplyMode | None = None
+    max_hops: int | None = Field(
+        default=None,
+        ge=1,
+        le=10,
+        description="Member turns that hand-offs may start per owner message before pausing.",
+    )
+
+
+class GroupCall(BaseModel):
+    call_id: str
+    request_id: str
+    from_agent: str | None = Field(description="Member who handed the work over.")
+    to_agent: str = Field(description="Member doing the work.")
+    task: str
+    expect: str = Field(description="What the delegating member asked to get back.")
+    status: Literal["queued", "running", "waiting", "done", "failed", "stopped"]
+    result_message_id: str | None = Field(description="Room message holding the result.")
+
+
+class StopResult(BaseModel):
+    stopped_turns: int = Field(description="Running turns that were stopped.")
 
 
 class RoomInput(BaseModel):
@@ -271,6 +297,50 @@ async def post(
     return await send_message(
         services, server.app_runtime, user, group_id, owner_commands=True, **body.model_dump()
     )
+
+
+@router.post(
+    "/{group_id}/continue",
+    summary="Continue a paused hand-off chain",
+    description=(
+        "Resumes the latest owner message whose hop limit or lack of progress paused it, "
+        "with a fresh hop allowance. Returns that turn's messages."
+    ),
+)
+async def continue_room(
+    group_id: str, services: Services, user: Owner, server: OctopServer = Depends(get_server)
+) -> list[Message]:
+    assert server.app_runtime is not None
+    return await continue_turn(services, server.app_runtime, user, group_id)
+
+
+@router.post(
+    "/{group_id}/stop",
+    summary="Stop all work in a Bot group",
+    description=(
+        "Stops the group's running turns and open hand-offs and cancels members working "
+        "in this group now. Their private chats and other groups are not affected."
+    ),
+)
+async def stop_room(
+    group_id: str, services: Services, user: Owner, server: OctopServer = Depends(get_server)
+) -> StopResult:
+    assert server.app_runtime is not None
+    return StopResult(stopped_turns=await stop_group(services, server.app_runtime, user, group_id))
+
+
+@router.get("/{group_id}/calls", summary="List hand-offs between group members")
+def calls(
+    group_id: str,
+    services: Services,
+    user: Owner,
+    request_id: Annotated[str | None, Query(max_length=128)] = None,
+) -> list[GroupCall]:
+    group_row(services, user.id, group_id)
+    return [
+        GroupCall.model_validate(row)
+        for row in services.repos.bot_group_repo.calls(group_id, request_id)
+    ]
 
 
 @router.get("/{group_id}/goal", summary="Read the group Goal and evidence")
