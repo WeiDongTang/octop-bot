@@ -64,3 +64,25 @@ def current_turn(thread_id: str) -> RoomTurnContext | None:
 def running_threads(group_id: str) -> list[tuple[str, str]]:
     """``(agent_id, thread_id)`` of members streaming a turn in ``group_id`` now."""
     return [(ctx.agent_id, thread) for thread, ctx in _ACTIVE.items() if ctx.group_id == group_id]
+
+
+def waits_on(calls: list[dict[str, object]], waiter: str, target: str) -> bool:
+    """Whether ``waiter`` waits, directly or through others, on ``target``'s open work.
+
+    A member waits on another while a hand-off from the first to the second is unsettled.
+    """
+    edges: dict[str, set[str]] = {}
+    for call in calls:
+        if call["status"] not in SETTLED and call["from_agent"]:
+            edges.setdefault(str(call["from_agent"]), set()).add(str(call["to_agent"]))
+    seen: set[str] = set()
+    pending = [waiter]
+    while pending:
+        node = pending.pop()
+        if node == target:
+            return True
+        if node in seen:
+            continue
+        seen.add(node)
+        pending.extend(edges.get(node, ()))
+    return False

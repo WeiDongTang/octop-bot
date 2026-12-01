@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from langchain_core.tools import StructuredTool
 from langgraph.config import get_config
 
-from octop.infra.bot_groups.calls import MAX_DEPTH, MAX_OPEN_CALLS, current_turn
+from octop.infra.bot_groups.calls import MAX_DEPTH, MAX_OPEN_CALLS, current_turn, waits_on
 
 if TYPE_CHECKING:
     from octop.infra.db.repos.bot_groups import BotGroupRepo
@@ -68,7 +68,13 @@ def group_tools(repo: BotGroupRepo) -> list[StructuredTool]:
                 "Refused: this work was already handed down twice. "
                 "Do it yourself and reply with the result."
             )
-        if len(repo.open_calls(context.group_id)) >= MAX_OPEN_CALLS:
+        open_calls = repo.open_calls(context.group_id)
+        if waits_on(open_calls, target, context.agent_id):
+            return (
+                f"Refused: {context.names[target]} is waiting for your result. "
+                f"Give the result in your reply instead of handing it back to them."
+            )
+        if len(open_calls) >= MAX_OPEN_CALLS:
             return (
                 f"Refused: {MAX_OPEN_CALLS} hand-offs are already open in this group. "
                 "Wait for results or do the work yourself."

@@ -6,10 +6,12 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import re
 import time
 from contextlib import suppress
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
@@ -186,6 +188,15 @@ class Spoken:
     created_batch: bool
 
 
+# Rounds of hand-offs in a row without progress before the turn pauses.
+STALL_ROUNDS = 3
+
+
+def _normalized(text: str) -> str:
+    """Words only: no mentions, case, spacing or punctuation."""
+    return re.sub(r"[\W_]+", "", re.sub(r"@\S+", "", text.casefold()))
+
+
 def _is_pass(reply: str) -> bool:
     return reply.strip().rstrip("。.!！").strip().upper() == "[PASS]"
 
@@ -211,6 +222,9 @@ class RoomTurn:
         self.token = token
         self.text = text
         self.attachment_paths = attachment_paths
+        # Rounds in a row without new files, Goal changes or new words (in this process).
+        self._stalls = 0
+        self._said: set[str] = set()
 
     async def speak(
         self,
@@ -675,17 +689,57 @@ class RoomTurn:
             if not granted:
                 await self.pause("limit", limit=state["max_hops"])
                 return
-            await asyncio.gather(
+            before = await asyncio.to_thread(self._footprint)
+            spoken = await asyncio.gather(
                 *(self._run_job(kind, item, names) for kind, item in jobs[:granted])
             )
+            if await asyncio.to_thread(self._footprint) != before or self._new_words(spoken):
+                self._stalls = 0
+            else:
+                self._stalls += 1
+                if self._stalls >= STALL_ROUNDS:
+                    await self.pause("no_progress", rounds=STALL_ROUNDS)
+                    return
 
-    async def _run_job(self, kind: str, item: Any, names: dict[str, str]) -> None:
+    def _footprint(self) -> tuple[str, str]:
+        """Hard signals of progress: the group's files and its Goal."""
+        from octop.infra.bot_groups.workspace import room_root
+
+        root = room_root(self.services, self.user.id, self.group.group_id)
+        files = hashlib.sha256()
+        if root.is_dir():
+            for folder, dirs, names in sorted(os.walk(root)):
+                dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+                for name in sorted(names):
+                    path = Path(folder) / name
+                    with suppress(OSError):
+                        info = path.stat()
+                        files.update(
+                            f"{path.relative_to(root).as_posix()}|{info.st_size}|"
+                            f"{info.st_mtime_ns}\n".encode()
+                        )
+        goal = self.repo.get(self.group.group_id, self.user.id) or {}
+        return files.hexdigest(), str(goal.get("goal") or "")
+
+    def _new_words(self, spoken: list[Spoken | None]) -> bool:
+        """Whether a member said something it had not said before in this turn."""
+        fresh = False
+        for item in spoken:
+            if item is None:
+                continue
+            key = hashlib.sha256(_normalized(item.text).encode()).hexdigest()
+            if key not in self._said:
+                self._said.add(key)
+                fresh = True
+        return fresh
+
+    async def _run_job(self, kind: str, item: Any, names: dict[str, str]) -> Spoken | None:
         if kind == "call":
             call_id = item["call_id"]
             if not await asyncio.to_thread(
                 self.repo.move_call, call_id, "running", only_from=("queued", "running")
             ):
-                return
+                return None
             spoken = await self.speak(item["to_agent"], names, call=item)
             status = (
                 "waiting"
@@ -701,7 +755,7 @@ class RoomTurn:
                 result_message_id=spoken.message_id,
                 only_from=("running",),
             )
-            return
+            return spoken
         spoken = await self.speak(item[0]["from_agent"], names, collect=item)
         parent = item[0]["parent_call_id"]
         if parent and not spoken.created_batch:
@@ -712,6 +766,7 @@ class RoomTurn:
                 result_message_id=spoken.message_id,
                 only_from=("waiting",),
             )
+        return spoken
 
     async def pause(self, reason: str, **values: Any) -> None:
         group_id, request_id = self.group.group_id, self.request_id

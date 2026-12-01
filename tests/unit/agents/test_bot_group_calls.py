@@ -10,7 +10,7 @@ import pytest
 
 from octop.config import OctopConfig
 from octop.infra.bot_groups import tools as room_tools
-from octop.infra.bot_groups.calls import MAX_OPEN_CALLS, RoomTurnContext, active_turn
+from octop.infra.bot_groups.calls import MAX_OPEN_CALLS, RoomTurnContext, active_turn, waits_on
 from octop.infra.bot_groups.service import create_group, list_messages
 from octop.infra.bot_groups.tools import group_tools
 from octop.infra.bot_groups.turns import send_message
@@ -204,3 +204,72 @@ async def test_stop_settles_open_calls_and_pauses_the_turn(room):
     # A stopped turn is not one the owner can continue.
     assert repo.paused_turn(group.group_id, user.id) is None
     assert not repo.reopen(group.group_id, "r")
+
+
+def test_waits_on_follows_open_hand_offs_only():
+    calls = [
+        {"from_agent": "c", "to_agent": "a", "status": "waiting"},
+        {"from_agent": "a", "to_agent": "b", "status": "running"},
+        {"from_agent": "b", "to_agent": "c", "status": "done"},
+    ]
+    assert waits_on(calls, "c", "b")
+    assert not waits_on(calls, "b", "c")
+    assert not waits_on(calls, "a", "c")
+
+
+def test_delegate_refuses_to_hand_back_to_a_waiting_member(room, monkeypatch):
+    services, _user, group = room
+    repo = services.repos.bot_group_repo
+    repo.claim(group.group_id, "r", "[]", "hi", "t")
+    parent = repo.add_call(
+        group.group_id,
+        "r",
+        "t",
+        batch_id="b",
+        kind="delegate",
+        from_agent="c",
+        to_agent="a",
+        parent_call_id=None,
+        depth=1,
+        task="x",
+    )
+    delegate = group_tools(repo)[0].func
+    monkeypatch.setattr(room_tools, "_thread_id", lambda: "thread")
+    editor = _context(group, agent_id="a", turn_key=f"call:{parent}", depth=1)
+    with active_turn("thread", editor):
+        assert "waiting for your result" in delegate(member="Chief", task="you do it")
+        assert delegate(member="Coder", task="help").startswith("Handed to")
+
+
+async def test_rounds_without_progress_pause_the_turn(room, monkeypatch):
+    services, user, group = room
+    run, seen = scripted(
+        services,
+        monkeypatch,
+        {
+            "c": [
+                hand("Editor", "Check it", "Asking"),
+                hand("Editor", "Check it", "Asking again"),
+                hand("Editor", "Check it", "Asking again"),
+            ],
+            "a": [say("Same answer"), say("Same answer!"), say("same   answer")],
+        },
+    )
+
+    await send_message(
+        services,
+        runtime(services, run),
+        user,
+        group.group_id,
+        text="Check the draft",
+        mention_ids=[],
+        request_id="r",
+    )
+
+    # Editor, Chief (new words), then Editor, Chief, Editor repeating themselves.
+    assert [agent for agent, _ in seen] == ["c", "a", "c", "a", "c", "a"]
+    history = list_messages(services, user.id, group.group_id)
+    assert [m.event for m in history if m.role == "event"] == ["no_progress"]
+    repo = services.repos.bot_group_repo
+    assert repo.turn_state(group.group_id, "r")["paused"] == "no_progress"
+    assert repo.paused_turn(group.group_id, user.id)["request_id"] == "r"
