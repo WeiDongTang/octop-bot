@@ -9666,6 +9666,10 @@
     "pause": "暂停",
     "resume": "继续",
     "stop": "终止",
-    "stopConfirm": "终止后，本群正在进行的工作会一起停止，Goal 不能再继续。确定终止吗？"
+    "stopConfirm": "终止后，本群正在进行的工作会一起停止，Goal 不能再继续。确定终止吗？",
+    "revisionPending": "管理员建议修改计划：{{reason}}",
+    "acceptRevision": "同意修改",
+    "rejectRevision": "不同意",
+    "revisionTitle": "管理员建议把未完成的阶段改成下面这样"
   }
 }

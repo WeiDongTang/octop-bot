@@ -520,6 +520,17 @@ function GroupRoomView({
   };
   const [continuing, setContinuing] = useState(false);
   const [goalBusy, setGoalBusy] = useState(false);
+  const decideRevision = async (accept: boolean) => {
+    setGoalBusy(true);
+    try {
+      const saved = await octopBotApi.decideRevision(group.group_id, accept);
+      if (active.current) setGoal(saved);
+    } catch (e) {
+      if (active.current) setError(describeError(e));
+    } finally {
+      if (active.current) setGoalBusy(false);
+    }
+  };
   const setGoalStatus = async (status: GroupGoal["status"]) => {
     if (!goal) return;
     setGoalBusy(true);
@@ -1081,6 +1092,30 @@ function GroupRoomView({
                   </span>
                 )}
               </button>
+              {goal.revision && (
+                <>
+                  <small title={goal.revision.reason}>
+                    {t("botGoal.revisionPending", {
+                      reason: goal.revision.reason,
+                    })}
+                  </small>
+                  <Button
+                    size="small"
+                    type="primary"
+                    loading={goalBusy}
+                    onClick={() => void decideRevision(true)}
+                  >
+                    {t("botGoal.acceptRevision")}
+                  </Button>
+                  <Button
+                    size="small"
+                    loading={goalBusy}
+                    onClick={() => void decideRevision(false)}
+                  >
+                    {t("botGoal.rejectRevision")}
+                  </Button>
+                </>
+              )}
               {goal.status === "draft" &&
                 goal.criteria.trim() &&
                 goal.stages.length > 0 && (
@@ -1132,16 +1167,17 @@ function GroupRoomView({
                   </Button>
                 </>
               )}
-              {(goal.status === "paused" || goal.status === "waiting_user") && (
-                <Button
-                  size="small"
-                  type="primary"
-                  loading={goalBusy}
-                  onClick={() => void setGoalStatus("active")}
-                >
-                  {t("botGoal.resume")}
-                </Button>
-              )}
+              {(goal.status === "paused" || goal.status === "waiting_user") &&
+                !goal.revision && (
+                  <Button
+                    size="small"
+                    type="primary"
+                    loading={goalBusy}
+                    onClick={() => void setGoalStatus("active")}
+                  >
+                    {t("botGoal.resume")}
+                  </Button>
+                )}
               {goal.status !== "draft" && (
                 <Popconfirm
                   title={t("botGoal.stopConfirm")}

@@ -503,6 +503,19 @@ export function GoalForm({
       {goal && goal.status !== "draft" && (
         <GoalProgress goal={goal} bots={bots} />
       )}
+      {goal?.revision && (
+        <>
+          <Alert
+            type="info"
+            message={t("botGoal.revisionTitle")}
+            description={goal.revision.reason}
+          />
+          <GoalProgress
+            goal={{ ...goal, stages: goal.revision.stages, summary: "" }}
+            bots={bots}
+          />
+        </>
+      )}
       {editable && (
         <Form
           layout="vertical"

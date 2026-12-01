@@ -38,6 +38,8 @@ vi.mock("../../api/modules/octopBot", () => ({
     upload: vi.fn(),
     continueRoom: vi.fn(),
     stopRoom: vi.fn(),
+    decideRevision: vi.fn(),
+    saveGoal: vi.fn(),
   },
 }));
 
@@ -404,6 +406,48 @@ describe("Octop Bot group timeline", () => {
       ),
     );
     expect(screen.getByRole("textbox")).toHaveValue("Separate draft");
+  });
+  it("asks the owner to accept the administrator's proposed Goal change", async () => {
+    const stage = {
+      id: "s1",
+      title: "Write",
+      status: "active" as const,
+      evidence: "",
+      tasks: [
+        {
+          id: "t1",
+          assignee_id: "writer",
+          task: "Write",
+          deliverables: [],
+          checks: [{ id: "c", kind: "manual" as const, text: "ok" }],
+          max_fix_rounds: 2,
+        },
+      ],
+    };
+    const paused = {
+      title: "Site",
+      criteria: "Live",
+      status: "paused" as const,
+      stages: [stage],
+      revision: { reason: "Split the copy", stages: [stage] },
+    };
+    vi.mocked(octopBotApi.goal).mockResolvedValue(paused);
+    vi.mocked(octopBotApi.decideRevision).mockResolvedValue({
+      ...paused,
+      status: "active",
+      revision: null,
+    });
+    render(group("revise", "Site team"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "botGoal.acceptRevision" }),
+    );
+    await waitFor(() =>
+      expect(octopBotApi.decideRevision).toHaveBeenCalledWith("revise", true),
+    );
+    // While a change waits for the owner, the plain Continue is not offered.
+    expect(
+      screen.queryByRole("button", { name: "botGoal.resume" }),
+    ).not.toBeInTheDocument();
   });
   it("labels delegated replies and continues a paused hand-off chain", async () => {
     const reply: GroupMessage = {

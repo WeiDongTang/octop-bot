@@ -252,6 +252,11 @@ export const octopBotApi = {
     }),
   goal: (id: string) => request<GroupGoal | null>(groupPath(id) + "/goal"),
   drafts: (id: string) => request<GroupDraft[]>(groupPath(id) + "/drafts"),
+  decideRevision: (id: string, accept: boolean) =>
+    request<GroupGoal>(
+      groupPath(id) + "/goal/revision",
+      body("POST", { accept }),
+    ),
   saveGoal: (id: string, goal: GroupGoal) =>
     request<GroupGoal>(groupPath(id) + "/goal", body("PUT", goal)),
   side: (

@@ -189,6 +189,22 @@ def set_goal(services: SharedServices, user_id: int, group_id: str, goal: Goal) 
     return goal
 
 
+def resolve_revision(
+    services: SharedServices, user_id: int, group_id: str, *, accept: bool
+) -> Goal:
+    """Apply or drop the administrator's proposed change; an accepted change resumes."""
+    row = group_row(services, user_id, group_id)
+    goal = Goal.model_validate_json(row["goal"]) if row["goal"] else None
+    if goal is None or goal.revision is None:
+        raise OctopError.localized(ErrorCode.NOT_FOUND)
+    if accept:
+        kept = [stage for stage in goal.stages if stage.status == "passed"]
+        goal.stages = [*kept, *goal.revision.stages]
+        goal.status = "active"
+    goal.revision = None
+    return set_goal(services, user_id, group_id, Goal.model_validate(goal.model_dump()))
+
+
 class GroupActivity(BaseModel):
     group_id: str
     unread_count: int = Field(description="Member replies after the owner last read the room.")

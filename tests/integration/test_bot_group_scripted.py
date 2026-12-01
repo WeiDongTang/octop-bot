@@ -318,3 +318,37 @@ async def test_goal_checks_deliveries_sends_back_fixes_and_completes(room: Room)
     assert [f["name"] for f in files.json()] == ["notes.md"]
     room.llm.assert_drained()
     assert not room.llm.unscripted
+
+
+async def test_goal_revision_endpoint_gates_resuming(room: Room) -> None:
+    from octop.infra.bot_groups.goal import Goal, GoalRevision
+
+    goal_url = f"/api/octop-bot/groups/{room.group_id}/goal"
+    missing = await room.client.post(
+        goal_url + "/revision", headers=room.auth, json={"accept": False}
+    )
+    assert missing.status_code == 404
+    goal = Goal.model_validate(
+        {
+            "title": "G",
+            "criteria": "c",
+            "status": "paused",
+            "stages": [{"title": "One", "assignee_id": room.bots["Writer"]}],
+        }
+    )
+    goal.revision = GoalRevision(reason="Split it", stages=goal.stages)
+    room.server.services.repos.bot_group_repo.set_goal(
+        room.group_id,
+        room.server.services.agent_repo.get(room.bots["Lead"]).user_id,
+        goal.model_dump_json(),
+        None,
+    )
+    blocked = await room.client.put(
+        goal_url, headers=room.auth, json={**goal.model_dump(mode="json"), "status": "active"}
+    )
+    assert blocked.status_code == 409
+    decided = await room.client.post(
+        goal_url + "/revision", headers=room.auth, json={"accept": False}
+    )
+    decided.raise_for_status()
+    assert (decided.json()["status"], decided.json()["revision"]) == ("paused", None)
