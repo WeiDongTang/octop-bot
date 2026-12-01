@@ -847,7 +847,10 @@
     "modelRoutes": "{{n}} routes",
     "modelRoute": "Route",
     "modelRouteN": "Route {{n}}",
-    "searchModels": "Search models"
+    "searchModels": "Search models",
+    "paused": "Paused",
+    "waiting_user": "Waiting for you",
+    "stopped": "Stopped"
   },
   "app": {
     "pageTitle": "Octop"
@@ -9624,5 +9627,45 @@
     "clearSearch": "Clear search",
     "copyStarter": "Copy starter",
     "copiedStarter": "Starter copied"
+  },
+  "botGoal": {
+    "constraints": "Constraints (one per line)",
+    "task": "Task",
+    "file": "File",
+    "fileKind": "Format",
+    "sections": "Required sections",
+    "deleteFile": "Delete file",
+    "addFile": "Add file",
+    "checkKind": "Check",
+    "columns": "Required table columns",
+    "checkText": "What to verify by hand",
+    "reviewer": "Reviewer",
+    "deleteCheck": "Delete check",
+    "addCheck": "Add check",
+    "addTask": "Add task",
+    "deleteTask": "Delete task",
+    "maxFixRounds": "Automatic fix rounds",
+    "check_exists": "File exists",
+    "check_opens": "File opens with content",
+    "check_sections": "Has the sections",
+    "check_table_columns": "Table has the columns",
+    "check_manual": "Administrator verifies",
+    "check_review": "Member review",
+    "stage_pending": "Pending",
+    "stage_active": "In progress",
+    "stage_review": "Awaiting acceptance",
+    "stage_passed": "Passed",
+    "task_pending": "Pending",
+    "task_working": "Working",
+    "task_fixing": "Fixing",
+    "task_blocked": "Blocked",
+    "task_reviewing": "In review",
+    "task_passed": "Passed",
+    "fixRounds": "{{used}}/{{max}} automatic fixes used",
+    "estimate": "At most about {{count}} model calls",
+    "pause": "Pause",
+    "resume": "Continue",
+    "stop": "Stop",
+    "stopConfirm": "Stopping also stops the work running in this group, and the Goal cannot continue. Stop it?"
   }
 }

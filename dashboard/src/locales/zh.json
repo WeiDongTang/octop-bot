@@ -847,7 +847,10 @@
     "modelRoutes": "{{n}} 条线路",
     "modelRoute": "线路",
     "modelRouteN": "线路 {{n}}",
-    "searchModels": "搜索模型"
+    "searchModels": "搜索模型",
+    "paused": "已暂停",
+    "waiting_user": "等你",
+    "stopped": "已终止"
   },
   "app": {
     "pageTitle": "Octop"
@@ -9624,5 +9627,45 @@
     "clearSearch": "清除搜索",
     "copyStarter": "复制开场白",
     "copiedStarter": "已复制开场白"
+  },
+  "botGoal": {
+    "constraints": "约束（每行一条）",
+    "task": "任务",
+    "file": "交付文件",
+    "fileKind": "格式",
+    "sections": "必须包含的章节",
+    "deleteFile": "删除文件",
+    "addFile": "添加交付文件",
+    "checkKind": "验收方式",
+    "columns": "表格必须包含的列",
+    "checkText": "人工核对内容",
+    "reviewer": "审查人",
+    "deleteCheck": "删除验收项",
+    "addCheck": "添加验收项",
+    "addTask": "添加任务",
+    "deleteTask": "删除任务",
+    "maxFixRounds": "自动修改轮数",
+    "check_exists": "文件存在",
+    "check_opens": "文件能打开、有内容",
+    "check_sections": "包含指定章节",
+    "check_table_columns": "表格包含指定列",
+    "check_manual": "管理员人工核对",
+    "check_review": "成员审查",
+    "stage_pending": "待开始",
+    "stage_active": "进行中",
+    "stage_review": "验收中",
+    "stage_passed": "已通过",
+    "task_pending": "待开始",
+    "task_working": "进行中",
+    "task_fixing": "修改中",
+    "task_blocked": "卡住了",
+    "task_reviewing": "审查中",
+    "task_passed": "已通过",
+    "fixRounds": "已自动修改 {{used}}/{{max}} 轮",
+    "estimate": "最多约 {{count}} 次模型调用",
+    "pause": "暂停",
+    "resume": "继续",
+    "stop": "终止",
+    "stopConfirm": "终止后，本群正在进行的工作会一起停止，Goal 不能再继续。确定终止吗？"
   }
 }

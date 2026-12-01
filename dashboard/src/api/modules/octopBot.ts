@@ -144,16 +144,70 @@ export interface GroupDraft {
   text: string;
 }
 
+export type GoalFileKind = "md" | "docx" | "xlsx" | "pptx" | "csv" | "any";
+export type GoalCheckKind =
+  | "exists"
+  | "opens"
+  | "sections"
+  | "table_columns"
+  | "manual"
+  | "review";
+export interface GoalDeliverable {
+  id: string;
+  path: string;
+  kind: GoalFileKind;
+  sections?: string[] | null;
+}
+export interface GoalCheck {
+  id: string;
+  kind: GoalCheckKind;
+  deliverable?: string | null;
+  columns?: string[] | null;
+  text?: string | null;
+  reviewer_id?: string | null;
+}
+export interface GoalCheckResult {
+  check_id: string;
+  passed: boolean | null;
+  detail: string;
+}
+export interface GoalTask {
+  id: string;
+  assignee_id: string | null;
+  task: string;
+  deliverables: GoalDeliverable[];
+  checks: GoalCheck[];
+  max_fix_rounds: number;
+  status?:
+    | "pending"
+    | "working"
+    | "fixing"
+    | "blocked"
+    | "reviewing"
+    | "passed";
+  fix_rounds?: number;
+  failures?: string[];
+  results?: GoalCheckResult[];
+  result_message_ids?: string[];
+  verdict?: "pass" | "fail" | null;
+}
+export interface GoalStage {
+  id: string;
+  title: string;
+  status: "pending" | "active" | "review" | "passed";
+  evidence: string;
+  tasks: GoalTask[];
+}
 export interface GroupGoal {
+  version?: 2;
+  goal_id?: string;
   title: string;
   criteria: string;
-  status: "draft" | "active" | "done";
-  stages: {
-    title: string;
-    assignee_id: string | null;
-    status: "pending" | "active" | "done";
-    evidence: string;
-  }[];
+  constraints?: string[];
+  status: "draft" | "active" | "paused" | "waiting_user" | "done" | "stopped";
+  stages: GoalStage[];
+  summary?: string;
+  revision?: { reason: string; stages: GoalStage[] } | null;
 }
 
 const root = "/octop-bot";

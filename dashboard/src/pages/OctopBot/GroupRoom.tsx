@@ -13,6 +13,7 @@ import {
   Dropdown,
   Empty,
   Mentions,
+  Popconfirm,
   Spin,
   Tag,
 } from "antd";
@@ -56,6 +57,7 @@ import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { roomDraft, type RoomRequest } from "./GroupRoomDraft";
 import { resolveMentions } from "./groupMentions";
 import { groupPollDelay } from "./groupRoomPolling";
+import { goalCallEstimate } from "./goalEstimate";
 import groupStyles from "./GroupRoom.module.less";
 import RoomIdentity from "./RoomIdentity";
 import directory from "./directory.module.less";
@@ -517,6 +519,22 @@ function GroupRoomView({
     });
   };
   const [continuing, setContinuing] = useState(false);
+  const [goalBusy, setGoalBusy] = useState(false);
+  const setGoalStatus = async (status: GroupGoal["status"]) => {
+    if (!goal) return;
+    setGoalBusy(true);
+    try {
+      const saved = await octopBotApi.saveGoal(group.group_id, {
+        ...goal,
+        status,
+      });
+      if (active.current) setGoal(saved);
+    } catch (e) {
+      if (active.current) setError(describeError(e));
+    } finally {
+      if (active.current) setGoalBusy(false);
+    }
+  };
   const [stopping, setStopping] = useState(false);
   const resume = async () => {
     setContinuing(true);
@@ -640,7 +658,7 @@ function GroupRoomView({
                 <Tag>{t("octopBot." + goal.status)}</Tag>
                 <span className={styles.muted}>
                   {
-                    goal.stages.filter((stage) => stage.status === "done")
+                    goal.stages.filter((stage) => stage.status === "passed")
                       .length
                   }
                   /{goal.stages.length}
@@ -1030,62 +1048,114 @@ function GroupRoomView({
             </Button>
           </div>
         )}
-        {standalone && goal && goal.status !== "done" && (
-          <div className={groupStyles.goalBar}>
-            <button type="button" onClick={() => setGoalOpen(true)}>
-              <Flag size={15} aria-hidden />
-              <span>{goal.title}</span>
-              <small>
-                {goal.status === "draft"
-                  ? t("octopBot.draft")
-                  : t("botGroupChat.goalProgress", {
-                      done: goal.stages.filter((s) => s.status === "done")
-                        .length,
-                      total: goal.stages.length,
-                    })}
-              </small>
-              {goal.status !== "draft" && goal.stages.length > 0 && (
-                <span className={groupStyles.goalTrack} aria-hidden="true">
-                  <span
-                    className={groupStyles.goalFill}
-                    style={{
-                      width: `${Math.round(
-                        (goal.stages.filter((s) => s.status === "done").length /
-                          goal.stages.length) *
-                          100,
-                      )}%`,
-                    }}
-                  />
-                </span>
-              )}
-            </button>
-            {goal.criteria.trim() && goal.stages.length > 0 && (
-              <Button
-                size="small"
-                disabled={Boolean(sending || uploading || drafts.length)}
-                onClick={() =>
-                  void deliver({
-                    id: newRoomRequestId(),
-                    text: t(
-                      goal.status === "draft"
-                        ? "botGroupChat.activateCommand"
-                        : "botGroupChat.resumeCommand",
-                    ),
-                    mentions: [],
-                    paths: [],
-                    fromComposer: false,
-                  })
-                }
-              >
-                {t(
-                  goal.status === "draft"
-                    ? "botGroupChat.activateGoal"
-                    : "botGroupChat.resumeGoal",
+        {standalone &&
+          goal &&
+          goal.status !== "done" &&
+          goal.status !== "stopped" && (
+            <div className={groupStyles.goalBar}>
+              <button type="button" onClick={() => setGoalOpen(true)}>
+                <Flag size={15} aria-hidden />
+                <span>{goal.title}</span>
+                <small>
+                  {goal.status === "draft"
+                    ? t("octopBot.draft")
+                    : t("botGroupChat.goalProgress", {
+                        done: goal.stages.filter((s) => s.status === "passed")
+                          .length,
+                        total: goal.stages.length,
+                      })}
+                </small>
+                {goal.status !== "draft" && goal.stages.length > 0 && (
+                  <span className={groupStyles.goalTrack} aria-hidden="true">
+                    <span
+                      className={groupStyles.goalFill}
+                      style={{
+                        width: `${Math.round(
+                          (goal.stages.filter((s) => s.status === "passed")
+                            .length /
+                            goal.stages.length) *
+                            100,
+                        )}%`,
+                      }}
+                    />
+                  </span>
                 )}
-              </Button>
-            )}
-          </div>
-        )}
+              </button>
+              {goal.status === "draft" &&
+                goal.criteria.trim() &&
+                goal.stages.length > 0 && (
+                  <>
+                    <small>
+                      {t("botGoal.estimate", { count: goalCallEstimate(goal) })}
+                    </small>
+                    <Button
+                      size="small"
+                      type="primary"
+                      disabled={Boolean(sending || uploading || drafts.length)}
+                      onClick={() =>
+                        void deliver({
+                          id: newRoomRequestId(),
+                          text: t("botGroupChat.activateCommand"),
+                          mentions: [],
+                          paths: [],
+                          fromComposer: false,
+                        })
+                      }
+                    >
+                      {t("botGroupChat.activateGoal")}
+                    </Button>
+                  </>
+                )}
+              {goal.status === "active" && (
+                <>
+                  <Button
+                    size="small"
+                    disabled={Boolean(sending || uploading || drafts.length)}
+                    onClick={() =>
+                      void deliver({
+                        id: newRoomRequestId(),
+                        text: t("botGroupChat.resumeCommand"),
+                        mentions: [],
+                        paths: [],
+                        fromComposer: false,
+                      })
+                    }
+                  >
+                    {t("botGroupChat.resumeGoal")}
+                  </Button>
+                  <Button
+                    size="small"
+                    loading={goalBusy}
+                    onClick={() => void setGoalStatus("paused")}
+                  >
+                    {t("botGoal.pause")}
+                  </Button>
+                </>
+              )}
+              {(goal.status === "paused" || goal.status === "waiting_user") && (
+                <Button
+                  size="small"
+                  type="primary"
+                  loading={goalBusy}
+                  onClick={() => void setGoalStatus("active")}
+                >
+                  {t("botGoal.resume")}
+                </Button>
+              )}
+              {goal.status !== "draft" && (
+                <Popconfirm
+                  title={t("botGoal.stopConfirm")}
+                  okText={t("botGoal.stop")}
+                  cancelText={t("common.cancel")}
+                  onConfirm={() => void setGoalStatus("stopped")}
+                >
+                  <Button size="small" danger loading={goalBusy}>
+                    {t("botGoal.stop")}
+                  </Button>
+                </Popconfirm>
+              )}
+            </div>
+          )}
         {guide}
         <div
           className={[

@@ -9,8 +9,10 @@ import logging
 import os
 import re
 import time
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -26,6 +28,8 @@ from octop.infra.bot_groups.calls import (
     batch_id,
     running_threads,
 )
+from octop.infra.bot_groups.checks import run_checks
+from octop.infra.bot_groups.goal import GoalStage, GoalTask, member_turn_budget
 from octop.infra.bot_groups.service import (
     Goal,
     Group,
@@ -65,68 +69,6 @@ def mentions(text: str, names: dict[str, str]) -> list[str]:
             handles[m[1]][0] for m in re.finditer(pattern, text) if len(handles[m[1]]) == 1
         )
     )
-
-
-def _goal_edit(
-    text: str, row: dict[str, Any], group: Group, history: list[dict[str, Any]]
-) -> tuple[str, Goal | None]:
-    block = _GOAL_BLOCK.search(text)
-    if block is None:
-        return text, None
-    try:
-        proposed = Goal.model_validate_json(block[1])
-    except ValidationError:
-        return text, None
-    if any(
-        stage.assignee_id and stage.assignee_id not in group.member_ids for stage in proposed.stages
-    ):
-        return text, None
-    old = Goal.model_validate_json(row["goal"]) if row["goal"] else None
-    if old is None or old.status == "draft":
-        if proposed.status != "draft":
-            return text, None
-    else:
-        if old.status == "done" or proposed.status == "draft":
-            return text, None
-        if (old.title, old.criteria) != (proposed.title, proposed.criteria):
-            return text, None
-        if [(s.title, s.assignee_id) for s in old.stages] != [
-            (s.title, s.assignee_id) for s in proposed.stages
-        ]:
-            return text, None
-        for before, after in zip(old.stages, proposed.stages, strict=True):
-            if before.status == "done" and before != after:
-                return text, None
-            if (
-                after.status == "done"
-                and before.status != "done"
-                and not any(
-                    m["role"] == "assistant"
-                    and m["message_id"] in after.evidence
-                    and (after.assignee_id is None or m["agent_id"] == after.assignee_id)
-                    for m in history
-                )
-            ):
-                return text, None
-    return text[: block.start()].strip() or proposed.title, proposed
-
-
-def _stage_acceptance(
-    text: str, saved: str, index: int, delivery: dict[str, Any], admin_id: str
-) -> tuple[str, Goal] | None:
-    lines = text.rstrip().splitlines()
-    if not lines or lines[-1].strip() != f"[ACCEPT {delivery['message_id']}]":
-        return None
-    goal = Goal.model_validate_json(saved)
-    if goal.status != "active" or index >= len(goal.stages):
-        return None
-    stage = goal.stages[index]
-    if stage.status == "done" or (stage.assignee_id or admin_id) != delivery["agent_id"]:
-        return None
-    stage.status, stage.evidence = "done", delivery["message_id"]
-    if all(item.status == "done" for item in goal.stages):
-        goal.status = "done"
-    return "\n".join(lines[:-1]).strip() or stage.title, goal
 
 
 def room_request(prompt: str) -> str | None:
@@ -225,6 +167,9 @@ class RoomTurn:
         # Rounds in a row without new files, Goal changes or new words (in this process).
         self._stalls = 0
         self._said: set[str] = set()
+        # A Goal run budgets member turns from its plan instead of the group's hop limit.
+        self.hop_limit: int | None = None
+        self._goal_lock = asyncio.Lock()
 
     async def speak(
         self,
@@ -233,7 +178,8 @@ class RoomTurn:
         *,
         wrap: bool = False,
         stage_index: int | None = None,
-        assignment: str | None = None,
+        goal_note: str | None = None,
+        goal_slot: str | None = None,
         may_pass: bool = False,
         call: dict[str, Any] | None = None,
         collect: list[dict[str, Any]] | None = None,
@@ -255,6 +201,8 @@ class RoomTurn:
         elif collect:
             slot = f"collect:{collect[0]['batch_id']}"
             depth, serving = int(collect[0]["depth"]) - 1, collect[0]["parent_call_id"]
+        elif goal_slot is not None:
+            slot, depth, serving = goal_slot, 0, None
         else:
             slot = "wrap:" + agent_id if wrap else "reply:" + agent_id
             if stage_index is not None:
@@ -312,21 +260,12 @@ class RoomTurn:
             prompt.append(
                 tr("bot_rooms.may_pass" if may_pass else "bot_rooms.must_answer", self.user.locale)
             )
-            if agent_id == group.admin_id and not (wrap and stage_index is not None):
-                prompt.append(
-                    tr(
-                        "bot_rooms.admin",
-                        self.user.locale,
-                        schema=json.dumps(
-                            Goal.model_json_schema(), ensure_ascii=False, separators=(",", ":")
-                        ),
-                    )
-                )
+            if agent_id == group.admin_id:
+                prompt.append(tr("bot_rooms.admin", self.user.locale))
             if (
                 agent_id == group.admin_id
                 and not room["goal"]
                 and not wrap
-                and not assignment
                 and call is None
                 and not collect
             ):
@@ -345,31 +284,11 @@ class RoomTurn:
             if self.attachment_paths:
                 prompt.append(tr("bot_rooms.attachments", self.user.locale))
             prompt.append(json.dumps(context, ensure_ascii=False))
-            delivery = None
-            if wrap:
-                prompt.append(tr("bot_rooms.wrap", self.user.locale))
-                if stage_index is not None:
-                    delivery = next(
-                        (
-                            m
-                            for m in reversed(history)
-                            if m["request_id"] == self.request_id
-                            and m["slot"].startswith(f"stage-{stage_index}:reply:")
-                            and m["role"] == "assistant"
-                        ),
-                        None,
-                    )
-                    if delivery:
-                        prompt.append(
-                            tr(
-                                "bot_rooms.stage_review",
-                                self.user.locale,
-                                stage=stage_index + 1,
-                                message_id=delivery["message_id"],
-                            )
-                        )
-            elif assignment:
-                prompt.append(tr("bot_rooms.stage", self.user.locale, title=assignment))
+            if goal_note is not None:
+                prompt.append(goal_note)
+            elif call is not None and call["kind"] != "delegate":
+                # Goal work: the program composed the whole assignment in the owner's language.
+                prompt.append(call["task"])
             elif call is not None:
                 sender = names.get(call["from_agent"] or "", call["from_agent"] or "")
                 prompt.append(
@@ -537,7 +456,10 @@ class RoomTurn:
                 depth=depth,
                 serving_call_id=serving,
                 names=active_names,
-                may_delegate=stage_index is None,
+                may_delegate=stage_index is None and (call is None or call["kind"] == "delegate"),
+                goal_review_task=call["goal_task_id"]
+                if call is not None and call["kind"] == "goal_review"
+                else None,
             )
             with active_turn(thread_id, context_for_tools):
                 role, reply = await stream("\n\n".join(prompt))
@@ -546,31 +468,13 @@ class RoomTurn:
                     role, reply = await stream(tr("bot_rooms.pass_retry", self.user.locale))
                     if role == "pass":
                         role, reply = "error", tr("bot_rooms.pass_fallback", self.user.locale)
-            if agent_id == group.admin_id and role == "assistant" and (stage_index is None or wrap):
-                safe_text, proposed = _goal_edit(reply, room, group, history)
-                review = None
-                if wrap and stage_index is not None and delivery is not None and room["goal"]:
-                    review = _stage_acceptance(
-                        reply, room["goal"], stage_index, delivery, group.admin_id
-                    )
-                    if review:
-                        safe_text, proposed = review
-                if proposed is not None and await asyncio.to_thread(
-                    self.repo.set_goal,
-                    group.group_id,
-                    self.user.id,
-                    proposed.model_dump_json(),
-                    room["goal"],
-                ):
-                    reply = safe_text
-                elif review:
-                    reply = safe_text + "\n\n" + tr("bot_rooms.goal_not_saved", self.user.locale)
-                elif block := _GOAL_BLOCK.search(reply):
-                    reply = (
-                        reply[: block.start()].strip()
-                        + "\n\n"
-                        + tr("bot_rooms.goal_not_saved", self.user.locale)
-                    ).strip()
+            if role == "assistant" and (block := _GOAL_BLOCK.search(reply)):
+                # Goals are saved with the group_goal tool; a fenced block changes nothing.
+                reply = (
+                    reply[: block.start()].strip()
+                    + "\n\n"
+                    + tr("bot_rooms.goal_not_saved", self.user.locale)
+                ).strip()
         except Exception as exc:
             role, reply = "error", format_stream_error(exc, self.user.locale)
         created = await asyncio.to_thread(self._has_batch, own_batch)
@@ -683,11 +587,12 @@ class RoomTurn:
                     busy.add(c["to_agent"])
             if not jobs:
                 return
+            limit = self.hop_limit or state["max_hops"]
             granted = await asyncio.to_thread(
-                self.repo.take_hops, group_id, request_id, self.token, len(jobs), state["max_hops"]
+                self.repo.take_hops, group_id, request_id, self.token, len(jobs), limit
             )
             if not granted:
-                await self.pause("limit", limit=state["max_hops"])
+                await self.pause("limit", limit=limit)
                 return
             before = await asyncio.to_thread(self._footprint)
             spoken = await asyncio.gather(
@@ -755,6 +660,8 @@ class RoomTurn:
                 result_message_id=spoken.message_id,
                 only_from=("running",),
             )
+            if item["goal_task_id"]:
+                await self._after_goal_call(item, spoken)
             return spoken
         spoken = await self.speak(item[0]["from_agent"], names, collect=item)
         parent = item[0]["parent_call_id"]
@@ -780,45 +687,337 @@ class RoomTurn:
             )
 
     async def run_goal(self, names: dict[str, str]) -> None:
-        """Advance only while the administrator has accepted the previous evidence."""
+        """Advance the active Goal: dispatch tasks, check deliveries, ask for acceptance.
+
+        Member work runs as hand-offs (``goal_task``/``goal_fix``) through ``drain``; the
+        program checks each delivery and sends it back with the failures while fix rounds
+        remain. The administrator is woken to accept a stage, to handle a blocked task and
+        to complete the Goal; two wake-ups in a row that change nothing leave the Goal
+        waiting for the owner.
+        """
+        idle = 0
         while True:
-            row = await asyncio.to_thread(
-                group_row, self.services, self.user.id, self.group.group_id
-            )
-            if not row["goal"]:
+            goal = await asyncio.to_thread(self._goal)
+            if goal is None or goal.status != "active":
                 return
-            goal = Goal.model_validate_json(row["goal"])
-            if goal.status != "active":
+            self.hop_limit = member_turn_budget(goal)
+            stage = goal.current()
+            if stage is None:
+                changed = await self._admin_goal_turn(goal, None, "final", names)
+            elif stage.status == "pending":
+                await self._edit_goal(partial(_activate, stage_id=stage.id))
+                continue
+            elif stage.status == "active":
+                if any(t.status == "pending" for t in stage.tasks):
+                    await self._dispatch(goal, stage.id)
+                    continue
+                if any(t.status in {"working", "fixing", "reviewing"} for t in stage.tasks):
+                    await self.drain(names)
+                    state = await asyncio.to_thread(
+                        self.repo.turn_state, self.group.group_id, self.request_id
+                    )
+                    if state is None or state["paused"]:
+                        return
+                    open_tasks = {
+                        c["goal_task_id"]
+                        for c in await asyncio.to_thread(
+                            self.repo.calls, self.group.group_id, self.request_id
+                        )
+                        if c["status"] not in SETTLED
+                    }
+                    note = tr("bot_rooms.goal_no_delivery", self.user.locale)
+                    await self._edit_goal(
+                        partial(_orphans, stage_id=stage.id, open_tasks=open_tasks, note=note)
+                    )
+                    continue
+                if all(t.status == "passed" for t in stage.tasks):
+                    await self._edit_goal(partial(_to_review, stage_id=stage.id))
+                    continue
+                changed = await self._admin_goal_turn(goal, stage.id, "blocked", names)
+            else:
+                changed = await self._admin_goal_turn(goal, stage.id, "review", names)
+            idle = 0 if changed else idle + 1
+            if idle >= 2:
+                if await self._edit_goal(_wait_for_owner):
+                    await asyncio.to_thread(
+                        self.repo.event,
+                        self.group.group_id,
+                        self.request_id,
+                        f"event:waiting_user:{new_ulid()}",
+                        tr("bot_rooms.goal_waiting_user", self.user.locale),
+                    )
                 return
-            current = next(
-                ((idx, s) for idx, s in enumerate(goal.stages) if s.status != "done"), None
-            )
-            if current is None:
-                goal.status = "done"
-                await asyncio.to_thread(
+
+    def _goal(self) -> Goal | None:
+        row = self.repo.get(self.group.group_id, self.user.id)
+        return Goal.model_validate_json(row["goal"]) if row and row["goal"] else None
+
+    async def _edit_goal(self, change: Callable[[Goal], bool]) -> Goal | None:
+        """Apply ``change`` to the saved Goal; retries when another writer got there first."""
+        async with self._goal_lock:
+            for _ in range(5):
+                row = await asyncio.to_thread(self.repo.get, self.group.group_id, self.user.id)
+                if not row or not row["goal"]:
+                    return None
+                goal = Goal.model_validate_json(row["goal"])
+                if not change(goal):
+                    return None
+                if await asyncio.to_thread(
                     self.repo.set_goal,
                     self.group.group_id,
                     self.user.id,
                     goal.model_dump_json(),
                     row["goal"],
+                ):
+                    return goal
+        return None
+
+    async def _dispatch(self, goal: Goal, stage_id: str) -> None:
+        stage = next(s for s in goal.stages if s.id == stage_id)
+        for task in stage.tasks:
+            if task.status == "pending":
+                await self._assign(goal, stage, task, "goal_task")
+
+    async def _assign(self, goal: Goal, stage: GoalStage, task: GoalTask, kind: str) -> None:
+        target = task.assignee_id or self.group.admin_id
+        if kind == "goal_review":
+            target = task.reviewer() or self.group.admin_id
+        await asyncio.to_thread(
+            self.repo.add_call,
+            self.group.group_id,
+            self.request_id,
+            self.token,
+            batch_id=f"goal:{task.id}:{new_ulid()}",
+            kind=kind,
+            from_agent=None,
+            to_agent=target,
+            parent_call_id=None,
+            depth=1,
+            task=goal_assignment(goal, stage, task, kind, self.user.locale),
+            goal_task_id=task.id,
+        )
+        status = (
+            "reviewing" if kind == "goal_review" else "fixing" if kind == "goal_fix" else "working"
+        )
+        await self._edit_goal(lambda g: _set_task(g, task.id, status=status))
+
+    async def _after_goal_call(self, call: dict[str, Any], spoken: Spoken) -> None:
+        """Check a delivery; send it back with the failures while fix rounds remain."""
+        goal = await asyncio.to_thread(self._goal)
+        found = goal.task(call["goal_task_id"]) if goal else None
+        if goal is None or found is None:
+            return
+        stage, task = found
+        if call["kind"] == "goal_review":
+            await self._after_review(goal, stage, task, spoken)
+            return
+        if spoken.role != "assistant":
+            results = task.results
+            failures = [tr("bot_rooms.goal_no_delivery", self.user.locale)]
+        else:
+            results = await asyncio.to_thread(run_checks, task, goal.folder(), self._read_room_file)
+            failures = [r.detail for r in results if r.passed is False]
+        message = [spoken.message_id] if spoken.message_id else []
+
+        def record(g: Goal) -> bool:
+            _, current = g.task(task.id) or (None, None)
+            if current is None:
+                return False
+            current.results = results
+            current.failures = failures[:10]
+            current.result_message_ids = [*current.result_message_ids, *message][-20:]
+            if failures:
+                current.status = (
+                    "pending" if current.fix_rounds < current.max_fix_rounds else "blocked"
                 )
-                return
-            idx, stage = current
-            actor = stage.assignee_id or self.group.admin_id
-            delivered = await self.speak(actor, names, stage_index=idx, assignment=stage.title)
-            if delivered.role != "assistant":
-                return
-            await self.speak(self.group.admin_id, names, stage_index=idx, wrap=True)
-            updated = await asyncio.to_thread(
-                group_row, self.services, self.user.id, self.group.group_id
+                if current.status == "pending":
+                    current.fix_rounds += 1
+            else:
+                current.status = "reviewing" if current.reviewer() else "passed"
+            return True
+
+        updated = await self._edit_goal(record)
+        found = updated.task(task.id) if updated else None
+        if updated is None or found is None:
+            return
+        stage, task = found
+        if task.status == "pending":
+            await self._assign(updated, stage, task, "goal_fix")
+        elif task.status == "reviewing":
+            await self._assign(updated, stage, task, "goal_review")
+
+    async def _after_review(
+        self, goal: Goal, stage: GoalStage, task: GoalTask, spoken: Spoken
+    ) -> None:
+        verdict = task.verdict if spoken.role == "assistant" else None
+        if verdict is None:
+            # The reviewer must record a verdict with group_review; no verdict blocks the task.
+            await self._edit_goal(
+                lambda g: _set_task(
+                    g,
+                    task.id,
+                    status="blocked",
+                    failures=[tr("bot_rooms.goal_no_verdict", self.user.locale)],
+                )
             )
-            revised = Goal.model_validate_json(updated["goal"])
-            if (
-                len(revised.stages) <= idx
-                or revised.stages[idx].title != stage.title
-                or revised.stages[idx].status != "done"
-            ):
-                return
+            return
+        if verdict == "pass":
+            await self._edit_goal(lambda g: _set_task(g, task.id, status="passed"))
+            return
+
+        def send_back(g: Goal) -> bool:
+            _, current = g.task(task.id) or (None, None)
+            if current is None:
+                return False
+            current.verdict = None
+            if current.fix_rounds < current.max_fix_rounds:
+                current.fix_rounds += 1
+                current.status = "pending"
+            else:
+                current.status = "blocked"
+            return True
+
+        updated = await self._edit_goal(send_back)
+        found = updated.task(task.id) if updated else None
+        if found is not None and found[1].status == "pending":
+            assert updated is not None
+            await self._assign(updated, found[0], found[1], "goal_fix")
+
+    def _read_room_file(self, path: str) -> bytes | None:
+        from octop.infra.bot_groups.workspace import download_artifact
+
+        try:
+            return download_artifact(self.services, self.user.id, self.group.group_id, path)[1]
+        except OctopError:
+            return None
+
+    async def _admin_goal_turn(
+        self, goal: Goal, stage_id: str | None, kind: str, names: dict[str, str]
+    ) -> bool:
+        """Wake the administrator about the Goal; returns whether the Goal changed."""
+        index = next((i for i, s in enumerate(goal.stages) if s.id == stage_id), len(goal.stages))
+        prefix = f"stage-{index}:wrap:goal-{kind}-" if stage_id else f"wrap:goal-{kind}-"
+        saved = await asyncio.to_thread(
+            self.repo.messages, self.group.group_id, request_id=self.request_id, internal=True
+        )
+        attempt = sum(1 for m in saved if m["slot"].startswith(prefix))
+        texts = {m["message_id"]: m["text"] for m in saved}
+        stage = next((s for s in goal.stages if s.id == stage_id), None)
+        brief = {
+            "goal": goal.title,
+            "criteria": goal.criteria,
+            "folder": "/" + goal.folder(),
+            "stage": stage.model_dump(mode="json") if stage else None,
+            "latest_deliveries": {
+                t.id: texts.get(t.result_message_ids[-1], "")[-2000:]
+                for t in (stage.tasks if stage else [])
+                if t.result_message_ids
+            },
+        }
+        note = (
+            tr(f"bot_rooms.goal_{kind}", self.user.locale)
+            + "\n\n"
+            + json.dumps(brief, ensure_ascii=False)
+        )
+        before = goal.model_dump_json()
+        await self.speak(
+            self.group.admin_id,
+            names,
+            wrap=True,
+            stage_index=index,
+            goal_note=note,
+            goal_slot=f"{prefix}{attempt}",
+        )
+        after = await asyncio.to_thread(self._goal)
+        return after is not None and after.model_dump_json() != before
+
+
+def _stage(goal: Goal, stage_id: str) -> GoalStage | None:
+    return next((s for s in goal.stages if s.id == stage_id), None)
+
+
+def _activate(goal: Goal, stage_id: str) -> bool:
+    stage = _stage(goal, stage_id)
+    if stage is None or stage.status != "pending":
+        return False
+    stage.status = "active"
+    return True
+
+
+def _to_review(goal: Goal, stage_id: str) -> bool:
+    stage = _stage(goal, stage_id)
+    if stage is None or stage.status != "active" or any(t.status != "passed" for t in stage.tasks):
+        return False
+    stage.status = "review"
+    return True
+
+
+def _orphans(goal: Goal, stage_id: str, open_tasks: set[str], note: str) -> bool:
+    """Tasks marked in progress without an open hand-off cannot finish: block them."""
+    stage = _stage(goal, stage_id)
+    changed = False
+    for task in stage.tasks if stage else []:
+        if task.status in {"working", "fixing", "reviewing"} and task.id not in open_tasks:
+            task.status, task.failures = "blocked", [note]
+            changed = True
+    return changed
+
+
+def _wait_for_owner(goal: Goal) -> bool:
+    if goal.status != "active":
+        return False
+    goal.status = "waiting_user"
+    return True
+
+
+def _set_task(goal: Goal, task_id: str, **fields: Any) -> bool:
+    found = goal.task(task_id)
+    if found is None:
+        return False
+    for key, value in fields.items():
+        setattr(found[1], key, value)
+    return True
+
+
+def goal_assignment(goal: Goal, stage: GoalStage, task: GoalTask, kind: str, locale: str) -> str:
+    """The whole assignment a member reads for a Goal task, fix or review."""
+    folder = "/" + goal.folder()
+    files = {d.id: d for d in task.deliverables}
+    lines = [
+        tr(
+            "bot_rooms.goal_review_task" if kind == "goal_review" else "bot_rooms.goal_task",
+            locale,
+            goal=goal.title,
+            stage=stage.title,
+            task=task.task,
+        )
+    ]
+    if task.deliverables:
+        lines.append(tr("bot_rooms.goal_files", locale, folder=folder))
+        for item in task.deliverables:
+            sections = f" — {', '.join(item.sections)}" if item.sections else ""
+            lines.append(f"- {folder}/{item.path} ({item.file_kind() or item.kind}){sections}")
+    lines.append(tr("bot_rooms.goal_checks", locale))
+    for check in task.checks:
+        target = files.get(check.deliverable or "")
+        path = f"{folder}/{target.path}" if target else ""
+        lines.append(
+            "- "
+            + tr(
+                f"bot_rooms.goal_check_{check.kind}",
+                locale,
+                path=path,
+                items=", ".join(check.columns or (target.sections if target else None) or []),
+                text=check.text or "",
+            )
+        )
+    if goal.constraints:
+        lines.append(tr("bot_rooms.goal_constraints", locale))
+        lines.extend(f"- {item}" for item in goal.constraints)
+    if kind == "goal_fix" and task.failures:
+        lines.append(tr("bot_rooms.goal_fix", locale))
+        lines.extend(f"- {item}" for item in task.failures)
+    return "\n".join(lines)
 
 
 async def run_confirmed_goal(

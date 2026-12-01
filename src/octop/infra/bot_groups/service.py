@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints
 
 from octop.infra.agents.bot_workspace import can_join_bot_group
+from octop.infra.bot_groups.goal import Goal as Goal
 from octop.infra.db.repos.agents import AgentRow
 from octop.infra.db.repos.bot_groups import ImportedTimeline
 from octop.infra.db.services import SharedServices
@@ -15,7 +16,6 @@ from octop.infra.errors import ErrorCode, OctopError
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 ReplyMode = Literal["admin_first", "all_members"]
-GoalStatus = Literal["draft", "active", "done"]
 MAX_GROUP_MEMBERS = 64
 DEFAULT_MAX_HOPS = 8
 
@@ -39,8 +39,11 @@ class Group(BaseModel):
 
 
 class CallSummary(BaseModel):
-    from_agent: str | None = Field(description="Member who handed this work over.")
+    from_agent: str | None = Field(description="Member who handed this work over (None: Goal).")
     task: str = Field(description="The hand-off's task, shortened for display.")
+    stage_number: int | None = Field(
+        default=None, description="One-based Goal stage, for Goal work.", exclude=True
+    )
 
 
 class Message(BaseModel):
@@ -80,6 +83,8 @@ class Message(BaseModel):
             index = prefix.removeprefix("stage-")
             if index.isdecimal():
                 stage = int(index) + 1
+        if reply_to is not None and reply_to.stage_number is not None:
+            stage = reply_to.stage_number
         return cls.model_validate(
             {
                 **row,
@@ -89,30 +94,6 @@ class Message(BaseModel):
                 "reply_to": reply_to,
             }
         )
-
-
-class GoalStage(BaseModel):
-    title: Name
-    assignee_id: str | None = None
-    status: Literal["pending", "active", "done"] = "pending"
-    evidence: str = Field(default="", max_length=8000)
-
-
-class Goal(BaseModel):
-    title: Name
-    criteria: str = Field(default="", max_length=8000)
-    stages: list[GoalStage] = Field(default_factory=list, max_length=50)
-    status: GoalStatus = "draft"
-
-    @model_validator(mode="after")
-    def check_progress(self) -> Self:
-        if self.status != "draft" and (not self.criteria.strip() or not self.stages):
-            raise ValueError("An active Goal needs acceptance criteria and stages.")
-        if any(stage.status == "done" and not stage.evidence.strip() for stage in self.stages):
-            raise ValueError("Completed stages need evidence.")
-        if self.status == "done" and any(stage.status != "done" for stage in self.stages):
-            raise ValueError("Every stage must be accepted before completing the Goal.")
-        return self
 
 
 def list_groups(services: SharedServices, user_id: int) -> list[Group]:
@@ -192,7 +173,14 @@ def get_goal(services: SharedServices, user_id: int, group_id: str) -> Goal | No
 def set_goal(services: SharedServices, user_id: int, group_id: str, goal: Goal) -> Goal:
     row = group_row(services, user_id, group_id)
     members = Group.from_record(row).member_ids
-    if any(s.assignee_id is not None and s.assignee_id not in members for s in goal.stages):
+    people = [
+        person
+        for stage in goal.stages
+        for task in stage.tasks
+        for person in (task.assignee_id, task.reviewer())
+        if person is not None
+    ]
+    if any(person not in members for person in people):
         raise OctopError.localized(ErrorCode.TEAM_MEMBER_INVALID)
     if not services.repos.bot_group_repo.set_goal(
         group_id, user_id, goal.model_dump_json(), row["goal"]
@@ -233,12 +221,25 @@ def list_messages(
     after_id: str | None = None,
     request_id: str | None = None,
 ) -> list[Message]:
-    group_row(services, user_id, group_id)
+    raw_goal = group_row(services, user_id, group_id)["goal"]
     repo = services.repos.bot_group_repo
-    calls = {
-        c["call_id"]: CallSummary(from_agent=c["from_agent"], task=c["task"][:160])
-        for c in repo.calls(group_id, request_id)
-    }
+    stages = (
+        {
+            task.id: (index + 1, task.task)
+            for index, stage in enumerate(Goal.model_validate_json(raw_goal).stages)
+            for task in stage.tasks
+        }
+        if raw_goal
+        else {}
+    )
+    calls = {}
+    for c in repo.calls(group_id, request_id):
+        stage_number, goal_task = stages.get(c["goal_task_id"] or "", (None, None))
+        calls[c["call_id"]] = CallSummary(
+            from_agent=c["from_agent"],
+            task=(goal_task or c["task"])[:160],
+            stage_number=stage_number,
+        )
     return [
         Message.from_record(row, calls)
         for row in repo.messages(group_id, after_id=after_id, request_id=request_id)

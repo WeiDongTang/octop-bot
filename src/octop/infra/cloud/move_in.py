@@ -402,8 +402,12 @@ def _group_goal(body: GroupHeader, members: list[str]) -> str | None:
         return None
     goal = body.goal.model_copy(deep=True)
     for stage in goal.stages:
-        if stage.assignee_id not in members:
-            stage.assignee_id = None
+        for task in stage.tasks:
+            if task.assignee_id not in members:
+                task.assignee_id = None
+            for check in task.checks:
+                if check.reviewer_id is not None and check.reviewer_id not in members:
+                    check.reviewer_id = None
     return goal.model_dump_json()
 
 

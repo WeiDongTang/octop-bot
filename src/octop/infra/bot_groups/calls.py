@@ -33,6 +33,8 @@ class RoomTurnContext:
     serving_call_id: str | None
     names: dict[str, str] = field(default_factory=dict)
     may_delegate: bool = True
+    # The Goal task this member reviews in this turn (group_review may record a verdict).
+    goal_review_task: str | None = None
 
     @property
     def batch_id(self) -> str:
