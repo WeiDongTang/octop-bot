@@ -58,6 +58,19 @@
   color: #fff;
   background: radial-gradient(ellipse at top right, #ffc5a87a, transparent 57%),
     linear-gradient(155deg, #ef8d9d, #de5e78 50%, #a5385a);
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -25%;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      circle at 78% 18%,
+      rgba(255, 228, 196, 0.34),
+      transparent 44%
+    );
+    animation: loginGlowDrift 11s ease-in-out infinite alternate;
+  }
   &::after {
     content: "";
     position: absolute;
@@ -77,6 +90,10 @@
     height: 27px;
     width: 29px;
     object-fit: contain;
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  &:hover img {
+    transform: rotate(-6deg) scale(1.06);
   }
 }
 .story {
@@ -88,7 +105,7 @@
     line-height: 1.17;
     letter-spacing: -0.035em;
     color: #fff;
-    margin: 18px 0 8px;
+    margin: 14px 0 8px;
   }
   p {
     font-size: 13px;
@@ -99,15 +116,22 @@
 }
 .mascot {
   display: block;
-  width: 126px;
-  height: 103px;
-  object-fit: contain;
+  width: 134px;
+  height: 110px;
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 14px 24px rgba(72, 10, 32, 0.32));
+    animation: loginMascotFloat 4.6s ease-in-out infinite;
+  }
 }
 .story ul {
   display: grid;
   gap: 7px;
   list-style: none;
-  margin: 21px 0 0;
+  margin: 18px 0 0;
   padding: 0;
 }
 .story li {
@@ -117,11 +141,65 @@
   border-radius: 9px;
   background: #ffffff19;
   border: 1px solid #ffffff45;
+  backdrop-filter: blur(8px);
   padding: 8px 10px;
   font-size: 12px;
   line-height: 1.45;
+  animation: loginFeatureIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+  &:nth-child(1) {
+    animation-delay: 0.06s;
+  }
+  &:nth-child(2) {
+    animation-delay: 0.14s;
+  }
+  &:nth-child(3) {
+    animation-delay: 0.22s;
+  }
+  &:hover {
+    transform: translateY(-1px);
+    background: #ffffff28;
+    border-color: #ffffff66;
+  }
   svg {
     flex: none;
+  }
+}
+.crewWrap {
+  margin-top: 14px;
+  min-width: 0;
+  overflow: hidden;
+}
+@keyframes loginGlowDrift {
+  0% {
+    transform: translate3d(-4%, -3%, 0) scale(1);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(5%, 5%, 0) scale(1.08);
+    opacity: 1;
+  }
+}
+@keyframes loginMascotFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes loginFeatureIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 .card {
@@ -200,6 +278,9 @@
       display: none;
     }
   }
+  .crewWrap {
+    display: none;
+  }
   .mascot {
     width: 100%;
     height: auto;
@@ -231,9 +312,13 @@
   .story li {
     padding-block: 5px;
   }
+  .crewWrap {
+    display: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .split *,
+  .split *::before,
   .split *::after {
     animation-duration: 0s !important;
     transition-duration: 0s !important;

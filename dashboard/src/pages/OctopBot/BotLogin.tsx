@@ -11,6 +11,7 @@ import mascot from "../../assets/avatars/octop-mascot.webp";
 import { BotLoginBind, useBotLoginSocial } from "./BotLoginSocial";
 import LynxceSignInForm from "./LynxceSignInForm";
 import BotLoginPreview from "./BotLoginPreview";
+import { CrewTicker, LoginMascot } from "./BotStartHero";
 import styles from "./BotLogin.module.less";
 
 type Mode = "loading" | "lynxce" | "unavailable";
@@ -153,7 +154,7 @@ function LoginCard({
           <span>Octop Bot</span>
         </div>
         <div className={styles.story}>
-          <img className={styles.mascot} src={mascot} alt="" />
+          <LoginMascot className={styles.mascot} />
           <h2>{t("botStart.heroTitle")}</h2>
           <p>{t("botStart.heroSub")}</p>
           <ul>
@@ -170,6 +171,9 @@ function LoginCard({
               </li>
             ))}
           </ul>
+        </div>
+        <div className={styles.crewWrap}>
+          <CrewTicker />
         </div>
       </aside>
       <div className={styles.card}>

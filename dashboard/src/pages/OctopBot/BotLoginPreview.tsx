@@ -73,6 +73,7 @@ export default function BotLoginPreview({
   const rows = key("rows")
     .split("\n")
     .map((row) => row.split("|"));
+  const playing = !paused && !hovered && !modalOpen && visible;
   return (
     <main className={styles.workspace} aria-label={t("botPreview.workspace")}>
       <aside className={styles.sidebar}>
@@ -131,9 +132,23 @@ export default function BotLoginPreview({
               onMouseLeave={() => setHovered(false)}
               aria-label={t("botPreview.scenarios")}
             >
-              <span className={styles.demo}>{t("botPreview.demo")}</span>
+              <span className={styles.demo}>
+                <i
+                  className={styles.liveDot}
+                  data-paused={!playing || undefined}
+                  aria-hidden="true"
+                />
+                {t("botPreview.demo")}
+              </span>
               <span className={styles.counter}>
                 {index + 1} / {scenes.length}
+              </span>
+              <span className={styles.progressTrack} aria-hidden="true">
+                <i
+                  key={scene}
+                  className={styles.progressFill}
+                  data-paused={!playing || undefined}
+                />
               </span>
               <button
                 onClick={() => choose(index - 1)}
@@ -176,6 +191,7 @@ export default function BotLoginPreview({
                   >
                     <span className={styles.screenbar}>
                       <span>
+                        <i className={styles.computerDot} aria-hidden="true" />
                         <Monitor size={14} />
                         {t("botPreview.computer")}
                       </span>

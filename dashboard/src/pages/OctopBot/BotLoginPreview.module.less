@@ -131,11 +131,52 @@
   }
 }
 .demo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 600;
   color: var(--rose);
   background: color-mix(in srgb, var(--rose) 8%, var(--surface));
   border-radius: 6px;
-  padding: 3px 7px;
+  padding: 3px 8px;
+}
+.liveDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--rose);
+  animation: livePulse 2s ease-in-out infinite;
+  &[data-paused="true"] {
+    animation: none;
+    opacity: 0.45;
+  }
+}
+.progressTrack {
+  width: 64px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  overflow: hidden;
+  margin: 0 6px 0 2px;
+}
+.progressFill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--rose);
+  transform-origin: left center;
+  animation: progressFill 14s linear forwards;
+  &[data-paused="true"] {
+    animation-play-state: paused;
+  }
+}
+.computerDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2f9e6f;
+  animation: livePulse 2.2s ease-in-out infinite;
 }
 .counter {
   font-variant-numeric: tabular-nums;
@@ -355,27 +396,169 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .brand img {
+    animation: brandFloat 4.6s ease-in-out infinite;
+  }
+  .question {
+    animation: bubbleIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
   .reply {
-    animation: appear 0.4s ease-out both;
+    animation: appear 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: 0.28s;
   }
   .reply:nth-child(3) {
-    animation-delay: 0.25s;
+    animation-delay: 0.72s;
   }
   .reply:last-child {
-    animation-delay: 0.65s;
+    animation-delay: 1.85s;
   }
   .desktop .app {
-    animation: appear 0.4s 0.5s ease-out both;
+    position: relative;
+    animation: screenIn 0.55s 1.05s cubic-bezier(0.22, 1, 0.36, 1) both;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(
+        112deg,
+        transparent 38%,
+        rgba(255, 255, 255, 0.42) 50%,
+        transparent 62%
+      );
+      transform: translateX(-120%);
+      animation: screenShimmer 5.5s 1.8s ease-in-out infinite;
+    }
+  }
+  .bar {
+    transform-origin: left center;
+    animation: barGrow 0.75s 1.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .lead {
+    animation: appear 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    &:nth-child(1) {
+      animation-delay: 1.25s;
+    }
+    &:nth-child(2) {
+      animation-delay: 1.4s;
+    }
+    &:nth-child(3) {
+      animation-delay: 1.55s;
+    }
+  }
+  .reply .file {
+    animation: appear 0.42s 1.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition:
+      transform 0.18s ease,
+      background-color 0.18s ease;
+    &:hover {
+      transform: translateY(-1px);
+    }
+  }
+  .reply .computer {
+    transition:
+      transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.22s ease;
+    &:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 26px rgba(35, 33, 41, 0.08);
+    }
+  }
+  .header .login,
+  .sidebar .newChat,
+  .sidebar .signIn,
+  .footer .composer {
+    transition:
+      transform 0.18s ease,
+      box-shadow 0.18s ease,
+      border-color 0.18s ease,
+      background-color 0.18s ease;
+    &:hover {
+      transform: translateY(-1px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .liveDot,
+  .computerDot,
+  .progressFill {
+    animation: none !important;
   }
 }
 @keyframes appear {
   from {
     opacity: 0;
-    transform: translateY(3px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
     transform: none;
+  }
+}
+@keyframes bubbleIn {
+  from {
+    opacity: 0;
+    transform: translate3d(8px, 8px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes screenIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes screenShimmer {
+  0%,
+  72%,
+  100% {
+    transform: translateX(-120%);
+  }
+  88% {
+    transform: translateX(120%);
+  }
+}
+@keyframes barGrow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes brandFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes livePulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: scale(0.84);
+  }
+}
+@keyframes progressFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
   }
 }
 :global(html[data-theme="dark"]) .workspace {
