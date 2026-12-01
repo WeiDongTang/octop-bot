@@ -4,6 +4,7 @@ import SwiftUI
 /// account on the user's own model; a self-hosted server stays available below.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var account = ""
     @State private var password = ""
     @State private var entry = CodeEntry()
@@ -12,7 +13,9 @@ struct OnboardingView: View {
     @State private var error: String?
     @State private var showServer = false
     @State private var ownModel = false
+    @Environment(\.colorScheme) private var scheme
     @FocusState private var focus: Field?
+    @Namespace private var modeSelection
 
     @State private var shakeAccount: CGFloat = 0
     @State private var shakeSecond: CGFloat = 0
@@ -22,25 +25,20 @@ struct OnboardingView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    banner
-                    header
+                VStack(spacing: 0) {
+                    hero
                     form
-                    divider
-                    ownModelRow
-                    Button("onboarding.server") { showServer = true }
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.secondary)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityIdentifier("connectServer")
+                        .padding(.top, 22)
+                    alternatives
+                        .padding(.top, 30)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 28)
-                .frame(maxWidth: 520)
+                .padding(.horizontal, 22)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 480)
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            .scrollBounceBehavior(.basedOnSize)
             .background(Palette.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $ownModel) { ModelSetupView() }
@@ -55,35 +53,44 @@ struct OnboardingView: View {
         }
     }
 
-    /// The desktop's left-hand stage, folded into a banner on a phone: Chief and the headline.
-    private var banner: some View {
-        HStack(spacing: 14) {
-            CharacterView(look: .chief, size: 88, motion: busy ? .working : .idle)
-                .shadow(color: Color(red: 0.24, green: 0, blue: 0.08).opacity(0.3), radius: 14, y: 10)
-            Text("onboarding.heroTitle")
-                .font(.system(size: 26, weight: .bold))
-                .foregroundStyle(.white)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 22)
-        .frame(maxWidth: .infinity, minHeight: 148)
-        .background(StageBackground().clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous)))
-        .accessibilityElement(children: .combine)
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("onboarding.title")
-                .font(.system(size: 28, weight: .bold))
+    /// The launch screen's team, a little smaller and gently floating, over the name and promise.
+    private var hero: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                // The still art shows until the clip's first frame (the same picture) is on screen.
+                Image("LaunchArt")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 164, height: 164)
+                if !reduceMotion {
+                    HeroVideo(name: scheme == .dark ? "hero-dark" : "hero-light")
+                        .frame(width: 208, height: 208)
+                }
+            }
+            .frame(width: 208, height: 208)
+            // The clip's edges melt into the page whatever its exact background shade.
+            .mask(
+                RadialGradient(
+                    gradient: Gradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.74), .init(color: .clear, location: 1)]),
+                    center: .center, startRadius: 0, endRadius: 104
+                )
+            )
+            .frame(height: 184)
+            .scaleEffect(busy ? 1.04 : 1)
+            .animation(.snappy, value: busy)
+            .accessibilityHidden(true)
+            Text(verbatim: "Octop Bot")
+                .font(.system(size: 34, weight: .bold, design: .rounded))
                 .foregroundStyle(Palette.text)
-            Text("onboarding.subtitle")
-                .font(.subheadline)
+            Text("onboarding.heroTitle")
+                .font(.callout)
                 .foregroundStyle(Palette.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.center)
         }
-        .padding(.top, 6)
+        .padding(.top, 4)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private var target: LynxceBackend.CodeTarget? { LynxceBackend.CodeTarget(account) }
@@ -100,28 +107,30 @@ struct OnboardingView: View {
         usePassword ? !account.isEmpty && password.count >= 8 : target != nil && entry.isComplete
     }
 
-    /// One "phone or email" field (its icon follows what is typed), the code with "Get code" inside
-    /// it, or the password; "Use password" swaps the two. New accounts come from a code sign-in.
+    /// The Lynxce sign-in: code or password (a segmented switch), one "phone or email" field, the code with
+    /// "Get code" inside it or the password, then the rose button. New accounts come from a code sign-in.
     private var form: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let notice = model.signedOutNotice {
-                Text(notice)
+                Label { Text(notice) } icon: { Image(systemName: "info.circle") }
                     .font(.footnote)
                     .foregroundStyle(Palette.secondary)
+                    .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             HStack(spacing: 8) {
-                VendorLogo(company: "lynxce", size: 22)
-                Text("onboarding.lynxceAccount").font(.subheadline.weight(.semibold))
-                Spacer(minLength: 8)
-                Text("onboarding.recommendedSync")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.brandText)
-                    .lineLimit(1)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Palette.brand.opacity(0.1), in: Capsule())
+                VendorLogo(company: "lynxce", size: 20)
+                Text("onboarding.lynxce").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
+                Spacer(minLength: 0)
             }
+            Text("onboarding.syncHint")
+                .font(.footnote)
+                .foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, -6)
+            modePicker
+                .padding(.top, 2)
             HStack(spacing: 10) {
                 Image(systemName: account.contains("@") ? "envelope" : "iphone")
                     .font(.body)
@@ -156,33 +165,29 @@ struct OnboardingView: View {
                             .accessibilityIdentifier("password")
                     }
                     .signInFieldStyle(focused: focus == .password)
+                    .transition(.opacity)
                 } else {
                     InlineCodeField(entry: entry, canSend: entry.canSend(to: account), focus: $focus, send: sendCode, complete: signIn)
+                        .transition(.opacity)
                 }
             }
             .modifier(Shake(shakes: shakeSecond))
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Group {
-                    if let error {
-                        Text(error).foregroundStyle(.red)
-                    } else if entry.sent && !usePassword {
-                        Text(entry.sentNote(for: account)).foregroundStyle(Palette.secondary)
-                    } else {
-                        Text(usePassword ? "onboarding.register" : "onboarding.autoRegister").foregroundStyle(Palette.secondary)
-                    }
+            Group {
+                if let error {
+                    Label { Text(error) } icon: { Image(systemName: "exclamationmark.circle.fill") }
+                        .foregroundStyle(.red)
+                } else if entry.sent && !usePassword {
+                    Label { Text(entry.sentNote(for: account)) } icon: { Image(systemName: "checkmark.circle.fill") }
+                        .foregroundStyle(Palette.secondary)
+                } else {
+                    Text(usePassword ? "onboarding.register" : "onboarding.autoRegister").foregroundStyle(Palette.secondary)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                Button(usePassword ? "onboarding.useCodeLink" : "onboarding.usePasswordLink") {
-                    usePassword.toggle()
-                    error = nil
-                    focus = nil
-                }
-                .fontWeight(.semibold)
-                .foregroundStyle(Palette.brandText)
-                .accessibilityIdentifier("loginMode")
             }
             .font(.footnote)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
+            .animation(.snappy, value: error)
             // Always looks tappable: with something missing it shakes that field instead.
             Button(action: signIn) {
                 HStack(spacing: 8) {
@@ -191,13 +196,18 @@ struct OnboardingView: View {
                     if !busy { Image(systemName: "arrow.right").font(.subheadline.weight(.semibold)) }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
+                .frame(height: 54)
                 .background(
                     LinearGradient(colors: [Palette.brandButtonTop, Palette.brandButtonBottom], startPoint: .top, endPoint: .bottom),
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(.white.opacity(0.16), lineWidth: 1)
+                        .blendMode(.plusLighter)
                 )
                 .foregroundStyle(.white)
-                .shadow(color: Palette.brand.opacity(0.3), radius: 12, y: 6)
+                .shadow(color: Palette.brand.opacity(0.35), radius: 14, y: 8)
             }
             .buttonStyle(PressDown())
             .disabled(busy)
@@ -207,42 +217,91 @@ struct OnboardingView: View {
                 .font(.caption)
                 .foregroundStyle(Palette.secondary)
                 .tint(Palette.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 2)
         }
     }
 
-    private var divider: some View {
-        HStack(spacing: 12) {
-            Rectangle().fill(Palette.hairline).frame(height: 1)
-            Text("onboarding.or").font(.caption).foregroundStyle(Palette.secondary)
-            Rectangle().fill(Palette.hairline).frame(height: 1)
+    /// Code or password, a two-way switch with a sliding pill.
+    private var modePicker: some View {
+        HStack(spacing: 0) {
+            modeSegment("onboarding.mode.code", selected: !usePassword) { setPassword(false) }
+            modeSegment("onboarding.mode.password", selected: usePassword) { setPassword(true) }
         }
+        .padding(3)
+        .background(Palette.surface, in: Capsule())
+        .accessibilityIdentifier("loginMode")
     }
 
-    /// "Use without signing in": the user's own API key or local model.
-    private var ownModelRow: some View {
-        Button { ownModel = true } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 40, height: 40)
-                    .background(Palette.raised, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("onboarding.ownModel").font(.subheadline.weight(.semibold))
-                    Text("onboarding.ownModelBody")
-                        .font(.caption)
-                        .foregroundStyle(Palette.secondary)
-                        .multilineTextAlignment(.leading)
+    private func modeSegment(_ title: LocalizedStringKey, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(selected ? .semibold : .medium))
+                .foregroundStyle(selected ? Palette.text : Palette.secondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                .background {
+                    if selected {
+                        Capsule()
+                            .fill(Palette.segment)
+                            .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+                            .matchedGeometryEffect(id: "mode", in: modeSelection)
+                    }
                 }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
-            }
-            .padding(16)
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Palette.hairline, lineWidth: 1))
-            .contentShape(Rectangle())
+                .contentShape(Capsule())
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func setPassword(_ value: Bool) {
+        guard usePassword != value else { return }
+        Haptics.tap()
+        withAnimation(.snappy(duration: 0.25)) { usePassword = value }
+        error = nil
+        focus = nil
+    }
+
+    /// Without an account: chats on this phone, or the user's own server.
+    private var alternatives: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                Rectangle().fill(Palette.hairline).frame(height: 1)
+                Text("onboarding.otherWays").font(.caption).foregroundStyle(Palette.secondary).fixedSize()
+                Rectangle().fill(Palette.hairline).frame(height: 1)
+            }
+            HStack(spacing: 12) {
+                alternative("iphone", "onboarding.ownModel", "onboarding.ownModelShort") { ownModel = true }
+                    .accessibilityIdentifier("ownModel")
+                alternative("server.rack", "onboarding.server", "onboarding.serverShort") { showServer = true }
+                    .accessibilityIdentifier("connectServer")
+            }
+        }
+    }
+
+    private func alternative(_ symbol: String, _ title: LocalizedStringKey, _ body: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 34, height: 34)
+                    .background(Palette.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
+                    Text(body).font(.caption).foregroundStyle(Palette.secondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(14)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(PressDown())
         .foregroundStyle(Palette.text)
-        .accessibilityIdentifier("ownModel")
+        .disabled(busy)
     }
 
     private func sendCode() {
@@ -594,37 +653,6 @@ extension View {
     }
 }
 
-/// The rose stage behind the sign-in banner (the desktop's left panel): light and dark versions.
-struct StageBackground: View {
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let dark = scheme == .dark
-        ZStack {
-            LinearGradient(
-                colors: dark
-                    ? [Color(hex: 0x6A2337), Color(hex: 0x4A1A2C), Color(hex: 0x24111D)]
-                    : [Color(hex: 0xFF8E9F), Color(hex: 0xE85D75), Color(hex: 0xB3305A)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
-            RadialGradient(
-                colors: [Color(red: 1, green: dark ? 0.59 : 0.84, blue: dark ? 0.47 : 0.67).opacity(dark ? 0.28 : 0.55), .clear],
-                center: UnitPoint(x: 0.85, y: 0.05), startRadius: 0, endRadius: 220
-            )
-            RadialGradient(
-                colors: [Color(red: dark ? 0.35 : 0.47, green: dark ? 0.12 : 0.16, blue: dark ? 0.43 : 0.47).opacity(dark ? 0.6 : 0.5), .clear],
-                center: UnitPoint(x: 0, y: 1), startRadius: 0, endRadius: 220
-            )
-        }
-    }
-}
-
-private extension Color {
-    init(hex: UInt32) {
-        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
-    }
-}
-
 /// A quick side-to-side shake when the field it wraps is missing; animate `shakes` up by one.
 struct Shake: GeometryEffect {
     var shakes: CGFloat
@@ -703,17 +731,17 @@ extension InlineCodeField where Field == OnboardingView.Field {
 }
 
 extension View {
-    /// The sign-in page's fields: page background, hairline border, a rose ring while focused.
+    /// The sign-in page's fields: filled, with a rose ring while focused.
     func signInFieldStyle(focused: Bool) -> some View {
         padding(.horizontal, 14)
-            .padding(.vertical, 14)
-            .background(Palette.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(minHeight: 52)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(focused ? Palette.brand : Palette.hairline, lineWidth: focused ? 1.5 : 1)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(focused ? Palette.brand : .clear, lineWidth: 1.5)
             )
             .background(
-                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                RoundedRectangle(cornerRadius: 19, style: .continuous)
                     .stroke(Palette.brand.opacity(focused ? 0.18 : 0), lineWidth: 6)
             )
             .animation(.snappy(duration: 0.15), value: focused)

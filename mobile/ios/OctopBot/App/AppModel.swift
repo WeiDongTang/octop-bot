@@ -109,10 +109,25 @@ final class AppModel {
         return backend == nil ? nil : PhoneModels.shared
     }
 
-    // Consent lasts for this sign-in and this recipient. Never restore an opt-in on upgrade.
-    struct AIRecipient: Equatable {
+    // Consent lasts for this sign-in and this recipient: asked once, kept across launches, cleared by
+    // signing in again, signing out or withdrawing it in Settings. The key is new in this version, so an
+    // upgrade never inherits an opt-in that an older build did not ask for.
+    struct AIRecipient: Equatable, Codable {
         let destination: String
         let official: Bool
+    }
+    private static let aiConsentKey = "ai.consent.v1"
+
+    private static func storeAIConsent(_ recipient: AIRecipient?) {
+        if let recipient, let data = try? JSONEncoder().encode(recipient) {
+            UserDefaults.standard.set(data, forKey: aiConsentKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: aiConsentKey)
+        }
+    }
+
+    private static func storedAIConsent() -> AIRecipient? {
+        UserDefaults.standard.data(forKey: aiConsentKey).flatMap { try? JSONDecoder().decode(AIRecipient.self, from: $0) }
     }
     private(set) var allowedAIRecipient: AIRecipient?
     var aiRecipient: AIRecipient? {
@@ -141,11 +156,14 @@ final class AppModel {
     var allowsAISharing: Bool { allowedAIRecipient != nil && allowedAIRecipient == aiRecipient }
 
     func allowAISharing(with recipient: AIRecipient) {
-        if aiRecipient == recipient { allowedAIRecipient = recipient }
+        guard aiRecipient == recipient else { return }
+        allowedAIRecipient = recipient
+        Self.storeAIConsent(recipient)
     }
 
     func revokeAISharing() {
         allowedAIRecipient = nil
+        Self.storeAIConsent(nil)
         Speaker.shared.stop()
         for session in sessions.values {
             session.stop()
@@ -323,7 +341,9 @@ final class AppModel {
             UserDefaults.standard.removeObject(forKey: "chat.previews")
             UserDefaults.standard.removeObject(forKey: "chat.unread")
         }
-        allowedAIRecipient = nil
+        // Reopening the app keeps the consent given to this sign-in; a new sign-in asks again.
+        allowedAIRecipient = rememberSelection ? nil : Self.storedAIConsent()
+        if rememberSelection { Self.storeAIConsent(nil) }
         serverKeys = nil
         self.backend = backend
         CreditStore.shared.start(
@@ -597,6 +617,7 @@ final class AppModel {
         sessions = [:]
         let leaving = backend
         allowedAIRecipient = nil
+        Self.storeAIConsent(nil)
         backend = nil
         isLoading = false
         bots = []

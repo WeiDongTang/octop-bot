@@ -1,5 +1,8 @@
 package io.github.alisonxx.octopbot.ui.common
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.outlined.ViewSidebar
+import androidx.compose.runtime.staticCompositionLocalOf
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -60,6 +63,28 @@ fun BackButton(onClick: () -> Unit) {
     IconButton(onClick = onClick) {
         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.common_back))
     }
+}
+
+/** Opens the Bot drawer from a conversation's title bar; null where there is no drawer (a pushed screen). */
+val LocalOpenDrawer = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** The title-bar button that slides the Bot drawer in, like the web app's sidebar button. */
+@Composable
+fun DrawerButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            Icons.Outlined.ViewSidebar,
+            contentDescription = stringResource(R.string.home_bots),
+            // The Material symbol has its panel on the right; the drawer opens from the left.
+            modifier = Modifier.graphicsLayer(scaleX = -1f),
+        )
+    }
+}
+
+/** The drawer button where there is a drawer, back otherwise. */
+@Composable
+fun BackOrDrawerButton(onBack: () -> Unit) {
+    LocalOpenDrawer.current?.let { DrawerButton(it) } ?: BackButton(onBack)
 }
 
 /** A plain top bar: leading action · centered title · trailing actions. */

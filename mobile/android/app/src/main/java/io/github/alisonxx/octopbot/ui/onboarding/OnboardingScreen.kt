@@ -1,5 +1,19 @@
 package io.github.alisonxx.octopbot.ui.onboarding
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.Image
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.background
@@ -15,7 +29,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -31,12 +44,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.PhoneIphone
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,7 +71,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -83,16 +93,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.alisonxx.octopbot.R
-import io.github.alisonxx.octopbot.character.BotCharacter
-import io.github.alisonxx.octopbot.model.BotMotion
-import io.github.alisonxx.octopbot.model.Look
 import io.github.alisonxx.octopbot.net.LynxceProtocol
+import io.github.alisonxx.octopbot.ui.common.rememberHaptics
 import io.github.alisonxx.octopbot.ui.settings.VendorLogo
 import io.github.alisonxx.octopbot.ui.theme.LocalPalette
 import io.github.alisonxx.octopbot.ui.theme.OctopTheme
@@ -109,9 +116,6 @@ private class Brand(dark: Boolean) {
     val text = if (dark) Color(0xFFF59AAA) else Color(0xFFC7314D)
     val buttonTop = if (dark) Color(0xFFE9566F) else Color(0xFFEA5A73)
     val buttonBottom = if (dark) Color(0xFFC93652) else Color(0xFFCF3753)
-    val stage = if (dark) listOf(Color(0xFF6A2337), Color(0xFF4A1A2C), Color(0xFF24111D)) else listOf(Color(0xFFFF8E9F), Color(0xFFE85D75), Color(0xFFB3305A))
-    val glow = if (dark) Color(0x47FF9678) else Color(0x8CFFD6AA)
-    val shade = if (dark) Color(0x995A1E6E) else Color(0x8C782878)
 }
 
 /**
@@ -204,179 +208,272 @@ fun OnboardingScreen(
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .systemBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(Modifier.widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Spacer(Modifier.height(4.dp))
-            Banner(brand, busy)
-            Column(Modifier.padding(top = 6.dp)) {
-                Text(stringResource(R.string.onboarding_title), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = palette.text)
-                Spacer(Modifier.height(4.dp))
-                Text(stringResource(R.string.onboarding_subtitle), style = MaterialTheme.typography.bodyMedium, color = palette.secondary)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                VendorLogo("lynxce", 22.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.onboarding_lynxce_account), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Hero(busy)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    VendorLogo("lynxce", 20.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.onboarding_lynxce), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                }
                 Text(
-                    stringResource(R.string.onboarding_recommended_sync),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = brand.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clip(CircleShape).background(brand.brand.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 4.dp),
+                    stringResource(R.string.onboarding_sync_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.secondary,
+                    modifier = Modifier.offset(y = (-4).dp),
                 )
-            }
-            SignInField(
-                value = form.account,
-                onValueChange = {
-                    form.account = it
-                    error = null
-                },
-                placeholder = stringResource(R.string.onboarding_target),
-                leading = if ('@' in form.account) Icons.Rounded.MailOutline else Icons.Rounded.PhoneIphone,
-                keyboardType = KeyboardType.Email,
-                enabled = !busy,
-                brand = brand,
-                modifier = Modifier.offset { IntOffset(shakeAccount.value.dp.roundToPx(), 0) }.focusRequester(accountFocus),
-            )
-            if (form.useCode) {
-                val canSend = form.target != null && !form.sending && !busy && form.secondsLeft == 0
-                SignInField(
-                    value = form.code,
-                    onValueChange = { typed ->
-                        form.code = typed.filter { it in '0'..'9' }.take(LynxceProtocol.CODE_LENGTH)
-                        if (!busy && form.canSubmit) submit()
-                    },
-                    placeholder = stringResource(R.string.onboarding_code_six),
-                    leading = Icons.Rounded.Shield,
-                    keyboardType = KeyboardType.NumberPassword,
-                    imeAction = ImeAction.Go,
-                    onDone = ::submit,
+                ModeSwitch(
+                    useCode = form.useCode,
                     enabled = !busy,
-                    brand = brand,
-                    modifier = Modifier
-                        .offset { IntOffset(shakeSecond.value.dp.roundToPx(), 0) }
-                        .focusRequester(secondFocus)
-                        .semantics { contentType = ContentType.SmsOtpCode },
-                    trailing = {
-                        TextButton(onClick = ::requestCode, enabled = canSend, modifier = Modifier.padding(end = 4.dp)) {
-                            Text(
-                                when {
-                                    form.secondsLeft > 0 -> stringResource(R.string.onboarding_code_countdown, form.secondsLeft)
-                                    form.sent -> stringResource(R.string.onboarding_resend_code)
-                                    else -> stringResource(R.string.onboarding_get_code)
-                                },
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (canSend) brand.text else palette.secondary,
-                            )
+                    onChange = { code ->
+                        if (form.useCode != code) {
+                            form.useCode = code
+                            form.info = null
+                            error = null
                         }
                     },
                 )
-            } else {
                 SignInField(
-                    value = form.password,
-                    onValueChange = { form.password = it },
-                    placeholder = stringResource(R.string.onboarding_password),
-                    leading = Icons.Rounded.Lock,
-                    password = true,
-                    imeAction = ImeAction.Go,
-                    onDone = ::submit,
+                    value = form.account,
+                    onValueChange = {
+                        form.account = it
+                        error = null
+                    },
+                    placeholder = stringResource(R.string.onboarding_target),
+                    leading = if ('@' in form.account) Icons.Rounded.MailOutline else Icons.Rounded.PhoneIphone,
+                    keyboardType = KeyboardType.Email,
                     enabled = !busy,
                     brand = brand,
-                    modifier = Modifier.offset { IntOffset(shakeSecond.value.dp.roundToPx(), 0) }.focusRequester(secondFocus),
+                    modifier = Modifier.offset { IntOffset(shakeAccount.value.dp.roundToPx(), 0) }.focusRequester(accountFocus),
                 )
-            }
-            Row(verticalAlignment = Alignment.Top) {
+                if (form.useCode) {
+                    val canSend = form.target != null && !form.sending && !busy && form.secondsLeft == 0
+                    SignInField(
+                        value = form.code,
+                        onValueChange = { typed ->
+                            form.code = typed.filter { it in '0'..'9' }.take(LynxceProtocol.CODE_LENGTH)
+                            if (!busy && form.canSubmit) submit()
+                        },
+                        placeholder = stringResource(R.string.onboarding_code_six),
+                        leading = Icons.Rounded.Shield,
+                        keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Go,
+                        onDone = ::submit,
+                        enabled = !busy,
+                        brand = brand,
+                        modifier = Modifier
+                            .offset { IntOffset(shakeSecond.value.dp.roundToPx(), 0) }
+                            .focusRequester(secondFocus)
+                            .semantics { contentType = ContentType.SmsOtpCode },
+                        trailing = {
+                            TextButton(onClick = ::requestCode, enabled = canSend, modifier = Modifier.padding(end = 4.dp)) {
+                                Text(
+                                    when {
+                                        form.secondsLeft > 0 -> stringResource(R.string.onboarding_code_countdown, form.secondsLeft)
+                                        form.sent -> stringResource(R.string.onboarding_resend_code)
+                                        else -> stringResource(R.string.onboarding_get_code)
+                                    },
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (canSend) brand.text else palette.secondary,
+                                )
+                            }
+                        },
+                    )
+                } else {
+                    SignInField(
+                        value = form.password,
+                        onValueChange = { form.password = it },
+                        placeholder = stringResource(R.string.onboarding_password),
+                        leading = Icons.Rounded.Lock,
+                        password = true,
+                        imeAction = ImeAction.Go,
+                        onDone = ::submit,
+                        enabled = !busy,
+                        brand = brand,
+                        modifier = Modifier.offset { IntOffset(shakeSecond.value.dp.roundToPx(), 0) }.focusRequester(secondFocus),
+                    )
+                }
                 val (line, color) = when {
                     error != null -> error!! to MaterialTheme.colorScheme.error
                     form.info != null && form.useCode -> form.info!! to palette.secondary
                     form.useCode -> stringResource(R.string.onboarding_auto_register) to palette.secondary
                     else -> stringResource(R.string.onboarding_register) to palette.secondary
                 }
-                Text(line, style = MaterialTheme.typography.bodySmall, color = color, modifier = Modifier.weight(1f).padding(top = 2.dp))
-                Spacer(Modifier.width(12.dp))
+                Text(line, style = MaterialTheme.typography.bodySmall, color = color, modifier = Modifier.padding(horizontal = 4.dp))
+                BrandButton(stringResource(R.string.onboarding_sign_in), busy, brand, onClick = ::submit)
                 Text(
-                    stringResource(if (form.useCode) R.string.onboarding_use_password_link else R.string.onboarding_use_code_link),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = brand.text,
-                    modifier = Modifier.clickable(enabled = !busy) {
-                        form.useCode = !form.useCode
-                        form.info = null
-                        error = null
-                    }.padding(2.dp),
+                    AnnotatedString.fromHtml(
+                        stringResource(R.string.onboarding_agreement),
+                        linkStyles = TextLinkStyles(SpanStyle(color = palette.text, textDecoration = TextDecoration.Underline)),
+                    ),
+                    style = MaterialTheme.typography.bodySmall.copy(textAlign = TextAlign.Center),
+                    color = palette.secondary,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
-            BrandButton(stringResource(R.string.onboarding_sign_in), busy, brand, onClick = ::submit)
-            Text(
-                AnnotatedString.fromHtml(
-                    stringResource(R.string.onboarding_agreement),
-                    linkStyles = TextLinkStyles(SpanStyle(color = palette.text, textDecoration = TextDecoration.Underline)),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.secondary,
-            )
-            Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                HorizontalDivider(Modifier.weight(1f), color = palette.hairline)
-                Text(stringResource(R.string.onboarding_or), style = MaterialTheme.typography.labelMedium, color = palette.secondary, modifier = Modifier.padding(horizontal = 12.dp))
-                HorizontalDivider(Modifier.weight(1f), color = palette.hairline)
-            }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, palette.hairline, RoundedCornerShape(18.dp))
-                    .clickable(enabled = !busy, onClick = onOwnModel)
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(palette.raised), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Tune, contentDescription = null, tint = palette.text)
+                Row(Modifier.padding(top = 18.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    HorizontalDivider(Modifier.weight(1f), color = palette.hairline)
+                    Text(
+                        stringResource(R.string.onboarding_other_ways),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.secondary,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    HorizontalDivider(Modifier.weight(1f), color = palette.hairline)
                 }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.onboarding_own_model), style = MaterialTheme.typography.titleSmall)
-                    Text(stringResource(R.string.onboarding_own_model_body), style = MaterialTheme.typography.bodySmall, color = palette.secondary)
+                Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AlternativeTile(
+                        Icons.Rounded.PhoneIphone,
+                        stringResource(R.string.onboarding_own_model),
+                        stringResource(R.string.onboarding_own_model_short),
+                        enabled = !busy,
+                        onClick = onOwnModel,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    AlternativeTile(
+                        Icons.Rounded.Dns,
+                        stringResource(R.string.onboarding_server),
+                        stringResource(R.string.onboarding_server_short),
+                        enabled = !busy,
+                        onClick = onServer,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
                 }
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = palette.secondary)
+                Spacer(Modifier.height(12.dp))
             }
-            TextButton(onClick = onServer, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(stringResource(R.string.onboarding_server), style = MaterialTheme.typography.titleSmall, color = palette.secondary)
-            }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
 
-/** The desktop's left-hand stage, folded into a banner: Chief and the headline on the rose gradient. */
+/** The team, animated (a HappyHorse clip of the launch art), over the name and promise. */
 @Composable
-private fun Banner(brand: Brand, busy: Boolean) {
-    Row(
+private fun Hero(busy: Boolean) {
+    val palette = LocalPalette.current
+    val context = LocalContext.current
+    val still = remember { animationsOff(context) }
+    val dark = palette.background.luminance() < 0.5f
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .size(208.dp)
+                .scale(if (busy) 1.04f else 1f)
+                // The clip's edges melt into the page whatever its exact background shade.
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.radialGradient(
+                            0f to Color.Black,
+                            0.74f to Color.Black,
+                            1f to Color.Transparent,
+                            radius = size.minDimension / 2,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (still) {
+                // The splash art carries its own margin: draw it larger than its slot.
+                Image(painterResource(R.drawable.splash_art), contentDescription = null, modifier = Modifier.requiredSize(230.dp))
+            } else {
+                HeroVideo(if (dark) R.raw.hero_dark else R.raw.hero_light, Modifier.size(208.dp))
+            }
+        }
+        Text("Octop Bot", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = palette.text)
+        Text(
+            stringResource(R.string.onboarding_hero_title),
+            style = MaterialTheme.typography.bodyLarge,
+            color = palette.secondary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** Code or password, a two-way switch with a sliding pill. */
+@Composable
+private fun ModeSwitch(useCode: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val palette = LocalPalette.current
+    val haptics = rememberHaptics()
+    BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 148.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .drawBehind {
-                drawRect(Brush.linearGradient(brand.stage, start = Offset.Zero, end = Offset(size.width, size.height)))
-                drawRect(Brush.radialGradient(listOf(brand.glow, Color.Transparent), center = Offset(size.width * 0.85f, 0f), radius = size.width * 0.6f))
-                drawRect(Brush.radialGradient(listOf(brand.shade, Color.Transparent), center = Offset(0f, size.height), radius = size.width * 0.6f))
-            }
-            .padding(horizontal = 18.dp, vertical = 22.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(42.dp)
+            .clip(CircleShape)
+            .background(palette.surface)
+            .padding(3.dp),
     ) {
-        BotCharacter(Look.chief, 88.dp, motion = if (busy) BotMotion.Working else BotMotion.Idle, seed = "chief")
-        Spacer(Modifier.width(14.dp))
-        // Its own string so Chinese breaks after 「随叫随到的」 rather than inside a word.
-        Text(stringResource(R.string.onboarding_banner_title), fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        val half = maxWidth / 2
+        val offset by animateDpAsState(if (useCode) 0.dp else half, label = "mode-pill")
+        Box(
+            Modifier
+                .offset { IntOffset(offset.roundToPx(), 0) }
+                .width(half)
+                .fillMaxHeight()
+                .shadow(2.dp, CircleShape)
+                .clip(CircleShape)
+                .background(palette.segment),
+        )
+        Row(Modifier.fillMaxSize()) {
+            listOf(true to R.string.onboarding_mode_code, false to R.string.onboarding_mode_password).forEach { (code, label) ->
+                val selected = code == useCode
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable(enabled = enabled) {
+                            if (!selected) haptics.tap()
+                            onChange(code)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(label),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) palette.text else palette.secondary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** One of the ways in without a Lynxce account. */
+@Composable
+private fun AlternativeTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    body: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPalette.current
+    Column(
+        modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(palette.surface)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(14.dp),
+    ) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(palette.raised), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(2.dp))
+        Text(body, style = MaterialTheme.typography.bodySmall, color = palette.secondary)
     }
 }
 
@@ -390,8 +487,8 @@ private fun BrandButton(label: String, busy: Boolean, brand: Brand, onClick: () 
             .fillMaxWidth()
             .height(54.dp)
             .scale(if (pressed) 0.98f else 1f)
-            .shadow(10.dp, RoundedCornerShape(14.dp), ambientColor = brand.brand, spotColor = brand.brand)
-            .clip(RoundedCornerShape(14.dp))
+            .shadow(12.dp, RoundedCornerShape(16.dp), ambientColor = brand.brand, spotColor = brand.brand)
+            .clip(RoundedCornerShape(16.dp))
             .background(Brush.verticalGradient(listOf(brand.buttonTop, brand.buttonBottom)))
             .clickable(interactionSource = interaction, indication = null, enabled = !busy, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
@@ -432,7 +529,7 @@ private fun SignInField(
         leadingIcon = { Icon(leading, contentDescription = null, tint = palette.secondary) },
         singleLine = true,
         enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         visualTransformation = if (password && !reveal) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType, imeAction = imeAction, autoCorrectEnabled = false),
         keyboardActions = KeyboardActions(onDone = { onDone() }, onGo = { onDone() }),
@@ -447,10 +544,11 @@ private fun SignInField(
             }
         } else trailing,
         colors = OutlinedTextFieldDefaults.colors(
-            unfocusedContainerColor = palette.background,
-            focusedContainerColor = palette.background,
-            disabledContainerColor = palette.background,
-            unfocusedBorderColor = palette.hairline,
+            unfocusedContainerColor = palette.surface,
+            focusedContainerColor = palette.surface,
+            disabledContainerColor = palette.surface,
+            unfocusedBorderColor = Color.Transparent,
+            disabledBorderColor = Color.Transparent,
             focusedBorderColor = brand.brand,
             cursorColor = brand.brand,
         ),

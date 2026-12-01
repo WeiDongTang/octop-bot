@@ -541,4 +541,12 @@
     <string name="history_restored">已完成查找，已找回的会话可在历史中查看。</string>
     <string name="history_restore_incomplete">部分旧记录暂时无法恢复，可以重试。</string>
     <string name="history_restore_retry">会话恢复暂未完成，可在会话历史中重试。</string>
+    <string name="onboarding_sync_hint">与 bot.lynxce.cn 用同一个账号，云端会话自动同步。</string>
+    <string name="onboarding_mode_code">验证码登录</string>
+    <string name="onboarding_mode_password">密码登录</string>
+    <string name="onboarding_other_ways">其他方式</string>
+    <string name="onboarding_own_model_short">用自己的 API Key 或本地模型，对话只存本机</string>
+    <string name="onboarding_server_short">连接你的 Octop Bot Web 版或 NAS</string>
+    <string name="home_bots">我的 Bot</string>
+    <string name="chat_placeholder_to">给 %1$s 发消息</string>
 </resources>

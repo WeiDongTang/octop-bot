@@ -1,5 +1,6 @@
 package io.github.alisonxx.octopbot.ui
 
+import android.content.Context
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -215,12 +216,9 @@ private fun SignedInNav(model: AppViewModel, openBot: MutableStateFlow<io.github
         composable(Routes.HOME) {
             HomeScreen(
                 model = model,
-                onOpenBot = { nav.navigate(Routes.chat(it)) },
-                onOpenGroup = { nav.navigate(Routes.group(it)) },
                 onEditBot = { nav.navigate(Routes.editor(it)) },
                 onNewBot = { nav.navigate(Routes.editor(null)) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
-                onCredits = { nav.navigate(Routes.CREDITS) },
                 onVoice = { nav.navigate(Routes.voice(it)) },
             )
         }
@@ -276,9 +274,15 @@ private fun SignedInNav(model: AppViewModel, openBot: MutableStateFlow<io.github
 private fun AskForNotifications(model: AppViewModel) {
     if (Build.VERSION.SDK_INT < 33) return
     val settings by model.settings.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(settings.notifications) {
-        if (settings.notifications) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        // Only the first launch asks; after that the Settings switch asks when it is turned on.
+        val prefs = context.getSharedPreferences("octop_ui", Context.MODE_PRIVATE)
+        if (settings.notifications && !prefs.getBoolean("notifications.asked", false)) {
+            prefs.edit().putBoolean("notifications.asked", true).apply()
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 }
 

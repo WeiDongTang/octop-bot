@@ -7,6 +7,7 @@ struct ChatScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.openDrawer) private var openDrawer
     let chat: ChatSession
     @State private var showHistory = false
     @State private var showVoice = false
@@ -29,7 +30,7 @@ struct ChatScreen: View {
                 HitlCard(chat: chat, pause: pause)
                     .id(pause.id)
             }
-            Composer(chat: chat)
+            Composer(chat: chat) { showVoice = true }
         }
         .animation(.snappy, value: chat.pause)
         .animation(.snappy, value: model.showsLowBalanceBanner)
@@ -74,65 +75,75 @@ struct ChatScreen: View {
         }
     }
 
+    private static let barIcon = Font.system(size: 18, weight: .regular)
+
+    /// Like bot.lynxce.cn on a phone: the drawer (or back) on the left, the Bot as a pill in the middle that opens
+    /// its profile, history and a new chat on the right.
     private var topBar: some View {
-        HStack(spacing: 4) {
-            // Side by side with the directory (iPad, an unfolded iPhone Duo) there is nothing to go back to.
-            if sizeClass != .regular {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left").font(.title3.weight(.semibold)).frame(width: 44, height: 44)
-                }
-                .accessibilityLabel(Text("common.back"))
-            }
-            Spacer(minLength: 0)
-            Button { if model.canEdit(chat.bot) { editing = true } } label: {
-                HStack(spacing: 8) {
-                    CharacterView(look: chat.bot.look, size: 30, motion: chat.motion, seed: chat.bot.id)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(chat.bot.name).font(.headline).lineLimit(1)
-                        Group {
-                            if chat.isStreaming {
-                                Text(chat.motion == .thinking ? "chat.thinking" : "chat.typing")
-                                    .foregroundStyle(chat.bot.accent)
-                            } else if let title = chat.title, !title.isEmpty {
-                                Text(title).foregroundStyle(Palette.secondary)
-                            }
-                        }
-                        .font(.caption2)
-                        .lineLimit(1)
-                        .transition(.opacity)
+        ZStack {
+            HStack(spacing: 2) {
+                if let openDrawer {
+                    DrawerButton(action: openDrawer)
+                } else if sizeClass != .regular {
+                    // Side by side with the directory (iPad, an unfolded iPhone Duo) there is nothing to go back to.
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left").font(.system(size: 19, weight: .semibold)).frame(width: 44, height: 44)
                     }
-                    .frame(maxWidth: 180, alignment: .leading)
+                    .accessibilityLabel(Text("common.back"))
                 }
-                .animation(.snappy, value: chat.isStreaming)
+                Spacer(minLength: 0)
+                if let cloudFloat, cloudFloat.available {
+                    CloudFloatToggle(float: cloudFloat)
+                }
+                Button { showHistory = true } label: {
+                    Image(systemName: "clock.arrow.circlepath").font(Self.barIcon).frame(width: 40, height: 44)
+                }
+                .accessibilityLabel(Text("chat.history"))
+                Button {
+                    Haptics.tap()
+                    withAnimation(.snappy) { chat.newChat() }
+                } label: {
+                    Image(systemName: "square.and.pencil").font(Self.barIcon).frame(width: 40, height: 44)
+                }
+                .accessibilityLabel(Text("chat.new"))
+                .disabled(chat.messages.isEmpty && !chat.isStreaming)
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("botTitle")
-            Spacer(minLength: 0)
-            if let cloudFloat, cloudFloat.available {
-                CloudFloatToggle(float: cloudFloat)
-            }
-            Button { showHistory = true } label: {
-                Image(systemName: "clock.arrow.circlepath").font(.title3.weight(.medium)).frame(width: 40, height: 44)
-            }
-            .accessibilityLabel(Text("chat.history"))
-            Button { showVoice = true } label: {
-                Image(systemName: "waveform").font(.title3.weight(.medium)).frame(width: 40, height: 44)
-            }
-            .accessibilityLabel(Text("voice.title"))
-            .disabled(!chat.bot.canSend)
-            Button {
-                Haptics.tap()
-                withAnimation(.snappy) { chat.newChat() }
-            } label: {
-                Image(systemName: "square.and.pencil").font(.title3.weight(.medium)).frame(width: 40, height: 44)
-            }
-            .accessibilityLabel(Text("chat.new"))
-            .disabled(chat.messages.isEmpty && !chat.isStreaming)
+            botPill
         }
         .foregroundStyle(Palette.text)
         .padding(.horizontal, 6)
+        .padding(.bottom, 2)
         .background(Palette.background)
         .zIndex(1)
+    }
+
+    private var botPill: some View {
+        Button { if model.canEdit(chat.bot) { editing = true } } label: {
+            HStack(spacing: 6) {
+                CharacterView(look: chat.bot.look, size: 24, motion: chat.motion, seed: chat.bot.id)
+                Text(chat.bot.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                if chat.isStreaming {
+                    Text(chat.motion == .thinking ? "chat.thinking" : "chat.typing")
+                        .font(.caption)
+                        .foregroundStyle(chat.bot.accent)
+                        .lineLimit(1)
+                        .transition(.opacity)
+                }
+                if model.canEdit(chat.bot) {
+                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Palette.secondary)
+                }
+            }
+            .padding(.leading, 8)
+            .padding(.trailing, 12)
+            .frame(height: 36)
+            .background(Palette.background, in: Capsule())
+            .overlay(Capsule().stroke(Palette.hairline, lineWidth: 1))
+            .shadow(color: .black.opacity(0.05), radius: 4, y: 1)
+            .frame(maxWidth: 200)
+            .animation(.snappy, value: chat.isStreaming)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("botTitle")
     }
 }
 
@@ -219,6 +230,12 @@ struct ConversationView: View {
         }
         .chatTextSize()
         .frame(maxHeight: .infinity)
+        // Messages fade out under the title bar instead of being cut off by it.
+        .overlay(alignment: .top) {
+            LinearGradient(colors: [Palette.background, Palette.background.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 30)
+                .allowsHitTesting(false)
+        }
         .overlay(alignment: .top) {
             if let error = chat.error {
                 ErrorBanner(text: error) { withAnimation { chat.error = nil } }
@@ -368,7 +385,13 @@ private struct EmptyChat: View {
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
-            CharacterView(look: chat.bot.look, size: 168, motion: .idle, seed: chat.bot.id)
+            CharacterView(look: chat.bot.look, size: 140, motion: .idle, seed: chat.bot.id)
+                .background(
+                    Circle()
+                        .fill(RadialGradient(colors: [chat.bot.accent.opacity(0.28), .clear], center: .center, startRadius: 0, endRadius: 120))
+                        .frame(width: 240, height: 240)
+                )
+                .padding(.bottom, 6)
             Text("chat.greeting \(chat.bot.name)")
                 .font(.system(.title2, design: .rounded).weight(.semibold))
                 .foregroundStyle(Palette.text)
@@ -377,19 +400,38 @@ private struct EmptyChat: View {
                     .multilineTextAlignment(.center).lineLimit(3).padding(.horizontal, 32)
             }
             Spacer()
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Self.suggestions(for: chat.bot), id: \.self) { key in
-                        let text = L(key)
-                        Button(text) {
-                            Haptics.tap()
-                            chat.send(text)
-                        }.buttonStyle(PillButtonStyle())
+            VStack(spacing: 8) {
+                ForEach(Self.suggestions(for: chat.bot), id: \.self) { key in
+                    let text = L(key)
+                    Button {
+                        Haptics.tap()
+                        chat.send(text)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "sparkle")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(chat.bot.accent)
+                            Text(text)
+                                .font(.subheadline)
+                                .foregroundStyle(Palette.text)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 8)
+                            Image(systemName: "arrow.up.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Palette.secondary)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
+                    .buttonStyle(PressDown())
+                    .disabled(!chat.bot.canSend)
                 }
-                .padding(.horizontal, 16)
             }
-            .padding(.bottom, 8)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 10)
+            .frame(maxWidth: 560)
         }
     }
 }
@@ -437,10 +479,14 @@ struct MessageRow: View {
                 }
                 if !message.text.isEmpty {
                     Text(message.text)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 11)
-                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .lineSpacing(2)
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 10)
+                        .background(Palette.bubble, in: UnevenRoundedRectangle(
+                            topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20, style: .continuous
+                        ))
                         .foregroundStyle(Palette.text)
+                        .textSelection(.enabled)
                         .contextMenu {
                             Button("common.copy", systemImage: "doc.on.doc") { Clipboard.copy(message.text) }
                             if !chat.isStreaming {
@@ -453,9 +499,8 @@ struct MessageRow: View {
     }
 
     private var assistant: some View {
-        HStack(alignment: .top, spacing: 10) {
-            CharacterView(look: chat.bot.look, size: 26, motion: message.status == .streaming ? chat.motion : .idle, seed: chat.bot.id)
-                .padding(.top, 1)
+        // Full width without an avatar, like the web: the Bot is already in the title bar.
+        HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 if !message.thinking.isEmpty {
                     Button { withAnimation(.snappy) { showThinking = !thinkingOpen } } label: {
@@ -482,13 +527,17 @@ struct MessageRow: View {
                 }
                 if !message.text.isEmpty {
                     if message.status == .streaming {
-                        Text(verbatim: message.text).lineSpacing(3).foregroundStyle(Palette.text)
+                        // Bold and bullets render while it streams, so "**" and "- " never show raw.
+                        Text(MarkdownText.streaming(message.text)).lineSpacing(3).foregroundStyle(Palette.text)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         MarkdownText(text: message.text).foregroundStyle(Palette.text)
                     }
                 } else if message.status == .streaming && message.thinking.isEmpty && message.tools.isEmpty {
-                    TypingDots()
+                    HStack(spacing: 8) {
+                        CharacterView(look: chat.bot.look, size: 28, motion: chat.motion, seed: chat.bot.id)
+                        TypingDots()
+                    }
                 }
                 let files = message.fileCards
                 if !files.isEmpty {
@@ -667,6 +716,8 @@ struct TypingDots: View {
 struct Composer: View {
     @Environment(AppModel.self) private var model
     @Bindable var chat: ChatSession
+    /// Voice mode, offered in place of Send while nothing is typed (like the web composer).
+    var onVoice: (() -> Void)? = nil
     @State private var photos: [PhotosPickerItem] = []
     @State private var images: [Data] = []
     @State private var recorder = VoiceRecorder()
@@ -727,7 +778,11 @@ struct Composer: View {
             .padding(.trailing, 5)
             .padding(.vertical, 4)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Palette.hairline, lineWidth: 0.5))
+            .overlay(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .stroke(focused ? chat.bot.accent.opacity(0.55) : Palette.hairline, lineWidth: focused ? 1 : 0.5)
+            )
+            .animation(.snappy(duration: 0.2), value: focused)
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
         }
@@ -756,7 +811,7 @@ struct Composer: View {
         if let pause = chat.pause { return L(pause.isQuestion ? "hitl.ask.composer" : "hitl.composer") }
         if chat.isSavingHistory { return L("chat.savingHistory") }
         if chat.isStreaming { return L("chat.placeholder.queue") }
-        return recorder.failure ?? L("chat.placeholder")
+        return recorder.failure ?? L("chat.placeholder.to %@", chat.bot.name)
     }
 
     @ViewBuilder
@@ -778,18 +833,31 @@ struct Composer: View {
         } else if !chat.isStreaming {
             Button(action: toggleDictation) {
                 Image(systemName: recorder.isRecording ? "stop.circle.fill" : "mic")
-                    .font(.title3)
-                    .frame(width: 44, height: 44)
-                    .foregroundStyle(recorder.isRecording ? .red : Palette.text)
+                    .font(.system(size: 19))
+                    .frame(width: 38, height: 44)
+                    .foregroundStyle(recorder.isRecording ? .red : Palette.secondary)
             }
             .accessibilityLabel(Text("chat.dictate"))
+            if let onVoice, !recorder.isRecording {
+                Button(action: onVoice) {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 36, height: 36)
+                        .background(Palette.text, in: Circle())
+                        .foregroundStyle(Palette.background)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text("voice.title"))
+                .transition(.scale.combined(with: .opacity))
+            }
         }
     }
 
     private var sendButton: some View {
         Button(action: send) {
             Image(systemName: "arrow.up").font(.callout.weight(.bold)).frame(width: 36, height: 36)
-                .background(Palette.text, in: Circle()).foregroundStyle(Palette.background)
+                .background(chat.bot.accent, in: Circle()).foregroundStyle(chat.bot.accentForeground)
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .accessibilityLabel(Text("chat.send"))

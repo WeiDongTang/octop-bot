@@ -1,25 +1,13 @@
 package io.github.alisonxx.octopbot.ui.home
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.DpOffset
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,40 +15,68 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.alisonxx.octopbot.R
@@ -75,17 +91,22 @@ import io.github.alisonxx.octopbot.model.GroupSummary
 import io.github.alisonxx.octopbot.model.Look
 import io.github.alisonxx.octopbot.store.BotPreview
 import io.github.alisonxx.octopbot.store.Previews
-import io.github.alisonxx.octopbot.ui.common.BalanceText
-import io.github.alisonxx.octopbot.ui.common.SearchField
+import io.github.alisonxx.octopbot.ui.chat.ChatScreen
 import io.github.alisonxx.octopbot.ui.common.AccountAvatar
-import io.github.alisonxx.octopbot.ui.common.accountName
+import io.github.alisonxx.octopbot.ui.common.BalanceText
+import io.github.alisonxx.octopbot.ui.common.DrawerButton
+import io.github.alisonxx.octopbot.ui.common.LocalOpenDrawer
+import io.github.alisonxx.octopbot.ui.common.SearchField
 import io.github.alisonxx.octopbot.ui.common.accentOf
+import io.github.alisonxx.octopbot.ui.common.accountName
 import io.github.alisonxx.octopbot.ui.common.relativeTime
 import io.github.alisonxx.octopbot.ui.common.rememberHaptics
+import io.github.alisonxx.octopbot.ui.group.GroupRoomScreen
 import io.github.alisonxx.octopbot.ui.theme.LocalPalette
 import io.github.alisonxx.octopbot.ui.theme.OctopTheme
 import io.github.alisonxx.octopbot.update.UpdatePhase
 import io.github.alisonxx.octopbot.update.UpdateSelection
+import kotlinx.coroutines.launch
 
 /** Everything the directory shows; separate from the ViewModel so previews can feed it. */
 data class DirectoryState(
@@ -98,26 +119,34 @@ data class DirectoryState(
     val error: String? = null,
     /** A newer version, until its banner is closed. */
     val update: UpdateBanner? = null,
-    /** The Lynxce wallet chip; null on a self-hosted server, which has none. */
-    val account: AccountChipState? = null,
+    /** Who is signed in, at the foot of the drawer. */
+    val accountName: String = "",
+    val avatarImage: Any? = null,
+    /** The Lynxce wallet; null on a self-hosted server or on the phone alone, which have none. */
+    val balance: BalanceState? = null,
+    /** The conversation on screen: "bot:<id>" or "group:<id>". */
+    val selected: String? = null,
 )
-
-data class AccountChipState(val name: String, val balance: BalanceState, val avatarImage: Any? = null)
 
 data class UpdateBanner(val version: String, val versionCode: Int, val urgent: Boolean, val phase: UpdatePhase)
 
+/**
+ * The signed-in app, laid out like bot.lynxce.cn on a phone: the open conversation fills the screen and the Bot
+ * directory slides in from the left (Chief, groups, Bots, then the account, which opens Settings).
+ */
 @Composable
 fun HomeScreen(
     model: AppViewModel,
-    onOpenBot: (String) -> Unit,
-    onOpenGroup: (String) -> Unit,
     onEditBot: (String) -> Unit,
     onNewBot: () -> Unit,
     onSettings: () -> Unit,
-    onCredits: () -> Unit,
     onVoice: (String) -> Unit,
 ) {
     var newGroup by rememberSaveable { mutableStateOf(false) }
+    /** "bot:<id>" or "group:<id>"; null follows the last Bot (Chief on a first launch). */
+    var current by rememberSaveable { mutableStateOf<String?>(null) }
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
     val session by model.session.collectAsStateWithLifecycle()
     val backend = (session as? SessionState.Ready)?.backend ?: return
     val bots by model.bots.collectAsStateWithLifecycle()
@@ -131,42 +160,103 @@ fun HomeScreen(
     val dismissedUpdate by model.dismissedUpdate.collectAsStateWithLifecycle()
     val balance by model.balance.collectAsStateWithLifecycle()
     val photo by model.accountPhoto.collectAsStateWithLifecycle()
-    val name = photo?.name ?: accountName(backend)
-    Directory(
-        state = DirectoryState(
-            bots = bots,
-            groups = groups,
-            previews = previews,
-            replying = replying,
-            showGroups = backend.supportsGroups,
-            error = error,
-            update = update.offer?.takeIf { UpdateSelection.showBanner(it, dismissedUpdate) }
-                ?.let { UpdateBanner(it.version, it.versionCode, it.urgent, update.phase) },
-            account = balance?.let { AccountChipState(name, it, photo?.localImage ?: photo?.url) },
-        ),
-        refreshing = refreshing,
-        onRefresh = model::refreshDirectory,
-        onOpenBot = { model.noteBotOpened(it); onOpenBot(it) },
-        onOpenGroup = onOpenGroup,
-        onEditBot = onEditBot,
-        onNewBot = onNewBot,
-        onSettings = onSettings,
-        onVoice = { botId ->
-            val target = botId ?: lastBot?.takeIf { id -> bots.any { it.id == id } } ?: bots.firstOrNull()?.id
-            if (target != null && bots.firstOrNull { it.id == target }?.canSend == true) onVoice(target)
+    // A deleted Bot or group falls back to the last Bot, then Chief.
+    val shown = current?.takeIf { route ->
+        when {
+            route.startsWith("bot:") -> bots.any { "bot:" + it.id == route }
+            route.startsWith("group:") -> groups.any { "group:" + it.id == route }
+            else -> false
+        }
+    } ?: (lastBot?.takeIf { id -> bots.any { it.id == id } } ?: bots.firstOrNull { it.isChief }?.id ?: bots.firstOrNull()?.id)
+        ?.let { "bot:$it" }
+    fun closeDrawer() = scope.launch { drawer.close() }
+    BackHandler(drawer.isOpen) { closeDrawer() }
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = LocalPalette.current.sidebar,
+                drawerShape = RectangleShape,
+                windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+                modifier = Modifier.width(320.dp),
+            ) {
+                Directory(
+                    state = DirectoryState(
+                        bots = bots,
+                        groups = groups,
+                        previews = previews,
+                        replying = replying,
+                        showGroups = backend.supportsGroups,
+                        error = error,
+                        update = update.offer?.takeIf { UpdateSelection.showBanner(it, dismissedUpdate) }
+                            ?.let { UpdateBanner(it.version, it.versionCode, it.urgent, update.phase) },
+                        accountName = photo?.name ?: accountName(backend),
+                        avatarImage = photo?.localImage ?: photo?.url,
+                        balance = balance,
+                        selected = shown,
+                    ),
+                    refreshing = refreshing,
+                    onRefresh = model::refreshDirectory,
+                    onOpenBot = {
+                        model.noteBotOpened(it)
+                        current = "bot:$it"
+                        closeDrawer()
+                    },
+                    onOpenGroup = {
+                        current = "group:$it"
+                        closeDrawer()
+                    },
+                    onEditBot = onEditBot,
+                    onNewBot = onNewBot,
+                    onSettings = onSettings,
+                    onVoice = { botId -> if (bots.firstOrNull { it.id == botId }?.canSend == true) onVoice(botId) },
+                    onDeleteBot = model::deleteBot,
+                    onNewGroup = { newGroup = true },
+                    onUpdate = model::startUpdate,
+                    onCancelUpdate = model::cancelUpdateDownload,
+                    onDismissUpdate = { model.dismissUpdate(it) },
+                    onRetryBalance = model::refreshBalance,
+                    onRetryBot = model::retryBot,
+                )
+            }
         },
-        onDeleteBot = model::deleteBot,
-        onNewGroup = { newGroup = true },
-        onUpdate = model::startUpdate,
-        onCancelUpdate = model::cancelUpdateDownload,
-        onDismissUpdate = { model.dismissUpdate(it) },
-        onCredits = onCredits,
-        onRetryBalance = model::refreshBalance,
-        onRetryBot = model::retryBot,
-    )
+    ) {
+        CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
+            when {
+                shown?.startsWith("bot:") == true -> key(shown) {
+                    val id = shown.removePrefix("bot:")
+                    ChatScreen(model, id, onBack = {}, onEditBot = { onEditBot(id) }, onVoice = { onVoice(id) })
+                }
+                shown?.startsWith("group:") == true -> key(shown) {
+                    GroupRoomScreen(model, shown.removePrefix("group:"), onBack = {})
+                }
+                else -> Waiting(error, onRetry = model::refreshDirectory)
+            }
+        }
+    }
     if (newGroup) NewGroupSheet(bots, onCreate = model::createGroup, onDismiss = { newGroup = false })
 }
 
+/** While the first Bots load (or could not), with the drawer button still there. */
+@Composable
+private fun Waiting(error: String?, onRetry: () -> Unit) {
+    val palette = LocalPalette.current
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.statusBarsPadding().padding(4.dp)) { LocalOpenDrawer.current?.let { DrawerButton(it) } }
+        Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (error == null) {
+                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(36.dp))
+                Spacer(Modifier.height(12.dp))
+                Text(error, style = MaterialTheme.typography.bodyMedium, color = palette.secondary)
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_retry)) }
+            }
+        }
+    }
+}
+
+/** The Bot directory in the drawer: Chief on a tile of its own, the server's groups, every other Bot, the account. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Directory(
@@ -178,20 +268,19 @@ fun Directory(
     onEditBot: (String) -> Unit,
     onNewBot: () -> Unit,
     onSettings: () -> Unit,
-    /** null opens voice with the last-used Bot. */
-    onVoice: (String?) -> Unit,
+    onVoice: (String) -> Unit,
     onDeleteBot: (BotProfile) -> Unit,
     onNewGroup: () -> Unit,
     onUpdate: () -> Unit = {},
     onCancelUpdate: () -> Unit = {},
     /** The version code whose banner was closed. */
     onDismissUpdate: (Int) -> Unit = {},
-    onCredits: () -> Unit = {},
     onRetryBalance: () -> Unit = {},
     onRetryBot: (BotProfile) -> Unit = {},
 ) {
     val palette = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
     val trimmedQuery = query.trim()
     val bots = Previews.directoryOrder(state.bots, state.previews).filter { bot ->
         trimmedQuery.isEmpty() ||
@@ -206,114 +295,107 @@ fun Directory(
                 state.bots.firstOrNull { it.id == id }?.name?.contains(trimmedQuery, ignoreCase = true) == true
             }
     }
+    val chief = bots.firstOrNull { it.isChief }
+    val others = bots.filter { !it.isChief }
     var deleting by remember { mutableStateOf<BotProfile?>(null) }
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onSettings) {
-                    Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings_title))
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            BotCharacter(Look.chief, 26.dp, seed = "drawer")
+            Spacer(Modifier.width(6.dp))
+            Text("Octop Bot", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            IconButton(onClick = {
+                searching = !searching
+                if (!searching) query = ""
+            }) {
+                Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, contentDescription = stringResource(R.string.home_search))
+            }
+            // On a server "+" also creates groups.
+            var addMenu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { if (state.showGroups) addMenu = true else onNewBot() }) {
+                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.bot_new))
                 }
-                state.account?.let { AccountChip(it, onCredits, onRetryBalance) }
-                Spacer(Modifier.weight(1f))
-                // On a server "+" also creates groups.
-                var addMenu by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick = { if (state.showGroups) addMenu = true else onNewBot() }) {
-                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.bot_new))
-                    }
-                    DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.bot_new)) },
-                            leadingIcon = { Icon(Icons.Rounded.SmartToy, null) },
-                            onClick = { addMenu = false; onNewBot() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.groups_new)) },
-                            leadingIcon = { Icon(Icons.Rounded.Groups, null) },
-                            onClick = { addMenu = false; onNewGroup() },
-                        )
-                    }
+                DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.bot_new)) },
+                        leadingIcon = { Icon(Icons.Rounded.SmartToy, null) },
+                        onClick = { addMenu = false; onNewBot() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.groups_new)) },
+                        leadingIcon = { Icon(Icons.Rounded.Groups, null) },
+                        onClick = { addMenu = false; onNewGroup() },
+                    )
                 }
             }
-            Text(
-                "Octop Bot",
-                style = MaterialTheme.typography.headlineLarge,
-                modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 8.dp),
-            )
-            state.update?.let { UpdateBannerRow(it, onUpdate, onCancelUpdate, onDismiss = { onDismissUpdate(it.versionCode) }) }
+        }
+        AnimatedVisibility(searching) {
             SearchField(
                 query = query,
                 onQueryChange = { query = it },
                 placeholder = stringResource(R.string.home_search),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
-            state.error?.let { ErrorBanner(it, onRetry = onRefresh) }
-            PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.weight(1f)) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
-                    if (query.isNotBlank() && bots.isEmpty() && (!state.showGroups || groups.isEmpty())) {
-                        item {
-                            Text(stringResource(R.string.home_no_match), color = palette.secondary,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-                        }
-                    }
-                    items(bots, key = { it.id }) { bot ->
-                        BotRow(
-                            bot = bot,
-                            preview = state.previews[bot.id],
-                            replying = bot.id in state.replying,
-                            onClick = { onOpenBot(bot.id) },
-                            onEdit = { onEditBot(bot.id) },
-                            onVoice = { onVoice(bot.id) },
-                            onDelete = if (bot.isLocal) ({ deleting = bot }) else null,
-                            onRetry = { onRetryBot(bot) },
-                        )
-                    }
-                    if (state.showGroups && (groups.isNotEmpty() || query.isBlank())) {
-                        item(key = "groups-header") {
-                            Text(
-                                stringResource(R.string.groups_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = palette.secondary,
-                                modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 6.dp),
+        }
+        state.update?.let { UpdateBannerRow(it, onUpdate, onCancelUpdate, onDismiss = { onDismissUpdate(it.versionCode) }) }
+        state.error?.let { ErrorBanner(it, onRetry = onRefresh) }
+        PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)) {
+                chief?.let { bot ->
+                    item(key = bot.id) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                            ChiefTile(
+                                bot = bot,
+                                unread = state.previews[bot.id]?.unread == true && bot.id !in state.replying,
+                                replying = bot.id in state.replying,
+                                selected = state.selected == "bot:" + bot.id,
+                                onClick = { onOpenBot(bot.id) },
+                                menu = { dismiss -> BotMenu(bot, state, dismiss, onEditBot, onVoice) { deleting = it } },
                             )
                         }
-                        if (state.groups.isEmpty() && query.isBlank()) {
-                            item(key = "groups-empty") {
-                                Text(
-                                    stringResource(R.string.groups_empty),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.secondary,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                                )
-                            }
+                    }
+                }
+                if (state.showGroups && (groups.isNotEmpty() || query.isBlank())) {
+                    item(key = "groups-header") { DrawerSection(stringResource(R.string.groups_title), state.groups.size) }
+                    if (state.groups.isEmpty() && query.isBlank()) {
+                        item(key = "groups-empty") {
+                            Text(
+                                stringResource(R.string.groups_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.secondary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
                         }
-                        items(groups, key = { "group-" + it.id }) { group ->
-                            val members = group.memberIds.mapNotNull { id -> state.bots.firstOrNull { it.id == id } }
-                            GroupRow(group, members, onClick = { onOpenGroup(group.id) })
-                        }
+                    }
+                    items(groups, key = { "group-" + it.id }) { group ->
+                        val members = group.memberIds.mapNotNull { id -> state.bots.firstOrNull { it.id == id } }
+                        GroupRow(group, members, selected = state.selected == "group:" + group.id, onClick = { onOpenGroup(group.id) })
+                    }
+                }
+                if (others.isNotEmpty()) {
+                    item(key = "bots-header") { DrawerSection(stringResource(R.string.home_bots), others.size) }
+                }
+                items(others, key = { it.id }) { bot ->
+                    BotRow(
+                        bot = bot,
+                        preview = state.previews[bot.id],
+                        replying = bot.id in state.replying,
+                        selected = state.selected == "bot:" + bot.id,
+                        onClick = { onOpenBot(bot.id) },
+                        onRetry = { onRetryBot(bot) },
+                        menu = { dismiss -> BotMenu(bot, state, dismiss, onEditBot, onVoice) { deleting = it } },
+                    )
+                }
+                if (query.isNotBlank() && bots.isEmpty() && (!state.showGroups || groups.isEmpty())) {
+                    item {
+                        Text(stringResource(R.string.home_no_match), color = palette.secondary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 16.dp))
                     }
                 }
             }
         }
-        FloatingActionButton(
-            onClick = { onVoice(null) },
-            shape = CircleShape,
-            containerColor = palette.text,
-            contentColor = palette.background,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(20.dp)
-                .size(60.dp),
-        ) {
-            Icon(Icons.Rounded.GraphicEq, contentDescription = stringResource(R.string.voice_title), modifier = Modifier.size(28.dp))
-        }
+        HorizontalDivider(color = palette.hairline)
+        AccountRow(state, onSettings, onRetryBalance)
     }
     deleting?.let { bot ->
         AlertDialog(
@@ -329,27 +411,225 @@ fun Directory(
     }
 }
 
-/** Who is signed in and the Lynxce balance; opens Credits & top-up, or retries when the balance failed to load. */
+/** Who is signed in, with the Lynxce balance; opens Settings. */
 @Composable
-private fun AccountChip(account: AccountChipState, onCredits: () -> Unit, onRetry: () -> Unit) {
+private fun AccountRow(state: DirectoryState, onSettings: () -> Unit, onRetryBalance: () -> Unit) {
     val palette = LocalPalette.current
-    val failed = account.balance == BalanceState.Failed
-    val label = stringResource(R.string.credits_title)
     Row(
         Modifier
-            .clip(CircleShape)
-            .clickable(onClick = if (failed) onRetry else onCredits)
-            .background(palette.surface)
-            .semantics { contentDescription = account.name + ", " + label }
-            .padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+            .fillMaxWidth()
+            .clickable(onClick = onSettings)
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AccountAvatar(account.name, account.avatarImage, 22.dp)
+        AccountAvatar(state.accountName, state.avatarImage, 34.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(state.accountName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            state.balance?.let { balance ->
+                if (balance == BalanceState.Failed) {
+                    Text(
+                        stringResource(R.string.chat_retry),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.accent,
+                        modifier = Modifier.clickable(onClick = onRetryBalance),
+                    )
+                } else {
+                    BalanceText(balance, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings_title), tint = palette.secondary)
+    }
+}
+
+@Composable
+private fun DrawerSection(title: String, count: Int) {
+    Row(Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp)) {
+        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = LocalPalette.current.secondary)
         Spacer(Modifier.width(6.dp))
-        BalanceText(account.balance, style = MaterialTheme.typography.labelLarge)
-        if (failed) {
+        Text(count.toString(), style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.secondary)
+    }
+}
+
+/** Long-press on a Bot: mark read, edit, voice, delete. */
+@Composable
+private fun BotMenu(
+    bot: BotProfile,
+    state: DirectoryState,
+    dismiss: () -> Unit,
+    onEditBot: (String) -> Unit,
+    onVoice: (String) -> Unit,
+    onDelete: (BotProfile) -> Unit,
+) {
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.bot_edit)) },
+        leadingIcon = { Icon(Icons.Rounded.Palette, null) },
+        onClick = { dismiss(); onEditBot(bot.id) },
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.voice_title)) },
+        leadingIcon = { Icon(Icons.Rounded.GraphicEq, null) },
+        enabled = bot.canSend,
+        onClick = { dismiss(); onVoice(bot.id) },
+    )
+    if (bot.isLocal) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.bot_delete), color = MaterialTheme.colorScheme.error) },
+            leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
+            onClick = { dismiss(); onDelete(bot) },
+        )
+    }
+}
+
+/** Chief at the top of the drawer: its character on a tile, the name under it. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChiefTile(
+    bot: BotProfile,
+    unread: Boolean,
+    replying: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    menu: @Composable (dismiss: () -> Unit) -> Unit,
+) {
+    val palette = LocalPalette.current
+    val haptics = rememberHaptics()
+    val accent = accentOf(bot.look)
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Column(
+            Modifier
+                .size(116.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(palette.raised)
+                .border(1.5.dp, if (selected) accent.copy(alpha = 0.7f) else Color.Transparent, RoundedCornerShape(22.dp))
+                .combinedClickable(onClick = onClick, onLongClick = { haptics.longPress(); open = true }),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box {
+                BotCharacter(bot.look, 64.dp, motion = if (replying) BotMotion.Working else BotMotion.Idle, seed = bot.id)
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(palette.raised)
+                        .padding(2.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF9500)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(10.dp))
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(bot.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                if (unread) {
+                    Spacer(Modifier.width(4.dp))
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(accent))
+                }
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) { menu { open = false } }
+    }
+}
+
+/** One Bot in the drawer: its character, name, and what it last said (or is doing). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BotRow(
+    bot: BotProfile,
+    preview: BotPreview?,
+    replying: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onRetry: () -> Unit,
+    menu: @Composable (dismiss: () -> Unit) -> Unit,
+) {
+    val palette = LocalPalette.current
+    val haptics = rememberHaptics()
+    val accent = accentOf(bot.look)
+    val unread = preview?.unread == true && !replying
+    val failed = !bot.isLocal && bot.state == "failed"
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (selected) palette.raised else Color.Transparent)
+                .combinedClickable(onClick = onClick, onLongClick = { haptics.longPress(); open = true })
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BotCharacter(bot.look, 40.dp, motion = if (replying) BotMotion.Working else BotMotion.Idle, seed = bot.id)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(bot.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    // Previews saved by older versions may still hold Markdown marks.
+                    when {
+                        failed -> stringResource(R.string.bot_start_failed)
+                        !bot.isLocal && bot.preparing -> stringResource(R.string.bot_preparing)
+                        replying -> stringResource(R.string.chat_replying)
+                        else -> preview?.text?.let(Previews::snippet) ?: bot.subtitle.orEmpty()
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when {
+                        replying -> accent
+                        unread -> palette.text
+                        else -> palette.secondary
+                    },
+                    fontWeight = if (unread) FontWeight.Medium else null,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.width(6.dp))
-            Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.chat_retry), tint = palette.secondary, modifier = Modifier.size(16.dp))
+            when {
+                failed -> TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_retry)) }
+                unread -> {
+                    val label = stringResource(R.string.home_unread)
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(accent).semantics { contentDescription = label })
+                }
+                preview != null -> Text(relativeTime(preview.at), style = MaterialTheme.typography.labelSmall, color = palette.secondary)
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, offset = DpOffset(56.dp, 0.dp)) { menu { open = false } }
+    }
+}
+
+@Composable
+private fun GroupRow(group: GroupSummary, members: List<BotProfile>, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) palette.raised else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GroupCharacter(members.map { it.id to it.look }, 40.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(group.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (members.isNotEmpty()) {
+                    members.joinToString(" · ") { it.name }
+                } else {
+                    pluralStringResource(R.plurals.groups_member_count, group.memberIds.size, group.memberIds.size)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -359,7 +639,7 @@ private fun ErrorBanner(message: String, onRetry: () -> Unit) {
     val palette = LocalPalette.current
     Row(
         Modifier
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(palette.raised)
@@ -380,7 +660,7 @@ private fun UpdateBannerRow(banner: UpdateBanner, onUpdate: () -> Unit, onCancel
     val phase = banner.phase
     Column(
         Modifier
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(palette.raised)
@@ -439,133 +719,6 @@ private fun UpdateBannerRow(banner: UpdateBanner, onUpdate: () -> Unit, onCancel
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun BotRow(
-    bot: BotProfile,
-    preview: BotPreview?,
-    replying: Boolean,
-    onClick: () -> Unit,
-    onEdit: () -> Unit,
-    onVoice: () -> Unit,
-    onDelete: (() -> Unit)?,
-    onRetry: () -> Unit,
-) {
-    val palette = LocalPalette.current
-    val haptics = rememberHaptics()
-    val unread = preview?.unread == true && !replying
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = {
-                        haptics.longPress()
-                        menu = true
-                    },
-                )
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BotCharacter(bot.look, 48.dp, motion = if (replying) BotMotion.Working else BotMotion.Idle, seed = bot.id)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        bot.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    preview?.let {
-                        Text(relativeTime(it.at), style = MaterialTheme.typography.labelMedium, color = palette.secondary)
-                    }
-                    if (unread) {
-                        val label = stringResource(R.string.home_unread)
-                        Spacer(Modifier.width(6.dp))
-                        Box(
-                            Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(accentOf(bot.look))
-                                .semantics { contentDescription = label },
-                        )
-                    }
-                }
-                Text(
-                    // Previews saved by older versions may still hold Markdown marks.
-                    when {
-                        !bot.isLocal && bot.state == "failed" -> stringResource(R.string.bot_start_failed)
-                        !bot.isLocal && bot.preparing -> stringResource(R.string.bot_preparing)
-                        replying -> stringResource(R.string.chat_replying)
-                        else -> preview?.text?.let(Previews::snippet) ?: bot.subtitle.orEmpty()
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (unread) palette.text else palette.secondary,
-                    fontWeight = if (unread) FontWeight.SemiBold else null,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (!bot.isLocal && bot.state == "failed") {
-                TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_retry)) }
-            }
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = DpOffset(72.dp, 0.dp)) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.bot_edit)) },
-                leadingIcon = { Icon(Icons.Rounded.Palette, null) },
-                onClick = { menu = false; onEdit() },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.voice_title)) },
-                leadingIcon = { Icon(Icons.Rounded.GraphicEq, null) },
-                enabled = bot.canSend,
-                onClick = { menu = false; onVoice() },
-            )
-            onDelete?.let { delete ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.bot_delete), color = MaterialTheme.colorScheme.error) },
-                    leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                    onClick = { menu = false; delete() },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GroupRow(group: GroupSummary, members: List<BotProfile>, onClick: () -> Unit) {
-    val palette = LocalPalette.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GroupCharacter(members.map { it.id to it.look }, 48.dp)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(group.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                if (members.isNotEmpty()) {
-                    members.joinToString(" · ") { it.name }
-                } else {
-                    pluralStringResource(R.plurals.groups_member_count, group.memberIds.size, group.memberIds.size)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.secondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
 private val previewBots = listOf(
     BotProfile("chief", "Chief", "Your main assistant", Look.chief, isChief = true),
     BotProfile("researcher", "Researcher", "Research and analysis", Look("acorn", "green")),
@@ -575,7 +728,7 @@ private val previewBots = listOf(
     BotProfile("companion", "Buddy", "Just chat", Look("bunny", "tangerine")),
 )
 
-@Preview(showBackground = true, backgroundColor = 0xFF000000, heightDp = 800)
+@Preview(showBackground = true, backgroundColor = 0xFF000000, heightDp = 800, widthDp = 320)
 @Composable
 private fun DirectoryPreview() {
     val now = System.currentTimeMillis()
@@ -591,6 +744,8 @@ private fun DirectoryPreview() {
                 replying = setOf("researcher"),
                 showGroups = true,
                 update = UpdateBanner("0.2.0", 2, urgent = false, phase = UpdatePhase.Downloading(42)),
+                accountName = "Octo",
+                selected = "bot:chief",
             ),
             refreshing = false,
             onRefresh = {},

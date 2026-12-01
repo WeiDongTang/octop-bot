@@ -327,7 +327,11 @@ struct SettingsView: View {
                             .listRowBackground(Color.clear)
                     }
                 } else {
-                    Section { accountCard }
+                    Section {
+                        accountCard
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
                 }
 
                 Section("settings.general") {
@@ -416,16 +420,14 @@ struct SettingsView: View {
                 }
 
                 Section("aiConsent.title") {
-                    Link("aiConsent.policy", destination: URL(string: "https://octop-bot.lynxce.cn/privacy.html")!)
+                    link("aiConsent.policy", "hand.raised.fill", .blue, "https://octop-bot.lynxce.cn/privacy.html")
                     if model.allowsAISharing {
-                        Button("aiConsent.revoke") { model.revokeAISharing() }
+                        Button { model.revokeAISharing() } label: { row("aiConsent.revoke", "xmark.shield", .red) }
+                            .foregroundStyle(Palette.text)
                     }
                 }
 
                 Section("settings.account") {
-                    LabeledContent { Text(model.accountName) } label: {
-                        row("settings.signedInAs", "person", .blue)
-                    }
                     if model.creditAccount != nil {
                         NavigationLink {
                             CreditsView()
@@ -492,16 +494,9 @@ struct SettingsView: View {
                     link("settings.lynxceSite", "globe.asia.australia", .blue, "https://www.lynxce.cn")
                 }
 
-                Section {
-                    if model.isDevice {
-                        // Phone-only use has no account to leave; the keys and chats stay for next time.
-                        Button("models.lynxce.signIn") {
-                            dismiss()
-                            Task { await model.signOut() }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityIdentifier("signInLynxce")
-                    } else {
+                // Phone-only use has no account to leave (the card above offers a Lynxce sign-in instead).
+                if !model.isDevice {
+                    Section {
                         Button("settings.signOut", role: .destructive) { confirmSignOut = true }
                             .frame(maxWidth: .infinity)
                             .accessibilityIdentifier("signOut")
@@ -604,28 +599,60 @@ struct SettingsView: View {
         }
     }
 
+    /// Who is signed in and where the chats live, on the same rose card as a Lynxce member.
     private var accountCard: some View {
-        HStack(spacing: 14) {
-            LynxceAvatar(name: model.accountName, url: model.accountPhotoURL, localImage: model.localAccountImage, size: 56, branded: false)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(model.accountName).font(.headline).lineLimit(1)
-                HStack(spacing: 5) {
-                    Image(systemName: model.modeSymbol).font(.caption)
-                    Text(model.modeLabel).lineLimit(1)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 14) {
+                LynxceAvatar(name: model.accountName, url: model.accountPhotoURL, localImage: model.localAccountImage, size: 56, branded: false)
+                    .overlay(Circle().stroke(.white.opacity(0.5), lineWidth: 2))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(model.accountName).font(.title3.weight(.semibold)).lineLimit(1)
+                    HStack(spacing: 5) {
+                        Image(systemName: model.modeSymbol).font(.caption)
+                        Text(model.modeLabel).lineLimit(1)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.secondary)
                 }
-                .font(.subheadline)
-                .foregroundStyle(Palette.secondary)
+                Spacer(minLength: 0)
                 if model.balance != nil {
                     BalanceLabel()
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Palette.raised, in: Capsule())
+                        .padding(.vertical, 5)
+                        .background(Palette.background.opacity(0.7), in: Capsule())
                 }
             }
-            Spacer(minLength: 0)
+            if model.isDevice {
+                // Phone-only use: the one step up is a Lynxce account (all models, cloud computers).
+                Button {
+                    dismiss()
+                    Task { await model.signOut() }
+                } label: {
+                    HStack(spacing: 8) {
+                        VendorLogo(company: "lynxce", size: 18)
+                        Text("models.lynxce.signIn").font(.subheadline.weight(.semibold))
+                            .accessibilityIdentifier("signInLynxce")
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .background(Palette.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .foregroundStyle(Palette.text)
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .padding(.vertical, 6)
+        .padding(16)
+        .background(
+            LinearGradient(
+                colors: [Palette.brand.opacity(0.16), Color.purple.opacity(0.06)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+        )
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Palette.brand.opacity(0.22), lineWidth: 1))
     }
 
     private func row(_ title: LocalizedStringKey, _ symbol: String, _ color: Color) -> some View {
@@ -646,7 +673,7 @@ struct SettingsView: View {
                         Text(verbatim: repo.path).font(.caption).foregroundStyle(Palette.secondary)
                     }
                 } icon: {
-                    SettingsIcon(symbol: "chevron.left.forwardslash.chevron.right", color: Color(white: 0.2))
+                    SettingsIcon(symbol: "chevron.left.forwardslash.chevron.right", color: Color(red: 0.36, green: 0.38, blue: 0.44))
                 }
                 Spacer()
                 HStack(spacing: 3) {
