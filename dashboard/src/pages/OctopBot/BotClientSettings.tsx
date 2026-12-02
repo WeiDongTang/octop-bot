@@ -20,7 +20,6 @@ import RetainedFolders from "./RetainedFolders";
 import { providerApi } from "../../api/modules/provider";
 import type { ResolvedModel } from "../../api/types";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
-import ThemeSwitcher from "../../components/ThemeSwitcher";
 import { getDesktopBridge, isBotWebClient } from "../../utils/desktopBridge";
 import { switchSurface } from "../../utils/surfaceMode";
 import { buildNavSections } from "../../layouts/sidebarNav";
@@ -42,6 +41,7 @@ import SettingsOverview from "./settings/SettingsOverview";
 import SettingsPalette from "./settings/SettingsPalette";
 import SettingsTabs from "./settings/SettingsTabs";
 import SettingsUsage from "./settings/SettingsUsage";
+import SettingsAppearance from "./settings/SettingsAppearance";
 import {
   isTabbedSection,
   legacySection,
@@ -381,26 +381,7 @@ export default function BotClientSettings() {
                   onTab={(next) => open(section, next)}
                 />
               ) : section === "appearance" ? (
-                <div className={settings.page}>
-                  <h2>{t("botSettings.sections.appearance")}</h2>
-                  <p className={settings.description}>
-                    {t("botSettings.appearance.description")}
-                  </p>
-                  <div className={settings.group}>
-                    <div className={settings.row}>
-                      <span>
-                        {t("botSettings.appearance.colorMode")}
-                        <small>
-                          {t("botClient.settingsDescriptions.appearanceHint")}
-                        </small>
-                      </span>
-                      <ThemeSwitcher compact />
-                    </div>
-                  </div>
-                  <p className={center.muted}>
-                    {t("botSettings.appearance.more")}
-                  </p>
-                </div>
+                <SettingsAppearance />
               ) : section === "usage" ? (
                 <SettingsUsage />
               ) : section === "general" ? (

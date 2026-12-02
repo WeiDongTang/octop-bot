@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Self
+from typing import Any, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends
@@ -15,11 +15,13 @@ from octop.infra.users.preferences import (
     MAX_REMOTE_BROWSER_BOOKMARKS,
     PREFERENCES_KEY_TIMEZONE,
     ModelReasoningPreference,
+    get_bot_appearance_from_json,
     get_model_reasoning_from_json,
     get_onboarding_completed_from_json,
     get_preferred_model_from_json,
     get_remote_browser_bookmarks_from_json,
     get_sidebar_nav_from_json,
+    merge_bot_appearance_json,
     merge_sidebar_nav_json,
     parse_preferences_json,
 )
@@ -57,6 +59,32 @@ class SidebarNavLayoutModel(BaseModel):
     items: list[SidebarNavItemModel] = Field(default_factory=list)
 
 
+class BotAppearanceModel(BaseModel):
+    """How the Octop Bot client looks; every field is optional (unset = default)."""
+
+    theme: Literal["default", "paper", "ink", "midnight"] | None = Field(
+        default=None, description="Colour theme; light and dark variants follow the colour mode."
+    )
+    accent: str | None = Field(
+        default=None,
+        pattern=r"^#[0-9a-fA-F]{6}$",
+        description="Accent colour as #rrggbb. Unset keeps the neutral black and white.",
+    )
+    text_size: int | None = Field(
+        default=None, ge=12, le=20, description="Chat text size in px (default 14)."
+    )
+    density: Literal["compact", "standard", "comfortable"] | None = None
+    message_layout: Literal["flat", "bubble"] | None = Field(
+        default=None, description="`bubble` puts Bot replies on a tinted background."
+    )
+    show_thinking: bool | None = Field(
+        default=None, description="Show the model's thinking steps in replies (default true)."
+    )
+    motion: Literal["full", "reduced", "none"] | None = Field(
+        default=None, description="Interface and Bot character animation."
+    )
+
+
 class PreferencesResponse(BaseModel):
     locale: str = Field(description="UI locale: `zh` or `en`.")
     remote_browser_bookmarks: list[RemoteBrowserBookmarkModel] = Field(
@@ -80,6 +108,10 @@ class PreferencesResponse(BaseModel):
         default=False,
         description="True once the user finished or skipped the dashboard welcome guide.",
     )
+    bot_appearance: BotAppearanceModel | None = Field(
+        default=None,
+        description="Octop Bot client look, synced across devices. Null means all defaults.",
+    )
 
 
 class PatchPreferencesBody(BaseModel):
@@ -99,6 +131,10 @@ class PatchPreferencesBody(BaseModel):
         default=None,
         description="Mark the welcome guide as done (`true`) or show it again (`false`).",
     )
+    bot_appearance: BotAppearanceModel | None = Field(
+        default=None,
+        description="Replace the Octop Bot look. Null restores every default.",
+    )
 
     @model_validator(mode="after")
     def at_least_one_field(self) -> Self:
@@ -111,6 +147,7 @@ class PatchPreferencesBody(BaseModel):
                 "timezone",
                 "sidebar_nav",
                 "onboarding_completed",
+                "bot_appearance",
             }
         ):
             raise ValueError("at least one preference field is required")
@@ -145,7 +182,13 @@ def _response(row: Any) -> PreferencesResponse:
         timezone=parse_preferences_json(raw).get(PREFERENCES_KEY_TIMEZONE),
         sidebar_nav=_sidebar_nav_response(raw),
         onboarding_completed=get_onboarding_completed_from_json(raw),
+        bot_appearance=_bot_appearance_response(raw),
     )
+
+
+def _bot_appearance_response(raw: str | None) -> BotAppearanceModel | None:
+    value = get_bot_appearance_from_json(raw)
+    return None if value is None else BotAppearanceModel.model_validate(value)
 
 
 def _sidebar_nav_response(raw: str | None) -> SidebarNavLayoutModel | None:
@@ -235,5 +278,14 @@ async def patch_preferences(
         server.services.user_repo.set_preferences_json(user.id, merged)
     if body.onboarding_completed is not None:
         await server.user_manager.set_onboarding_completed(user.username, body.onboarding_completed)
+    if "bot_appearance" in body.model_fields_set:
+        row = server.services.user_repo.get(user.id)
+        look = (
+            None
+            if body.bot_appearance is None
+            else body.bot_appearance.model_dump(exclude_none=True)
+        )
+        merged = merge_bot_appearance_json(row.preferences_json if row else None, look)
+        server.services.user_repo.set_preferences_json(user.id, merged)
     row = server.services.user_repo.get(user.id)
     return _response(row)

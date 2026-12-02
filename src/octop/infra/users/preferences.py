@@ -18,6 +18,15 @@ PREFERENCES_KEY_MODEL_REASONING = "model_reasoning"
 PREFERENCES_KEY_TIMEZONE = "timezone"
 PREFERENCES_KEY_SIDEBAR_NAV = "sidebar_nav"
 PREFERENCES_KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+PREFERENCES_KEY_BOT_APPEARANCE = "bot_appearance"
+
+# Octop Bot client look. Keep in sync with dashboard/src/pages/OctopBot/settings/appearance.ts.
+BOT_THEMES = ("default", "paper", "ink", "midnight")
+BOT_DENSITIES = ("compact", "standard", "comfortable")
+BOT_MESSAGE_LAYOUTS = ("flat", "bubble")
+BOT_MOTIONS = ("full", "reduced", "none")
+BOT_TEXT_SIZE_RANGE = (12, 20)
+_HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 # Keep in sync with dashboard/src/layouts/sidebarNav.tsx SIDEBAR_NAV_KEYS.
 SIDEBAR_NAV_KEYS = frozenset(
@@ -325,4 +334,66 @@ def merge_onboarding_completed_json(current_raw: str | None, completed: bool) ->
         data[PREFERENCES_KEY_ONBOARDING_COMPLETED] = True
     else:
         data.pop(PREFERENCES_KEY_ONBOARDING_COMPLETED, None)
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def normalize_bot_appearance(value: Any) -> dict[str, Any]:
+    """Validate an Octop Bot appearance object; unknown keys are dropped.
+
+    Raises ``OctopError`` for values outside the allowed sets so a client
+    cannot store something the dashboard would not know how to apply.
+    """
+    if not isinstance(value, dict):
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "bot_appearance must be an object")
+    out: dict[str, Any] = {}
+
+    def choice(key: str, allowed: tuple[str, ...]) -> None:
+        if key not in value or value[key] is None:
+            return
+        if value[key] not in allowed:
+            raise OctopError(ErrorCode.SLASH_BAD_ARGS, f"bot_appearance.{key} is not allowed")
+        out[key] = value[key]
+
+    choice("theme", BOT_THEMES)
+    choice("density", BOT_DENSITIES)
+    choice("message_layout", BOT_MESSAGE_LAYOUTS)
+    choice("motion", BOT_MOTIONS)
+    accent = value.get("accent")
+    if accent is not None:
+        if not isinstance(accent, str) or not _HEX_COLOR.fullmatch(accent):
+            raise OctopError(ErrorCode.SLASH_BAD_ARGS, "bot_appearance.accent must be #rrggbb")
+        out["accent"] = accent.lower()
+    size = value.get("text_size")
+    if size is not None:
+        low, high = BOT_TEXT_SIZE_RANGE
+        if isinstance(size, bool) or not isinstance(size, int) or not low <= size <= high:
+            raise OctopError(
+                ErrorCode.SLASH_BAD_ARGS, f"bot_appearance.text_size must be {low}-{high}"
+            )
+        out["text_size"] = size
+    thinking = value.get("show_thinking")
+    if thinking is not None:
+        if not isinstance(thinking, bool):
+            raise OctopError(ErrorCode.SLASH_BAD_ARGS, "bot_appearance.show_thinking must be bool")
+        out["show_thinking"] = thinking
+    return out
+
+
+def get_bot_appearance_from_json(raw: str | None) -> dict[str, Any] | None:
+    value = parse_preferences_json(raw).get(PREFERENCES_KEY_BOT_APPEARANCE)
+    if value is None:
+        return None
+    try:
+        return normalize_bot_appearance(value)
+    except OctopError:
+        return None
+
+
+def merge_bot_appearance_json(current_raw: str | None, appearance: dict[str, Any] | None) -> str:
+    """Replace the stored look; ``None`` restores the default."""
+    data = parse_preferences_json(current_raw)
+    if appearance is None:
+        data.pop(PREFERENCES_KEY_BOT_APPEARANCE, None)
+    else:
+        data[PREFERENCES_KEY_BOT_APPEARANCE] = normalize_bot_appearance(appearance)
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))

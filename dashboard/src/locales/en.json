@@ -9745,9 +9745,54 @@
       "note": "A local account (not signed in to Lynxce) can't be used on a phone."
     },
     "appearance": {
-      "description": "The interface color mode. Themes, accent colors, fonts and density are coming next.",
-      "colorMode": "Color mode",
-      "more": "More appearance options (themes, accent color, text size, density, message layout, motion) are on the way."
+      "description": "Changes apply at once and are saved to your account, so your computers, the web and your phone match. Colour mode is kept per device.",
+      "colorMode": "Colour mode",
+      "theme": "Theme",
+      "themes": {
+        "default": "Default",
+        "paper": "Paper",
+        "ink": "Ink",
+        "midnight": "Midnight"
+      },
+      "accent": "Accent colour",
+      "accentHint": "Buttons, selections and links",
+      "accentNeutral": "Black and white (default)",
+      "accentCustom": "Custom colour",
+      "textSize": "Chat text size",
+      "textSizeHint": "12–20, default 14",
+      "density": "Density",
+      "densities": {
+        "compact": "Compact",
+        "standard": "Standard",
+        "comfortable": "Roomy"
+      },
+      "layout": "Message layout",
+      "layoutHint": "Bubbles put Bot replies on a tinted background too",
+      "layouts": {
+        "flat": "Flat",
+        "bubble": "Bubbles"
+      },
+      "thinking": "Show thinking",
+      "thinkingHint": "Show the model's thinking when a reply's steps are expanded",
+      "motion": "Motion",
+      "motionHint": "Reduced: Bot characters stay still. Off: nothing animates",
+      "motions": {
+        "system": "Match system",
+        "full": "Full",
+        "reduced": "Reduced",
+        "none": "Off"
+      },
+      "reset": "Restore default look",
+      "synced": "Saved to your account",
+      "preview": "Live preview",
+      "previewBot": "Researcher",
+      "previewBotInitial": "R",
+      "previewAsk": "Sum up this week's competitor launches",
+      "previewThinking": "Thought for 6 seconds ›",
+      "previewReply": "Done: four launches. The one to watch is B's new team plan.",
+      "previewAction": "Open report",
+      "previewComposer": "Message Researcher",
+      "saveFailed": "The look wasn't saved to your account; it still applies on this device"
     },
     "usage": {
       "noComparison": "No data in the previous period",

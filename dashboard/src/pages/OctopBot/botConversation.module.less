@@ -90,7 +90,7 @@
   box-sizing: border-box;
   overflow-wrap: anywhere;
   padding: 10px 14px;
-  font-size: 14px;
+  font-size: var(--bot-text-size, 14px);
   line-height: 1.65;
   border: 0;
   border-radius: 15px;
@@ -133,7 +133,7 @@
 .conversation .userMessage {
   grid-template-columns: minmax(0, 1fr);
   column-gap: 0;
-  margin: 0 0 13px;
+  margin: 0 0 var(--bot-message-gap, 13px);
 }
 .conversation .botMessage > .body {
   grid-column: 1;
@@ -149,7 +149,7 @@
 .conversation .body .incoming,
 .conversation .body .outgoing {
   padding: 11px 15px;
-  font-size: 14px;
+  font-size: var(--bot-text-size, 14px);
   line-height: 1.65;
 }
 .conversation .body .incoming,
@@ -162,7 +162,7 @@
   min-width: 0;
   max-width: 100%;
   :is(p, li) {
-    line-height: 1.75;
+    line-height: var(--bot-reply-line-height, 1.75);
   }
   :is(h1, h2, h3) {
     margin-block: 1.25em 0.45em;
@@ -606,4 +606,24 @@
   min-width: 40px;
   height: 6px;
   accent-color: var(--bot-accent, currentColor);
+}
+
+// Settings → Appearance: density and message layout (see settings/appearance.ts).
+:global(html[data-bot-density="compact"]) {
+  --bot-message-gap: 6px;
+  --bot-reply-line-height: 1.6;
+}
+:global(html[data-bot-density="comfortable"]) {
+  --bot-message-gap: 22px;
+  --bot-reply-line-height: 1.9;
+}
+// Bubble layout: Bot replies sit on a tinted card like the user's own messages.
+:global(html[data-bot-messages="bubble"])
+  .conversation
+  .botMessage
+  .body
+  .incoming {
+  padding: 11px 15px;
+  border-radius: 18px;
+  background: var(--bot-incoming, var(--fn-bg-secondary));
 }

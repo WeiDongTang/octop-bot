@@ -28,6 +28,13 @@ import {
 } from "../../utils/botClientRoute";
 import { getDesktopBridge, isBotWebClient } from "../../utils/desktopBridge";
 import styles from "./index.module.less";
+import {
+  applyBotLook,
+  loadBotLook,
+  lookTokens,
+  useBotLook,
+} from "./settings/appearance";
+import "./settings/appearance.module.less";
 
 const Workspace = lazy(() => import("./index"));
 const CloudWorkspace = lazy(() => import("./CloudWorkspace"));
@@ -105,15 +112,32 @@ function neutralTheme(isDark: boolean): ThemeConfig {
     },
   };
 }
-/** Neutral accents and the html marker the Bot client styles key off. */
-function BotClientTheme({ children }: { children: ReactNode }) {
+/**
+ * Neutral accents, the html marker the Bot client styles key off, and the
+ * account's chosen look. ``sync`` loads that look once signed in.
+ */
+function BotClientTheme({
+  children,
+  sync = false,
+}: {
+  children: ReactNode;
+  sync?: boolean;
+}) {
   const { isDark } = useTheme();
+  const look = useBotLook();
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute("data-bot-client", "");
     return () => root.removeAttribute("data-bot-client");
   }, []);
-  const theme = useMemo(() => neutralTheme(isDark), [isDark]);
+  useEffect(() => applyBotLook(look), [look]);
+  useEffect(() => {
+    if (sync) loadBotLook().catch(() => undefined);
+  }, [sync]);
+  const theme = useMemo(() => {
+    const base = neutralTheme(isDark);
+    return { ...base, token: { ...base.token, ...lookTokens(look, isDark) } };
+  }, [isDark, look]);
   // Dropdowns grow to fit their options instead of clipping to the field width.
   return (
     <ConfigProvider theme={theme} popupMatchSelectWidth={false}>
@@ -195,7 +219,7 @@ export default function BotClientRoutes() {
     return () => window.removeEventListener("keydown", keydown);
   }, []);
   return (
-    <BotClientTheme>
+    <BotClientTheme sync>
       <div className={styles.client} data-bot-client>
         <Suspense fallback={<BrandLoading viewport />}>
           <Routes>

@@ -9745,9 +9745,54 @@
       "note": "本机账号（未登录灵策智算）不能在手机上使用。"
     },
     "appearance": {
-      "description": "界面的颜色模式。主题、强调色、字体和疏密等更多选项随后推出。",
+      "description": "改动立即生效并保存到账号，登录同一账号的电脑、网页和手机会同步。颜色模式按设备保存。",
       "colorMode": "颜色模式",
-      "more": "更多外观选项（主题、强调色、字号、疏密、消息布局、动效）正在开发中。"
+      "theme": "主题",
+      "themes": {
+        "default": "默认",
+        "paper": "纸张",
+        "ink": "墨黑",
+        "midnight": "月夜"
+      },
+      "accent": "强调色",
+      "accentHint": "按钮、选中和链接的颜色",
+      "accentNeutral": "黑白（默认）",
+      "accentCustom": "自定义颜色",
+      "textSize": "聊天文字大小",
+      "textSizeHint": "12–20，默认 14",
+      "density": "疏密",
+      "densities": {
+        "compact": "紧凑",
+        "standard": "标准",
+        "comfortable": "宽松"
+      },
+      "layout": "消息布局",
+      "layoutHint": "气泡让 Bot 的回复也有底色",
+      "layouts": {
+        "flat": "平铺",
+        "bubble": "气泡"
+      },
+      "thinking": "显示思考过程",
+      "thinkingHint": "回复里展开过程时，显示模型的思考内容",
+      "motion": "动效",
+      "motionHint": "减少：Bot 角色不再做动作；关闭：界面不做任何动画",
+      "motions": {
+        "system": "跟随系统",
+        "full": "完整",
+        "reduced": "减少",
+        "none": "关闭"
+      },
+      "reset": "恢复默认外观",
+      "synced": "已同步到账号",
+      "preview": "实时预览",
+      "previewBot": "研究助理",
+      "previewBotInitial": "研",
+      "previewAsk": "帮我整理一下这周竞品的发布",
+      "previewThinking": "思考了 6 秒 ›",
+      "previewReply": "整理好了，共 4 家。最值得注意的是 B 公司上线了团队版。",
+      "previewAction": "打开报告",
+      "previewComposer": "给 研究助理 发消息",
+      "saveFailed": "外观没保存到账号，这台设备上已经生效"
     },
     "usage": {
       "noComparison": "上一周期没有数据",
