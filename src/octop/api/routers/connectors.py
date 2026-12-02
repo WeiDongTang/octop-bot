@@ -21,6 +21,7 @@ from octop.i18n import tr
 from octop.infra.auth.sso.redirect_after import sanitize_redirect_after
 from octop.infra.cloud.bot_cloud.endpoints import check_public_endpoints
 from octop.infra.connectors.builder import (
+    build_http_mcp_spec,
     mcp_server_name,
     normalize_weiyun_mcp_token,
     validate_create_credentials,
@@ -28,6 +29,7 @@ from octop.infra.connectors.builder import (
 from octop.infra.connectors.catalog import (
     catalog_entry_to_dict,
     get_catalog_entry,
+    is_inprocess_gateway,
     list_catalog,
 )
 from octop.infra.connectors.custom_mcp import (
@@ -70,6 +72,13 @@ from octop.infra.connectors.probe import (
     probe_custom_mcp_server,
 )
 from octop.infra.connectors.service import ConnectorNameTakenError, ConnectorService
+from octop.infra.connectors.tool_policy import (
+    MAX_OFF_FOR_AGENTS,
+    ToolListUnavailable,
+    apply_tool_policy,
+    load_read_only_tools,
+    tool_policy_fields,
+)
 from octop.infra.db.repos.connectors import ConnectorRepo
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import (
@@ -123,6 +132,21 @@ class PatchInstanceBody(BaseModel):
             "When set, update per-account default-open. IM / empty Cron follow "
             "it for this user; Dashboard and Cron with explicit picks use the "
             "selection."
+        ),
+    )
+    off_for_agents: list[str] | None = Field(
+        default=None,
+        max_length=MAX_OFF_FOR_AGENTS,
+        description=(
+            "Replace the Bots (agent ids of the connector's owner) that do not get "
+            "this connector's tools. Every other Bot keeps them."
+        ),
+    )
+    read_only: bool | None = Field(
+        default=None,
+        description=(
+            "Turn read-only mode on or off. On asks the MCP server for its tools "
+            "and keeps only those it marks readOnlyHint; Bots get no other tool."
         ),
     )
 
@@ -369,6 +393,7 @@ def _instance_to_dict(inst: Any, *, access: GroupAccess | None = None) -> dict[s
         "mcp_server_name": inst.mcp_server_name,
         "has_credentials": inst.has_credentials,
         "default_open": read_default_open(config),
+        **tool_policy_fields(config),
         "shared": shared,
         "owner_user_id": inst.user_id,
         "created_at": inst.created_at,
@@ -1001,6 +1026,8 @@ async def patch_instance(
         and body.credentials is None
         and body.shared is None
         and body.visibility is None
+        and body.off_for_agents is None
+        and body.read_only is None
     ):
         raise OctopError(
             ErrorCode.CONNECTOR_INVALID_CREDENTIALS,
@@ -1063,6 +1090,8 @@ async def patch_instance(
         repo.update_config_json(
             instance_id, json.dumps(config, ensure_ascii=False) if config else None
         )
+    if body.off_for_agents is not None or body.read_only is not None:
+        await _patch_tool_policy(server, repo.get(instance_id) or inst, body)
     inst = repo.get(instance_id)
     assert inst is not None
     refreshed = repo.get(instance_id)
@@ -1077,6 +1106,55 @@ async def patch_instance(
         mail_instance_id=instance_id if refreshed.kind == "agently-cli" else None,
     )
     return _instance_to_dict(refreshed, access=GroupAccess(server.services.repos))
+
+
+async def _patch_tool_policy(server: Any, inst: Any, body: PatchInstanceBody) -> None:
+    """Store which Bots skip this connector and whether it runs read-only."""
+    config = dict(ConnectorRepo.parse_config_json(inst))
+    off_for_agents: list[str] | None = None
+    if body.off_for_agents is not None:
+        owned = {
+            row.agent_id
+            for row in server.services.agent_repo.list_by_user(inst.user_id, include_disabled=True)
+        }
+        unknown = sorted(set(body.off_for_agents) - owned)
+        if unknown:
+            raise OctopError(
+                ErrorCode.CONNECTOR_INVALID_CREDENTIALS,
+                "off_for_agents may only name the connector owner's Bots",
+                details={"agents": unknown},
+            )
+        off_for_agents = list(body.off_for_agents)
+    read_only: list[str] | None | object = ...
+    if body.read_only is False:
+        read_only = None
+    elif body.read_only is True:
+        entry = get_catalog_entry(inst.kind)
+        if entry is None or is_inprocess_gateway(entry):
+            raise OctopError(
+                ErrorCode.CONNECTOR_KIND_UNSUPPORTED,
+                "read-only mode needs a connector served over MCP",
+            )
+        svc = _connector_service(server)
+        await svc.ensure_fresh_credentials(inst.instance_id, inst.kind)
+        spec = build_http_mcp_spec(
+            entry=entry,
+            instance_id=inst.instance_id,
+            creds=svc.decrypt(inst.instance_id),
+            config=server.config,
+        )
+        try:
+            read_only = await load_read_only_tools(inst.mcp_server_name, spec)
+        except ToolListUnavailable as exc:
+            raise OctopError(
+                ErrorCode.CONNECTOR_MCP_LOAD_FAILED,
+                f"mcp load failed: {inst.display_name}",
+                details={"servers": inst.display_name},
+            ) from exc
+    config = apply_tool_policy(config, off_for_agents=off_for_agents, read_only_tools=read_only)
+    server.services.repos.connector_repo.update_config_json(
+        inst.instance_id, json.dumps(config, ensure_ascii=False) if config else None
+    )
 
 
 @router.delete("/connector-instances/{instance_id}", status_code=204, summary="Delete connector")

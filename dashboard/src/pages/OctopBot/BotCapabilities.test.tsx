@@ -83,7 +83,10 @@ vi.mock("../Agent/Memory/MemoryPanel", () => ({
 vi.mock("../Agent/Channels/ChannelsPanel", () => ({
   default: ({ agentId }: { agentId: string }) => "channels of " + agentId,
 }));
-vi.mock("../Agent/Connectors", upstream("connectors"));
+vi.mock("../Agent/Connectors", async () => ({
+  ...(await upstream("connectors")()),
+  ConnectorConfigDrawer: () => null,
+}));
 vi.mock("../SkillPackages", upstream("skill-packages"));
 vi.mock("../KnowledgeBases", upstream("knowledge"));
 vi.mock("../Admin/Plugins", upstream("plugins"));
@@ -128,7 +131,10 @@ vi.mock("../../api/modules/lynxceWallet", () => ({
   lynxceWalletApi: { balance: vi.fn(() => new Promise(() => {})) },
 }));
 vi.mock("../../api/modules/connectors", () => ({
-  connectorsApi: { listInstances: vi.fn(async () => []) },
+  connectorsApi: {
+    listInstances: vi.fn(async () => []),
+    catalog: vi.fn(async () => []),
+  },
 }));
 vi.mock("../../api/modules/botUsage", () => ({
   getAccountUsage: vi.fn(() => new Promise(() => {})),
@@ -156,6 +162,9 @@ const where = () => screen.getByTestId("where").textContent;
 const nav = () =>
   within(screen.getByRole("navigation", { name: "botClient.menu.settings" }));
 const tabs = () => within(screen.getByRole("tablist"));
+/** The Connectors tab is the settings centre's own catalog page. */
+const connectorsShown = () =>
+  screen.findByRole("textbox", { name: "botSettings.connectors.search" });
 
 // Load the lazy route chunks up front so the first test does not race them.
 beforeAll(async () => {
@@ -179,7 +188,6 @@ afterEach(() => {
 
 describe("Bot client capabilities in the settings centre", () => {
   it.each([
-    ["connectors", "connect", "connectors", "connectors page"],
     ["skills", "tools", "skills", "pageShell.skills.title"],
     ["skill-packages", "tools", "skill-packages", "skill-packages page"],
     ["knowledge", "knowledge", "knowledge", "knowledge page"],
@@ -220,7 +228,7 @@ describe("Bot client capabilities in the settings centre", () => {
 
   it("opens the first tab of a section", async () => {
     open("/octop-bot/capabilities");
-    await screen.findByRole("heading", { name: "connectors page" });
+    await connectorsShown();
     expect(where()).toBe("/octop-bot/settings/connect");
   });
 
@@ -308,7 +316,7 @@ describe("Bot client capabilities in the settings centre", () => {
       permissions: ["connector_enabled", "memory", "tasks"],
     };
     open("/octop-bot/settings/connect");
-    await screen.findByRole("heading", { name: "connectors page" });
+    await connectorsShown();
     expect(
       tabs()
         .getAllByRole("tab")
@@ -337,7 +345,7 @@ describe("Bot client capabilities in the settings centre", () => {
     open("/octop-bot/settings/connect/connectors", {
       from: "/octop-bot/bots/writer/thread-2",
     });
-    await screen.findByRole("heading", { name: "connectors page" });
+    await connectorsShown();
     fireEvent.click(
       nav().getByRole("button", { name: "botSettings.sections.tools" }),
     );
@@ -360,7 +368,7 @@ describe("Bot client capabilities in the settings centre", () => {
     };
     vi.stubGlobal("octopDesktop", bridge);
     open("/octop-bot/settings/connect/connectors");
-    await screen.findByRole("heading", { name: "connectors page" });
+    await connectorsShown();
     for (const [tab, shown] of [
       ["channels", "channels of writer"],
       ["phone", "botSettings.phone.title"],
@@ -376,5 +384,14 @@ describe("Bot client capabilities in the settings centre", () => {
     // Already in settings: the native menu item does not stack another visit.
     act(() => openSettings());
     expect(where()).toBe("/octop-bot/settings/connect/phone");
+  });
+
+  it("shows the connector catalog on the Connectors tab", async () => {
+    open("/octop-bot/capabilities/connectors");
+    expect(await connectorsShown()).toBeVisible();
+    expect(where()).toBe("/octop-bot/settings/connect/connectors");
+    expect(
+      tabs().getByRole("tab", { name: "botSettings.tabs.connectors" }),
+    ).toHaveAttribute("aria-selected", "true");
   });
 });

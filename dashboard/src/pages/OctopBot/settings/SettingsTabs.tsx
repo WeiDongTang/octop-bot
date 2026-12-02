@@ -11,6 +11,7 @@ import {
 import { CapabilityPage } from "../BotCapabilities";
 import { BotCharacter, GroupCharacter } from "../BotCharacter";
 import { OCTOP_BOT_SITE } from "../botWebsite";
+import SettingsConnectors from "./SettingsConnectors";
 import { tabCapability, type SettingsTab } from "./settingsModel";
 import styles from "./SettingsCenter.module.less";
 
@@ -170,7 +171,9 @@ export default function SettingsTabs({
         </div>
       )}
       <div className={styles.tabBody} role="tabpanel">
-        {capability ? (
+        {current === "connectors" ? (
+          <SettingsConnectors />
+        ) : capability ? (
           <CapabilityPage key={capability} section={capability} />
         ) : current === "members" ? (
           <TeamMembers />

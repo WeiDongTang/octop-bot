@@ -7,8 +7,11 @@ export const CONNECTOR_CATEGORY_ALL = "";
 export const CONNECTOR_CATEGORY_ORDER: readonly ConnectorCategory[] = [
   "office",
   "knowledge",
-  "travel",
+  "developer",
+  "design",
+  "business",
   "productivity",
+  "travel",
   "media",
   "professional",
   "self_hosted",

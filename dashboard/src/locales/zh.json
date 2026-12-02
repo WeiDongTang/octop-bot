@@ -8185,7 +8185,10 @@
       "productivity": "通讯与效率",
       "media": "资讯与娱乐",
       "professional": "专业工具",
-      "self_hosted": "自托管 / 扩展"
+      "self_hosted": "自托管 / 扩展",
+      "developer": "开发",
+      "design": "设计",
+      "business": "商务与客户"
     },
     "categoryAll": "全部",
     "categoryEmpty": "这个分类下没有连接器",
@@ -9842,6 +9845,37 @@
     },
     "general": {
       "description": "语言、界面模式、通知和这台电脑上的隐私设置。"
+    },
+    "connectors": {
+      "search": "搜索连接器",
+      "custom": "自定义",
+      "customHint": "添加你自己的 MCP 服务器（地址或命令）",
+      "filter": "按分类筛选",
+      "all": "全部",
+      "connectedFilter": "已连接 {{count}}",
+      "featured": "推荐",
+      "seeAll": "查看全部 {{count}}",
+      "connect": "连接",
+      "manage": "管理",
+      "soon": "即将推出",
+      "connected": "已连接",
+      "connectedCount": "已连接 {{count}} 个账号",
+      "readOnly": "只读",
+      "paused": "已暂停",
+      "readOnlyHint": "Bot 只能用服务标为只读的工具，不能新建、修改或删除",
+      "readOnlyOn": "只读：Bot 只能用 {{count}} 个只读工具",
+      "whichBots": "哪些 Bot 可以用",
+      "whichBotsHint": "新建的 Bot 默认可以用。",
+      "botUses": "{{name}} 可以用",
+      "enabled": "启用",
+      "edit": "编辑配置",
+      "disconnect": "断开连接",
+      "disconnectTitle": "断开 {{name}}？",
+      "disconnectBody": "会删除这里保存的授权，Bot 将不能再用它。",
+      "addAccount": "再连接一个账号",
+      "noneConnected": "还没有连接这个服务",
+      "backToCatalog": "返回连接器",
+      "saveFailed": "没保存成功"
     }
   }
 }

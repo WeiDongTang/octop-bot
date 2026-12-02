@@ -62,10 +62,28 @@ are updating `catalog.json` in the same change.
 | `obsidian-cli` | Obsidian | Obsidian | knowledge | custom_fields | gateway |
 | `yuque-mcp` | Yuque (official MCP) | 语雀（官方 MCP） | knowledge | personal_token | stdio |
 | `ragflow` | ragflow | ragflow | knowledge | custom_fields | gateway |
+| `linear` | Linear | Linear | developer | oauth2 | remote |
+| `sentry` | Sentry | Sentry | developer | oauth2 | remote |
+| `vercel` | Vercel | Vercel | developer | oauth2 | remote |
+| `cloudflare` | Cloudflare | Cloudflare | developer | oauth2 | remote |
+| `neon` | Neon | Neon | developer | oauth2 | remote |
+| `atlassian` | Atlassian | Atlassian | office | oauth2 | remote |
+| `clickup` | ClickUp | ClickUp | office | oauth2 | remote |
+| `intercom` | Intercom | Intercom | business | oauth2 | remote |
+| `attio` | Attio | Attio | business | oauth2 | remote |
+| `zapier` | Zapier | Zapier | office | oauth2 | remote |
+| `airtable` | Airtable | Airtable | knowledge | oauth2 | remote |
+| `figma` | Figma | Figma | design | oauth2 | remote |
+| `canva` | Canva | Canva | design | oauth2 | remote |
+| `miro` | Miro | Miro | design | oauth2 | remote |
+| `webflow` | Webflow | Webflow | design | oauth2 | remote |
+| `stripe` | Stripe | Stripe | business | oauth2 | remote |
+| `paypal` | PayPal | PayPal | business | oauth2 | remote |
+| `square` | Square | Square | business | oauth2 | remote |
 | `weknora` | WeKnora | WeKnora | knowledge | custom_fields | gateway |
 | `dify` | Dify | Dify | self_hosted | custom_fields | remote |
-| `github` | GitHub | GitHub | professional | personal_token | remote |
-| `gitea` | Gitea | Gitea | professional | custom_fields | gateway |
+| `github` | GitHub | GitHub | developer | personal_token | remote |
+| `gitea` | Gitea | Gitea | developer | custom_fields | gateway |
 
 ## MCP modes / MCP 模式
 

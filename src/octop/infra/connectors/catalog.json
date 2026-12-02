@@ -571,7 +571,10 @@
         },
         {
           "key": "client_secret",
-          "label": { "en": "AppSecret (Client Secret)", "zh": "AppSecret（Client Secret）" },
+          "label": {
+            "en": "AppSecret (Client Secret)",
+            "zh": "AppSecret（Client Secret）"
+          },
           "field_type": "password",
           "required": false,
           "secret": true
@@ -728,6 +731,402 @@
       ]
     },
     {
+      "kind": "linear",
+      "name": { "en": "Linear", "zh": "Linear" },
+      "description": {
+        "en": "Official MCP: find, create and update issues, projects and comments",
+        "zh": "官方 MCP：查找、创建和更新 Issue、项目与评论"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://linear.app/docs/mcp",
+      "icon": "linear",
+      "color": "#5e6ad2",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "developer",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Linear in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Linear，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.linear.app",
+      "mcp_url": "https://mcp.linear.app/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "sentry",
+      "name": { "en": "Sentry", "zh": "Sentry" },
+      "description": {
+        "en": "Official MCP: look into errors, events and releases",
+        "zh": "官方 MCP：查看报错、事件与发布，定位问题"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://docs.sentry.io/product/sentry-mcp/",
+      "icon": "sentry",
+      "color": "#362d59",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "developer",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Sentry in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Sentry，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.sentry.dev",
+      "mcp_url": "https://mcp.sentry.dev/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "vercel",
+      "name": { "en": "Vercel", "zh": "Vercel" },
+      "description": {
+        "en": "Official MCP: projects, deployments and logs",
+        "zh": "官方 MCP：查看项目、部署和日志"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://vercel.com/docs/mcp/vercel-mcp",
+      "icon": "vercel",
+      "color": "#000000",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "developer",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Vercel in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Vercel，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.vercel.com",
+      "mcp_url": "https://mcp.vercel.com",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "cloudflare",
+      "name": { "en": "Cloudflare", "zh": "Cloudflare" },
+      "description": {
+        "en": "Official MCP: manage Workers, KV, R2, D1 and more",
+        "zh": "官方 MCP：管理 Workers、KV、R2、D1 等资源"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/",
+      "icon": "cloudflare",
+      "color": "#f38020",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "developer",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Cloudflare in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Cloudflare，成功后自动保存"
+      },
+      "oauth_issuer": "https://bindings.mcp.cloudflare.com",
+      "mcp_url": "https://bindings.mcp.cloudflare.com/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "neon",
+      "name": { "en": "Neon", "zh": "Neon" },
+      "description": {
+        "en": "Official MCP: manage Postgres projects and branches, run SQL",
+        "zh": "官方 MCP：管理 Postgres 项目、分支并执行 SQL"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://neon.com/docs/ai/neon-mcp-server",
+      "icon": "neon",
+      "color": "#00e599",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "developer",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Neon in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Neon，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.neon.tech",
+      "mcp_url": "https://mcp.neon.tech/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "atlassian",
+      "name": { "en": "Atlassian", "zh": "Atlassian" },
+      "description": {
+        "en": "Official MCP: read and write Jira issues and Confluence pages",
+        "zh": "官方 MCP：读写 Jira 工单与 Confluence 页面"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://support.atlassian.com/rovo/docs/getting-started-with-the-atlassian-remote-mcp-server/",
+      "icon": "atlassian",
+      "color": "#0052cc",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "office",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Atlassian in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Atlassian，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.atlassian.com",
+      "mcp_url": "https://mcp.atlassian.com/v1/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "clickup",
+      "name": { "en": "ClickUp", "zh": "ClickUp" },
+      "description": {
+        "en": "Official MCP: find and update tasks, docs and lists",
+        "zh": "官方 MCP：查找和更新任务、文档与列表"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server",
+      "icon": "clickup",
+      "color": "#7b68ee",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "office",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to ClickUp in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 ClickUp，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.clickup.com",
+      "mcp_url": "https://mcp.clickup.com/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "intercom",
+      "name": { "en": "Intercom", "zh": "Intercom" },
+      "description": {
+        "en": "Official MCP: look up conversations, contacts and tickets",
+        "zh": "官方 MCP：查阅客户对话、联系人与工单"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://developers.intercom.com/docs/guides/mcp",
+      "icon": "intercom",
+      "color": "#1f8ded",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "business",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Intercom in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Intercom，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.intercom.com",
+      "mcp_url": "https://mcp.intercom.com/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "attio",
+      "name": { "en": "Attio", "zh": "Attio" },
+      "description": {
+        "en": "Official MCP: find and update CRM records, notes and tasks",
+        "zh": "官方 MCP：查找和更新 CRM 记录、笔记与任务"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://docs.attio.com/mcp/overview",
+      "icon": "attio",
+      "color": "#18181b",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "business",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Attio in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Attio，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.attio.com",
+      "mcp_url": "https://mcp.attio.com/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "zapier",
+      "name": { "en": "Zapier", "zh": "Zapier" },
+      "description": {
+        "en": "Official MCP: run the app actions you set up in Zapier",
+        "zh": "官方 MCP：调用你在 Zapier 里配置好的上千种应用操作"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://zapier.com/mcp",
+      "icon": "zapier",
+      "color": "#ff4f00",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "office",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Zapier in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Zapier，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.zapier.com",
+      "mcp_url": "https://mcp.zapier.com/api/mcp/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "airtable",
+      "name": { "en": "Airtable", "zh": "Airtable" },
+      "description": {
+        "en": "Official MCP: read and write Airtable bases and records",
+        "zh": "官方 MCP：读写 Airtable 表格与记录"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://support.airtable.com/docs/using-the-airtable-mcp-server",
+      "icon": "airtable",
+      "color": "#18bfff",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "knowledge",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Airtable in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Airtable，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.airtable.com",
+      "mcp_url": "https://mcp.airtable.com/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "figma",
+      "name": { "en": "Figma", "zh": "Figma" },
+      "description": {
+        "en": "Official MCP: read designs, components and variables",
+        "zh": "官方 MCP：读取设计稿、组件与变量"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://help.figma.com/hc/en-us/articles/32132100833559",
+      "icon": "figma",
+      "color": "#a259ff",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "design",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Figma in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Figma，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.figma.com",
+      "mcp_url": "https://mcp.figma.com/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "canva",
+      "name": { "en": "Canva", "zh": "Canva" },
+      "description": {
+        "en": "Official MCP: find, create and export Canva designs",
+        "zh": "官方 MCP：查找、生成和导出 Canva 设计"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://www.canva.dev/docs/connect/canva-mcp-server-setup/",
+      "icon": "canva",
+      "color": "#00c4cc",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "design",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Canva in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Canva，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.canva.com",
+      "mcp_url": "https://mcp.canva.com/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "miro",
+      "name": { "en": "Miro", "zh": "Miro" },
+      "description": {
+        "en": "Official MCP: read and write Miro boards",
+        "zh": "官方 MCP：读写 Miro 白板内容"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://developers.miro.com/docs/mcp-intro",
+      "icon": "miro",
+      "color": "#ffd02f",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "design",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Miro in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Miro，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.miro.com",
+      "mcp_url": "https://mcp.miro.com/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "webflow",
+      "name": { "en": "Webflow", "zh": "Webflow" },
+      "description": {
+        "en": "Official MCP: manage sites, pages and CMS content",
+        "zh": "官方 MCP：管理站点、页面与 CMS 内容"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://developers.webflow.com/mcp/reference/overview",
+      "icon": "webflow",
+      "color": "#146ef5",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "design",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Webflow in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Webflow，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.webflow.com",
+      "mcp_url": "https://mcp.webflow.com/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "stripe",
+      "name": { "en": "Stripe", "zh": "Stripe" },
+      "description": {
+        "en": "Official MCP: look up customers, invoices and payments, create payment links",
+        "zh": "官方 MCP：查询客户、订单与付款，创建支付链接"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://docs.stripe.com/mcp",
+      "icon": "stripe",
+      "color": "#635bff",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "business",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Stripe in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Stripe，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.stripe.com",
+      "mcp_url": "https://mcp.stripe.com",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "paypal",
+      "name": { "en": "PayPal", "zh": "PayPal" },
+      "description": {
+        "en": "Official MCP: look up transactions, invoices and orders",
+        "zh": "官方 MCP：查询交易、发票与订单"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://developer.paypal.com/tools/mcp-server/",
+      "icon": "paypal",
+      "color": "#003087",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "business",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to PayPal in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 PayPal，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.paypal.com",
+      "mcp_url": "https://mcp.paypal.com/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
+      "kind": "square",
+      "name": { "en": "Square", "zh": "Square" },
+      "description": {
+        "en": "Official MCP: look up catalog items, orders and payments",
+        "zh": "官方 MCP：查询商品、订单与付款"
+      },
+      "auth_kind": "oauth2",
+      "doc_url": "https://developer.squareup.com/docs/mcp",
+      "icon": "square",
+      "color": "#006aff",
+      "phase": "available",
+      "mcp_mode": "remote",
+      "category": "business",
+      "auth_hint": {
+        "en": "Click Authorize to sign in to Square in your browser; it is saved automatically",
+        "zh": "点击「一键授权」在浏览器里登录 Square，成功后自动保存"
+      },
+      "oauth_issuer": "https://mcp.squareup.com",
+      "mcp_url": "https://mcp.squareup.com/mcp",
+      "mcp_user_agent": "octop-connector/0.1"
+    },
+    {
       "kind": "weknora",
       "name": { "en": "WeKnora", "zh": "WeKnora" },
       "description": {
@@ -782,7 +1181,10 @@
         },
         {
           "key": "knowledge_base_ids",
-          "label": { "en": "Default knowledge-base IDs", "zh": "默认知识库 ID" },
+          "label": {
+            "en": "Default knowledge-base IDs",
+            "zh": "默认知识库 ID"
+          },
           "field_type": "tags",
           "required": false,
           "placeholder": "kb-123, kb-456",
@@ -839,7 +1241,7 @@
       "color": "#2f81f7",
       "phase": "available",
       "mcp_mode": "remote",
-      "category": "professional",
+      "category": "developer",
       "quick_auth_url": "https://github.com/settings/personal-access-tokens/new",
       "guide_url": "https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md",
       "manual_url": "https://github.com/settings/personal-access-tokens/new",
@@ -862,7 +1264,7 @@
       "color": "#7cb342",
       "phase": "available",
       "mcp_mode": "gateway",
-      "category": "professional",
+      "category": "developer",
       "guide_url": "https://docs.gitea.com/development/api-usage",
       "manual_url": "https://docs.gitea.com/development/api-usage",
       "auth_hint": {

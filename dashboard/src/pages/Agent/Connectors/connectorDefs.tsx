@@ -60,13 +60,40 @@ export function ConnectorLogo({
   kind,
   icon,
   size = 22,
+  name,
+  color,
 }: {
   kind: string;
   icon?: string | null;
   size?: number;
+  /** With a name and colour, a missing logo shows the initial instead of a plug. */
+  name?: string;
+  color?: string;
 }) {
   const src =
     getConnectorLogo(kind) ?? (icon ? getConnectorLogo(icon) : undefined);
+  if (!src && name && color) {
+    return (
+      <span
+        aria-hidden
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: size,
+          height: size,
+          borderRadius: Math.round(size / 4),
+          background: color,
+          color: "#ffffff",
+          fontSize: Math.round(size * 0.5),
+          fontWeight: 700,
+          lineHeight: 1,
+        }}
+      >
+        {name.trim().charAt(0).toUpperCase()}
+      </span>
+    );
+  }
   if (!src) {
     const Icon = kind === "agently-cli" ? Mail : Cable;
     return (

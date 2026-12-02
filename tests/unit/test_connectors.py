@@ -979,6 +979,9 @@ def test_every_catalog_entry_has_category():
         "productivity",
         "media",
         "professional",
+        "developer",
+        "design",
+        "business",
         "self_hosted",
     }
     expected = {
@@ -987,7 +990,10 @@ def test_every_catalog_entry_has_category():
         "dify": "self_hosted",
         "yuandian": "professional",
         "qq-mail": "productivity",
-        "github": "professional",
+        "github": "developer",
+        "linear": "developer",
+        "figma": "design",
+        "stripe": "business",
     }
     for entry in list_catalog():
         assert entry.category in allowed, entry.kind
@@ -1649,3 +1655,16 @@ def test_migration_rewrites_text_credential_blob(db: SqlitePool) -> None:
     repaired = repo.get(text_id)
     assert repaired is not None
     assert repaired.credential_blob == token.encode("utf-8")
+
+
+def test_overseas_mcp_connectors_use_oauth_on_their_own_domain():
+    """Remote MCP connectors sign in with OAuth discovery on the issuer's domain."""
+    from octop.infra.connectors.catalog import get_catalog_entry, is_mcp_oauth_remote
+
+    for kind in ("linear", "sentry", "atlassian", "figma", "stripe", "zapier"):
+        entry = get_catalog_entry(kind)
+        assert entry is not None, kind
+        assert is_mcp_oauth_remote(entry), kind
+        assert entry.mcp_url is not None and entry.oauth_issuer is not None
+        assert entry.mcp_url.startswith("https://"), kind
+        assert entry.oauth_issuer.startswith("https://"), kind

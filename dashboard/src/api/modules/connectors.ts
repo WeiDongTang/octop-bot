@@ -7,6 +7,9 @@ export type ConnectorCategory =
   | "productivity"
   | "media"
   | "professional"
+  | "developer"
+  | "design"
+  | "business"
   | "self_hosted";
 
 export interface ConnectorCatalogEntry {
@@ -70,6 +73,12 @@ export interface ConnectorInstance {
   can_manage: boolean;
   /** Custom MCP servers using OAuth: whether the user has to authorize (again). */
   auth_status?: ConnectorAuthStatus;
+  /** Bots (agent ids) that do not get this connector's tools. */
+  off_for_agents?: string[];
+  /** Bots only get the tools the server marks read-only. */
+  read_only?: boolean;
+  /** How many tools stay available in read-only mode. */
+  read_only_tool_count?: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -282,6 +291,10 @@ export const connectorsApi = {
       shared?: boolean;
       visibility?: "owner" | "all" | "groups";
       group_ids?: string[];
+      /** Bots (agent ids) that do not get this connector's tools. */
+      off_for_agents?: string[];
+      /** On: Bots only get the tools the server marks read-only. */
+      read_only?: boolean;
     },
   ) =>
     request<ConnectorInstance>(

@@ -1169,3 +1169,196 @@
     order: -1;
   }
 }
+
+// Connectors
+.connectorsPage {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px clamp(20px, 4vw, 32px) 40px;
+}
+.connectorToolbar {
+  display: flex;
+  gap: 10px;
+  max-width: 880px;
+  :global(.octop-input-affix-wrapper) {
+    border-radius: 19px;
+    height: 38px;
+  }
+  > button {
+    height: 38px;
+    border-radius: 19px;
+  }
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  button {
+    height: 30px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 15px;
+    background: var(--fn-fill-hover);
+    color: var(--fn-text-primary);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    &[aria-pressed="true"] {
+      background: var(--fn-text-primary);
+      color: var(--fn-bg-elevated);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--fn-text-primary);
+      outline-offset: 2px;
+    }
+  }
+}
+.connectorSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  h3 {
+    margin: 4px 0 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+.connectorSectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  max-width: 880px;
+  button {
+    border: 0;
+    background: none;
+    color: var(--fn-text-secondary);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    &:hover {
+      color: var(--fn-text-primary);
+    }
+  }
+}
+.connectorGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+  max-width: 880px;
+}
+.connectorTile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: 13px;
+  background: var(--fn-bg-container);
+}
+.connectorText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  strong {
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  small {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    color: var(--fn-text-secondary);
+    &[data-ok] {
+      color: #1d5c34;
+    }
+  }
+}
+:global(html[data-theme="dark"]) .connectorText small[data-ok] {
+  color: #8fd3a8;
+}
+.connectorAction {
+  flex: none;
+  background: var(--fn-fill-hover);
+}
+.drawerTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.instanceList {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  > p {
+    margin: 0;
+  }
+  > button {
+    align-self: flex-start;
+  }
+}
+.instancePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: 12px;
+  > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    strong {
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+  > footer {
+    display: flex;
+    gap: 8px;
+  }
+}
+.instanceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  > span:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  small {
+    font-size: 12px;
+    color: var(--fn-text-secondary);
+  }
+}
+.instanceBots {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fn-border-primary);
+  h3 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+.instanceRow > span.instanceBot {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}

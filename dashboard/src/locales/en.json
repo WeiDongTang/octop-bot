@@ -8185,7 +8185,10 @@
       "productivity": "Mail & tasks",
       "media": "News & media",
       "professional": "Professional",
-      "self_hosted": "Self-hosted"
+      "self_hosted": "Self-hosted",
+      "developer": "Developer",
+      "design": "Design",
+      "business": "Business"
     },
     "categoryAll": "All",
     "categoryEmpty": "No connectors in this category",
@@ -9842,6 +9845,37 @@
     },
     "general": {
       "description": "Language, interface mode, notifications and privacy on this computer."
+    },
+    "connectors": {
+      "search": "Search connectors",
+      "custom": "Custom",
+      "customHint": "Add your own MCP server (URL or command)",
+      "filter": "Filter by category",
+      "all": "All",
+      "connectedFilter": "Connected {{count}}",
+      "featured": "Recommended",
+      "seeAll": "See all {{count}}",
+      "connect": "Connect",
+      "manage": "Manage",
+      "soon": "Coming soon",
+      "connected": "Connected",
+      "connectedCount": "{{count}} accounts connected",
+      "readOnly": "Read-only",
+      "paused": "Paused",
+      "readOnlyHint": "Bots only use tools the service marks read-only: nothing is created, changed or deleted",
+      "readOnlyOn": "Read-only: Bots can use {{count}} read-only tools",
+      "whichBots": "Which Bots can use it",
+      "whichBotsHint": "New Bots can use it by default.",
+      "botUses": "{{name}} can use it",
+      "enabled": "Enabled",
+      "edit": "Edit settings",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect {{name}}?",
+      "disconnectBody": "The sign-in saved here is deleted and Bots can no longer use it.",
+      "addAccount": "Connect another account",
+      "noneConnected": "Nothing connected yet",
+      "backToCatalog": "Back to connectors",
+      "saveFailed": "Couldn't save that"
     }
   }
 }

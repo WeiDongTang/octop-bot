@@ -50,6 +50,7 @@ from octop.infra.connectors.gateway.feishu_user_auth import (
 )
 from octop.infra.connectors.oauth import refresh_oauth_credentials
 from octop.infra.connectors.oauth.registry import refresh_custom_mcp_oauth
+from octop.infra.connectors.tool_policy import tool_policy_fields
 from octop.infra.db.repos.connectors import ConnectorRepo, ConnectorRow
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.errors import ErrorCode, OctopError
@@ -491,6 +492,7 @@ class ConnectorService:
                     "mcp_server_name": inst.mcp_server_name,
                     "has_credentials": inst.has_credentials,
                     "default_open": read_default_open(config),
+                    **tool_policy_fields(config),
                     "shared": inst.shared,
                     "owner_user_id": inst.user_id,
                     "created_at": inst.created_at,
