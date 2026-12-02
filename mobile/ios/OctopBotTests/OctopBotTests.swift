@@ -2391,6 +2391,11 @@ final class ConnectorTests: XCTestCase {
         XCTAssertEqual(groups.map(\.0), ["office", "travel"])
         XCTAssertEqual(groups[0].1.map(\.kind), ["tencent-docs", "tencent-meeting"])
         XCTAssertEqual(groups[1].1.map(\.kind), ["fliggy"])
+        // Connecting a category's first kind keeps the category where the catalog puts it.
+        let docs = ConnectorInstance.parse([["instance_id": "d1", "kind": "tencent-docs", "display_name": "Docs", "status": "active", "can_manage": true]])
+        XCTAssertEqual(ConnectorCatalogEntry.addable(catalog, connected: docs).map(\.0), ["professional", "office", "travel", "knowledge"])
+        XCTAssertNotNil(ConnectorBadge.logo("tencent-docs"))
+        XCTAssertNil(ConnectorBadge.logo("not-a-connector"))
         XCTAssertEqual(ConnectorsView.categoryTitle("self_hosted").isEmpty, false)
         XCTAssertEqual(ConnectorsView.categoryTitle("brand_new"), "Brand New")
     }

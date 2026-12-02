@@ -84,7 +84,7 @@ struct ConnectorsView: View {
 
     private func connectedRow(_ instance: ConnectorInstance) -> some View {
         HStack(spacing: 12) {
-            ConnectorBadge(name: instance.displayName, color: entry(instance.kind)?.color)
+            ConnectorBadge(kind: instance.kind, name: instance.displayName, color: entry(instance.kind)?.color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: instance.displayName).lineLimit(1)
                 ConnectorStateLabel(state: instance.state)
@@ -96,7 +96,7 @@ struct ConnectorsView: View {
 
     private func addRow(_ entry: ConnectorCatalogEntry) -> some View {
         HStack(spacing: 12) {
-            ConnectorBadge(name: entry.name, color: entry.color)
+            ConnectorBadge(kind: entry.kind, name: entry.name, color: entry.color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: entry.name).lineLimit(1)
                 if !entry.description.isEmpty {
@@ -176,19 +176,36 @@ struct ConnectorStateLabel: View {
     }
 }
 
-/// The name's first character on a rounded square in the catalog colour.
+/// The connector's logo (`connector-<kind>.png`, synced from the web app by `mobile/scripts/sync-assets.sh`),
+/// or the name's first character on a rounded square in the catalog colour when there is none.
 struct ConnectorBadge: View {
+    var kind: String
     var name: String
     var color: String?
     var size: CGFloat = 32
 
+    static func logo(_ kind: String) -> UIImage? {
+        UIImage(named: "connector-\(kind)")
+            ?? UIImage(named: "connector-\(kind.lowercased().replacingOccurrences(of: "_", with: "-"))")
+    }
+
     var body: some View {
-        Text(verbatim: name.first.map { String($0).uppercased() } ?? "?")
-            .font(.system(size: size * 0.45, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background((color.flatMap(Color.init(hex:)) ?? .gray).gradient, in: RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
-            .accessibilityHidden(true)
+        Group {
+            if let logo = Self.logo(kind) {
+                Image(uiImage: logo)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
+            } else {
+                Text(verbatim: name.first.map { String($0).uppercased() } ?? "?")
+                    .font(.system(size: size * 0.45, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: size, height: size)
+                    .background((color.flatMap(Color.init(hex:)) ?? .gray).gradient, in: RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -215,7 +232,7 @@ struct ConnectorDetailSheet: View {
             Form {
                 Section {
                     HStack(spacing: 14) {
-                        ConnectorBadge(name: instance.displayName, color: entry?.color, size: 44)
+                        ConnectorBadge(kind: instance.kind, name: instance.displayName, color: entry?.color, size: 44)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(verbatim: instance.displayName).font(.headline).lineLimit(1)
                             ConnectorStateLabel(state: instance.state)

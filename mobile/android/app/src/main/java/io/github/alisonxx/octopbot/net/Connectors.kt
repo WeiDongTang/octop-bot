@@ -142,13 +142,22 @@ object ConnectorsProtocol {
         }
     }
 
+    /** The bundled logo's drawable name for a kind (`connector_<kind>`, `-` → `_`). */
+    fun logoName(kind: String): String = "connector_" + kind.lowercase().replace('-', '_').replace(' ', '_')
+
+    /** The bundled logo's drawable id, or 0 when the kind has none. */
+    @android.annotation.SuppressLint("DiscouragedApi")
+    fun logoResource(context: android.content.Context, kind: String): Int =
+        context.resources.getIdentifier(logoName(kind), "drawable", context.packageName)
+
     /** Available catalog entries not connected yet, grouped by category in catalog order. */
     fun addable(catalog: List<CatalogConnector>, connected: List<ConnectorInstance>): List<Pair<String, List<CatalogConnector>>> {
         val have = connected.map { it.kind }.toSet()
-        val groups = LinkedHashMap<String, MutableList<CatalogConnector>>()
-        catalog.filter { it.phase == "available" && it.kind !in have }
-            .forEach { groups.getOrPut(it.category) { mutableListOf() } += it }
-        return groups.map { (category, entries) -> category to entries }
+        val available = catalog.filter { it.phase == "available" }
+        // Categories keep their catalog position even after their first kinds are connected.
+        return available.map { it.category }.distinct().mapNotNull { category ->
+            available.filter { it.category == category && it.kind !in have }.takeIf { it.isNotEmpty() }?.let { category to it }
+        }
     }
 
     /** Every required field has a value (after trimming; a tags field needs at least one tag). */

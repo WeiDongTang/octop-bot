@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -274,6 +276,7 @@ fun ConnectorsScreen(model: AppViewModel, onBack: () -> Unit) {
                             if (index > 0) Divider()
                             val state = ConnectorsProtocol.state(instance)
                             ConnectorRow(
+                                kind = instance.kind,
                                 name = instance.displayName,
                                 color = colors[instance.kind],
                                 subtitle = stringResource(
@@ -294,7 +297,7 @@ fun ConnectorsScreen(model: AppViewModel, onBack: () -> Unit) {
                             group.forEachIndexed { index, entry ->
                                 if (index > 0) Divider()
                                 val web = ConnectorsProtocol.method(entry) == AddMethod.Web
-                                ConnectorRow(entry.name, entry.color, entry.description, onClick = { connect(Connect(entry, null)) }) {
+                                ConnectorRow(entry.kind, entry.name, entry.color, entry.description, onClick = { connect(Connect(entry, null)) }) {
                                     when {
                                         starting == entry.kind -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                         web -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -390,9 +393,23 @@ private fun Divider() {
     HorizontalDivider(color = LocalPalette.current.hairline.copy(alpha = 0.6f), modifier = Modifier.padding(start = 60.dp))
 }
 
-/** The catalog colour as a rounded square with the name's first character. */
+/**
+ * The connector's logo (`drawable/connector_<kind>`, synced from the web app by
+ * `mobile/scripts/sync-assets.sh`), or the catalog colour as a rounded square with the name's
+ * first character when there is none.
+ */
 @Composable
-private fun ConnectorBadge(name: String, color: String?, size: Int = 32) {
+private fun ConnectorBadge(kind: String, name: String, color: String?, size: Int = 32) {
+    val context = LocalContext.current
+    val logo = remember(kind) { ConnectorsProtocol.logoResource(context, kind) }
+    if (logo != 0) {
+        Image(
+            painterResource(logo),
+            contentDescription = null,
+            modifier = Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.25f).dp)),
+        )
+        return
+    }
     val fill = ConnectorsProtocol.argb(color)?.let { Color(it) } ?: LocalPalette.current.raised
     Box(
         Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.25f).dp)).background(fill),
@@ -409,6 +426,7 @@ private fun ConnectorBadge(name: String, color: String?, size: Int = 32) {
 
 @Composable
 private fun ConnectorRow(
+    kind: String,
     name: String,
     color: String?,
     subtitle: String,
@@ -420,7 +438,7 @@ private fun ConnectorRow(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ConnectorBadge(name, color)
+        ConnectorBadge(kind, name, color)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -524,7 +542,7 @@ private fun InstanceSheet(
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
-                ConnectorBadge(instance.displayName, color, 44)
+                ConnectorBadge(instance.kind, instance.displayName, color, 44)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(instance.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -675,7 +693,7 @@ private fun CredentialsDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
-                    ConnectorBadge(entry.name, entry.color, 40)
+                    ConnectorBadge(entry.kind, entry.name, entry.color, 40)
                     Spacer(Modifier.width(12.dp))
                     Text(entry.description, style = MaterialTheme.typography.bodyMedium, color = palette.secondary)
                 }

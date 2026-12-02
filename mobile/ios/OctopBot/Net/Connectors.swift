@@ -100,11 +100,12 @@ nonisolated struct ConnectorCatalogEntry: Identifiable, Equatable {
         let taken = Set(connected.map(\.kind))
         var order: [String] = []
         var groups: [String: [ConnectorCatalogEntry]] = [:]
-        for entry in catalog where entry.phase == "available" && !taken.contains(entry.kind) {
-            if groups[entry.category] == nil { order.append(entry.category) }
-            groups[entry.category, default: []].append(entry)
+        // Categories keep their catalog position even after their first kinds are connected.
+        for entry in catalog where entry.phase == "available" {
+            if !order.contains(entry.category) { order.append(entry.category) }
+            if !taken.contains(entry.kind) { groups[entry.category, default: []].append(entry) }
         }
-        return order.map { ($0, groups[$0] ?? []) }
+        return order.compactMap { category in groups[category].map { (category, $0) } }
     }
 }
 

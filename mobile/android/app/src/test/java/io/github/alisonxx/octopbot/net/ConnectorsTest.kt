@@ -117,6 +117,11 @@ class ConnectorsTest {
         assertEquals(listOf("tencent-docs", "feishu-cli"), groups[0].second.map { it.kind })
         assertEquals(listOf("tencent-ima", "yuque-mcp"), groups[1].second.map { it.kind })
         assertFalse(groups.flatMap { it.second }.any { it.kind == "soon" || it.kind == "notion" })
+        // Connecting a category's first kind keeps the category where the catalog puts it.
+        val docs = listOf(ConnectorInstance("c2", "tencent-docs", "Docs", "active", true))
+        assertEquals("office", ConnectorsProtocol.addable(catalog, docs).first().first)
+        assertEquals("connector_tencent_docs", ConnectorsProtocol.logoName("tencent-docs"))
+        assertEquals("connector_baidu_map", ConnectorsProtocol.logoName("baidu_map"))
     }
 
     @Test
