@@ -132,6 +132,10 @@ Grok-style: dark-first, chat-first, one big character.
   - *Chat*: model (Settings → Models above, with the model in use as the row's value;
     each model's name), expand reasoning by default (off), read replies aloud (off), speaking speed
     (slow / normal / fast = 0.85 / 1.0 / 1.2; applies to the backend voice and the system voice).
+  - *Connections* (server mode only): the account's third-party connectors — connected ones with
+    "Use in chats", test, reconnect and disconnect; add OAuth or key-based ones on the phone, the rest
+    open "Set up on the web" ([PROTOCOL.md](PROTOCOL.md) §E). Android shows it as a row in *Chat*
+    below the model and signs in to OAuth ones in a Custom Tab.
   - *Device connectors*: Health (read only), Calendar and Reminders (iOS; Android has Health and
     Calendar), each off until switched on, which asks for the system permission. Bots then read these
     on request and write only after a preview card is confirmed ([PROTOCOL.md](PROTOCOL.md) §C).

@@ -273,3 +273,49 @@ those after the last `pushed_at` it has seen (kept per account; on the first run
 so old ones never notify) and posts one local notification each — title the Bot's name (from the
 cached Bot list, else "Octop Bot"), body the text; tapping opens that Bot's chat. The message itself
 is already in the Bot's conversation history.
+
+## E. Connectors (server mode)
+
+Settings gets a *Connections* row (server mode only) that opens the user's connectors: the same
+third-party accounts the web app manages under Connectors (`src/octop/api/routers/connectors.py`,
+catalog `src/octop/infra/connectors/catalog.json`). Connectors belong to the account, not to one
+Bot: a connector whose `default_open` is true is offered to every Bot in every chat (a phone
+`user_turn` sends no `mcp_servers`, so the server applies the account's `default_open` set).
+
+**Screen.** Two sections.
+- *Connected*: `GET /api/connector-instances`, rows whose `can_manage` is true and whose
+  `instance_id` does not start with `custom:` (custom MCP servers are managed on the web). Each row:
+  a rounded square in the catalog `color` with the name's first character, `display_name`, and a
+  line for the state (`status` `active` → "Available in chats" when `default_open`, else "Off in
+  chats"; any other status → "Needs attention", in the warning color). Tapping opens a sheet:
+  *Use in chats* switch (`PATCH /api/connector-instances/{id}` `{"default_open": bool}`),
+  *Test* (`POST /api/connector-instances/{id}/test` → `{"ok": bool, "error"?: str}`; show success or the error), *Reconnect* (runs
+  the add flow below and finishes with `PATCH {credentials}` instead of POST), *Disconnect*
+  (confirmed; `DELETE /api/connector-instances/{id}`).
+- *Add*: `GET /api/connectors/catalog`, entries with `phase == "available"` not connected yet,
+  grouped by `category` (the catalog order), each with name and `description`.
+
+**Adding** (the first `display_name` is the catalog `name`; `default_open: true` so the Bots can
+use it straight away):
+- `oauth2` with `oauth_ready` true: `POST /api/connectors/oauth/start`
+  `{"target": {"type": "catalog", "kind": <kind>}}` → `{authorize_url, state_id}`. Open
+  `authorize_url` in the system browser sheet (iOS `ASWebAuthenticationSession` with no callback
+  scheme, or `SFSafariViewController`; Android Custom Tabs). Poll
+  `GET /api/connectors/oauth/pending/{state_id}` every 1.5 s (404 = not yet) for at most 5 minutes
+  or until the user closes the sheet; on `status == "ok"` build `credentials` from
+  `tokens` (`access_token`, `refresh_token`, `expires_at`, `oauth_client_id`,
+  `oauth_client_secret`, `openid`, only those present) and
+  `POST /api/connector-instances {kind, display_name, credentials, default_open: true}`.
+  Any other status shows `message`.
+- A form for: `personal_token` → `token` (secret); `api_key` → `api_key` (secret), plus optional
+  `client_id` for `tencent-ima` and `tencent-lexiang`; `imap_app_password` → `email` and
+  `password` (secret); `custom_fields` → the entry's `credential_fields` (`text`, `url`,
+  `password` = secret, `tags` = comma-separated text sent as a string array; required ones must be
+  filled). Trim values and leave out empty ones. The form shows `auth_hint` and a "How to get it"
+  link to `guide_url` (opened in the browser). Save → `POST /api/connector-instances`.
+- Everything else is set up on the web or desktop app: `oauth2` without `oauth_ready`,
+  `auth_code`, `api_credentials`, kinds ending in `-cli`, and `mcp_mode == "stdio"`. Those rows
+  show "Set up on the web" and open `guide_url` (or the server's `/connectors` page) in the browser.
+
+Errors use the usual envelope (`message` is localized by `Accept-Language`); show it under the form
+or in a toast. A cloud tenant's server refuses private-network URLs in credentials.

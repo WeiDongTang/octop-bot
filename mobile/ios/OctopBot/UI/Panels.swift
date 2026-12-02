@@ -386,6 +386,18 @@ struct SettingsView: View {
                     Text(LocalizedStringKey(model.server.map { !$0.isCloud } == true ? "models.footerServer" : "models.footer"))
                 }
 
+                // Third-party accounts live on the server, so phone-only and Lynxce use have none.
+                if let server = model.server {
+                    Section {
+                        NavigationLink {
+                            ConnectorsView(server: server)
+                        } label: { row("connectors.title", "puzzlepiece.extension", .indigo) }
+                        .accessibilityIdentifier("connectors")
+                    } footer: {
+                        Text("connectors.settingsFooter")
+                    }
+                }
+
                 DeviceConnectorsSection(consent: $healthConsent)
 
                 Section {
