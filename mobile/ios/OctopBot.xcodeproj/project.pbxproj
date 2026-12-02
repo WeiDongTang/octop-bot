@@ -39,6 +39,7 @@
 		69A1CDB8034973EE89DFD475 /* device_tools.json in Resources */ = {isa = PBXBuildFile; fileRef = 3AAE94B60EF9C56BB15D6517 /* device_tools.json */; };
 		6E1EA6F9BB850D6E26A9BC48 /* ModelSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41C3B15F1DD41A56F0BD91BD /* ModelSetupView.swift */; };
 		701243634B93B3D55795922A /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = CF6F0F3501DAF6D838B0A354 /* LaunchScreen.storyboard */; };
+		75587018D0E2DAC97BA8CFC4 /* HealthSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE35C9F5FA614F0B680E9E95 /* HealthSync.swift */; };
 		7D0158402BB9F1236A22B6A9 /* CreditsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60FE975D80457770F2B56FE7 /* CreditsView.swift */; };
 		8330BE0127CCDC3E8975B833 /* Characters.swift in Sources */ = {isa = PBXBuildFile; fileRef = F27E10E2BDC532D8A8733A20 /* Characters.swift */; };
 		856A4C7A9C1B74456161BF67 /* DeviceConnectorsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 343AF3E3336B6CFB100D14E9 /* DeviceConnectorsSection.swift */; };
@@ -145,6 +146,7 @@
 		C8FC5EE7F64E7D3DE6CC62A4 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		CB2E4DD3683D12292D912221 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		CD1756C8C39D74C44CAA49DC /* ModelSourcesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelSourcesView.swift; sourceTree = "<group>"; };
+		CE35C9F5FA614F0B680E9E95 /* HealthSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthSync.swift; sourceTree = "<group>"; };
 		CF6F0F3501DAF6D838B0A354 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		DCAE45B5468F79305E620A83 /* OctopBotApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OctopBotApp.swift; sourceTree = "<group>"; };
 		DFA4F9D2603084616EA20193 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
@@ -223,6 +225,7 @@
 			children = (
 				3F8D888B29FE0171BEBE71EB /* DeviceConnectors.swift */,
 				E4335F1C15013619D4383185 /* DeviceFormat.swift */,
+				CE35C9F5FA614F0B680E9E95 /* HealthSync.swift */,
 			);
 			path = Device;
 			sourceTree = "<group>";
@@ -539,6 +542,7 @@
 				60F09A2E479DE5872452964A /* FileOpener.swift in Sources */,
 				670A22CF3CD26D0459F1C862 /* GroupRoomView.swift in Sources */,
 				41B9ABBCAFF713FEA04C284C /* HTTP.swift in Sources */,
+				75587018D0E2DAC97BA8CFC4 /* HealthSync.swift in Sources */,
 				FE7A6C9E50EDE58E0280E3FF /* HeroVideo.swift in Sources */,
 				DEC5AC974DAE214BF6C67D43 /* Hitl.swift in Sources */,
 				FE38F2BAB33A8B48E5C629C3 /* HitlCard.swift in Sources */,
@@ -614,6 +618,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = cn.lynxce.octopbot;
 				PRODUCT_NAME = OctopBot;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) HEALTH_CONNECTOR";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -631,6 +636,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = cn.lynxce.octopbot.tests;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) HEALTH_CONNECTOR";
 				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/OctopBot.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/OctopBot";
@@ -717,6 +723,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = cn.lynxce.octopbot.tests;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) HEALTH_CONNECTOR";
 				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/OctopBot.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/OctopBot";
@@ -801,6 +808,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = cn.lynxce.octopbot;
 				PRODUCT_NAME = OctopBot;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) HEALTH_CONNECTOR";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

@@ -2,6 +2,7 @@ package io.github.alisonxx.octopbot.device
 
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
@@ -49,6 +50,10 @@ class HealthConnector(private val context: Context) {
         val permission: String get() = HealthPermission.getReadPermission(record)
     }
 
+    companion object {
+        const val BACKGROUND_PERMISSION = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+    }
+
     /** Every read permission the switch asks for. */
     val permissions: Set<String> = Metric.entries.map { it.permission }.toSet()
 
@@ -76,6 +81,55 @@ class HealthConnector(private val context: Context) {
         val days = (args.long("days") ?: 7L).coerceIn(1L, 30L).toInt()
         val today = LocalDate.now(zone)
         val from = today.minusDays(days - 1L)
+        val values = daily(metrics, from, today, zone)
+        return buildJsonObject {
+            put("from", from.toString())
+            put("to", today.toString())
+            putJsonObject("units") { metrics.forEach { put(it.key, it.unit) } }
+            putJsonArray("days") {
+                for ((day, row) in values) addJsonObject {
+                    put("date", day.toString())
+                    // Keep the requested metric order.
+                    metrics.forEach { metric -> row[metric.key]?.let { put(metric.key, it) } }
+                }
+            }
+        }
+    }
+
+    /**
+     * Health check-ins (mobile/PROTOCOL.md §D): `{date, <metric>: value}` for each of the last [days] days,
+     * today included, with every metric the user allowed.
+     */
+    suspend fun recentDays(days: Int, zone: ZoneId): List<JsonObject> {
+        if (!available) return emptyList()
+        val granted = granted()
+        val metrics = Metric.entries.filter { it.permission in granted }
+        if (metrics.isEmpty()) return emptyList()
+        val today = LocalDate.now(zone)
+        return daily(metrics, today.minusDays(days - 1L), today, zone).map { (day, row) ->
+            buildJsonObject {
+                put("date", day.toString())
+                metrics.forEach { metric -> row[metric.key]?.let { put(metric.key, it) } }
+            }
+        }
+    }
+
+    /** Health Connect lets this app read in the background (WorkManager) once the user allows it. */
+    fun backgroundReadAvailable(): Boolean = available && runCatching {
+        client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
+            HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+    }.getOrDefault(false)
+
+    suspend fun backgroundReadPermitted(): Boolean = BACKGROUND_PERMISSION in granted()
+
+    /** Daily values of [metrics] from [from] to [today]; a day without data keeps an empty row. */
+    private suspend fun daily(
+        metrics: List<Metric>,
+        from: LocalDate,
+        today: LocalDate,
+        zone: ZoneId,
+    ): Map<LocalDate, MutableMap<String, JsonPrimitive>> {
+        val days = (today.toEpochDay() - from.toEpochDay() + 1).toInt()
         val values = sortedMapOf<LocalDate, MutableMap<String, JsonPrimitive>>()
         for (day in 0 until days) values[from.plusDays(day.toLong())] = mutableMapOf()
 
@@ -124,18 +178,7 @@ class HealthConnector(private val context: Context) {
                     values[day]?.put(Metric.Weight.key, JsonPrimitive(rounded(latest.weight.inKilograms)))
                 }
         }
-        return buildJsonObject {
-            put("from", from.toString())
-            put("to", today.toString())
-            putJsonObject("units") { metrics.forEach { put(it.key, it.unit) } }
-            putJsonArray("days") {
-                for ((day, row) in values) addJsonObject {
-                    put("date", day.toString())
-                    // Keep the requested metric order.
-                    metrics.forEach { metric -> row[metric.key]?.let { put(metric.key, it) } }
-                }
-            }
-        }
+        return values
     }
 
     private suspend fun <T : Record> read(type: KClass<T>, start: ZonedDateTime, end: ZonedDateTime): List<T> {

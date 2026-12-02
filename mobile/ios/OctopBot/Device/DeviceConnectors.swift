@@ -41,8 +41,8 @@ final class DeviceConnectors {
     @ObservationIgnored private let health = HKHealthStore()
     #endif
 
-    /// Health is built only with the `HEALTH_CONNECTOR` flag (off in 1.0.1): the App Store profile has no
-    /// HealthKit entitlement yet, so the app does not link HealthKit or show the Health switch.
+    /// Health is built only with the `HEALTH_CONNECTOR` flag (off in 1.0.1, back on with Chief's
+    /// check-ins): without it the app does not link HealthKit or show the Health switch.
     static var healthAvailable: Bool {
         #if HEALTH_CONNECTOR
         HKHealthStore.isHealthDataAvailable()
@@ -105,6 +105,8 @@ final class DeviceConnectors {
         guard on else {
             enabled.remove(capability)
             save()
+            // Health off also ends Chief's check-ins and deletes the copy on the server.
+            if capability == .health { await HealthSync.shared.setCheckIns(false) }
             return
         }
         let granted: Bool
@@ -184,7 +186,11 @@ final class DeviceConnectors {
         let names = (args["metrics"] as? [String]) ?? []
         let metrics = names.compactMap(HealthMetric.init(rawValue:))
         guard !metrics.isEmpty else { throw DeviceError("metrics must name at least one of: \(HealthMetric.allCases.map(\.rawValue).joined(separator: ", ")).") }
-        let days = min(max(DeviceArgs.int(args["days"]) ?? 7, 1), 30)
+        return try await healthSummary(metrics: metrics, days: min(max(DeviceArgs.int(args["days"]) ?? 7, 1), 30))
+    }
+
+    /// Daily values of `metrics` for the last `days` days, today included. HealthSync uploads these too.
+    func healthSummary(metrics: [HealthMetric], days: Int) async throws -> [String: Any] {
         let calendar = Calendar.current
         let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: .now))!
         let start = calendar.date(byAdding: .day, value: -days, to: end)!

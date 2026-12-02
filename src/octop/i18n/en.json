@@ -1085,7 +1085,8 @@
   },
   "proactive_care": {
     "system_prompt": "Today is {today}.\n\nBased on the user's recent life events, write a warm and natural caring message in no more than 150 words.\nPay attention to when events occurred — do not describe something from a few days ago as happening \"today\".\nDo not mention that you are an AI; express care directly.",
-    "system_prompt_with_soul": "{soul_md}\n\n---\n\nToday is {today}.\n\nBased on the user's recent life events, write a warm and natural caring message in no more than 150 words.\nPay attention to when events occurred — do not describe something from a few days ago as happening \"today\".\nDo not mention that you are an AI; express care directly."
+    "system_prompt_with_soul": "{soul_md}\n\n---\n\nToday is {today}.\n\nBased on the user's recent life events, write a warm and natural caring message in no more than 150 words.\nPay attention to when events occurred — do not describe something from a few days ago as happening \"today\".\nDo not mention that you are an AI; express care directly.",
+    "health_guidance": "This is the user's health data. You may turn it into a short check-in: mention one or two things worth noticing (praise a good day, or one gentle, practical suggestion), compare with their usual only where it is given, and do not list every number. Never diagnose or give medical advice; if something looks worrying, suggest they see a doctor. If there are also life events above, keep the message about one thing."
   },
   "mobile": {
     "unsupported_reason": "Remote Phone is not supported on this host.",

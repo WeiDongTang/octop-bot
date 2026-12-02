@@ -49,6 +49,17 @@ class CarePushRecord:
         )
 
 
+@dataclass(frozen=True)
+class CareMessage:
+    """One delivered care message (a push may span several episode rows)."""
+
+    agent_id: str
+    thread_id: str
+    message_id: str
+    text: str
+    pushed_at: int
+
+
 class CarePushRepo:
     """Data-access object for the care_push_records table."""
 
@@ -248,3 +259,29 @@ class CarePushRepo:
                 (agent_id, cutoff),
             ).fetchall()
         return {r[0] for r in rows}
+
+    def list_messages_for_user(
+        self, user_id: int, *, after: int, limit: int = 20
+    ) -> list[CareMessage]:
+        """Care messages pushed to *user_id*'s Bots after *after*, oldest first."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT c.agent_id, c.thread_id, c.message_id, MAX(c.care_text), "
+                "MAX(c.pushed_at) AS last_pushed FROM care_push_records c "
+                "JOIN agents a ON a.agent_id = c.agent_id "
+                "WHERE a.user_id = ? AND c.pushed_at > ? AND c.message_id IS NOT NULL "
+                "AND c.thread_id IS NOT NULL "
+                "GROUP BY c.agent_id, c.thread_id, c.message_id "
+                "ORDER BY last_pushed, c.message_id LIMIT ?",
+                (user_id, after, limit),
+            ).fetchall()
+        return [
+            CareMessage(
+                agent_id=str(row[0]),
+                thread_id=str(row[1]),
+                message_id=str(row[2]),
+                text=str(row[3] or ""),
+                pushed_at=int(row[4]),
+            )
+            for row in rows
+        ]

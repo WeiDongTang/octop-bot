@@ -307,6 +307,10 @@
     <string name="settings_device_health_unavailable">这台手机不支持 Health Connect，健康连接器无法开启。</string>
     <string name="settings_device_health_update">健康连接器需要 Health Connect。请先在应用商店安装或更新它，然后再试。</string>
     <string name="settings_device_health_install">获取 Health Connect</string>
+    <string name="settings_health_checkins">让 Chief 关心我的健康</string>
+    <string name="settings_health_checkins_title">让 Chief 主动关心你的健康？</string>
+    <string name="settings_health_checkins_consent">Octop Bot 会把你最近 14 天每天的汇总数据（步数、活动能量、锻炼分钟数、睡眠时长、平均心率和静息心率、体重）复制到这台服务器，并保持更新。Chief 的 AI 模型在给你写问候时会读取这些数据。除此之外不会上传别的内容。关掉这个开关，服务器上的这些数据就会被删除。</string>
+    <string name="settings_health_checkins_agree">同意</string>
     <string name="device_tool_health_summary">读取健康数据</string>
     <string name="device_tool_calendar_events">查看日历</string>
     <string name="device_tool_calendar_create">添加日程</string>
@@ -320,7 +324,7 @@
     <string name="device_add">添加</string>
     <string name="device_save">保存</string>
     <string name="health_rationale_title">Octop Bot 如何使用你的健康数据</string>
-    <string name="health_rationale_text">在“设置 → 设备连接器 → 健康”打开后，只有当 Bot 在聊天中需要时，Octop Bot 才会从 Health Connect 读取每天的汇总和平均值（步数、活动能量、锻炼分钟数、睡眠、心率、静息心率和体重）。这些数据会随这次聊天发送给回答你的模型，Octop Bot 不会另外保存。Octop Bot 从不写入健康数据。你随时可以关掉开关，或在 Health Connect 里撤销授权。</string>
+    <string name="health_rationale_text">在“设置 → 设备连接器 → 健康”打开后，只有当 Bot 在聊天中需要时，Octop Bot 才会从 Health Connect 读取每天的汇总和平均值（步数、活动能量、锻炼分钟数、睡眠、心率、静息心率和体重）。这些数据会随这次聊天发送给回答你的模型，Octop Bot 不会另外保存。如果你还打开了“让 Chief 关心我的健康”，最近 14 天每天的汇总数据会复制到你的 Octop Bot 服务器，Chief 的 AI 模型给你写问候时会读取它们，关掉这个开关就会删除。Octop Bot 从不写入健康数据。你随时可以关掉开关，或在 Health Connect 里撤销授权。</string>
     <string name="profile_entry">动态与资料库</string>
     <string name="profile_activity">动态</string>
     <string name="profile_library">资料库</string>

@@ -2142,6 +2142,150 @@
         }
       }
     },
+    "health.checkin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chief checks in on my health"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chief 关心我的健康"
+          }
+        }
+      }
+    },
+    "health.checkin.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies daily totals to your server"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把每日汇总同步到你的服务器"
+          }
+        }
+      }
+    },
+    "health.consent.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let Chief check in on your health?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让 Chief 关心你的健康？"
+          }
+        }
+      }
+    },
+    "health.consent.data": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily totals of the last 14 days: steps, active energy, exercise, sleep, average and resting heart rate, weight. Nothing else is uploaded."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 14 天的每日汇总：步数、活动能量、锻炼时长、睡眠、平均心率和静息心率、体重。不会上传其他数据。"
+          }
+        }
+      }
+    },
+    "health.consent.server %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They are stored on %@ and updated from time to time."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些数据保存在 %@，并会不时更新。"
+          }
+        }
+      }
+    },
+    "health.consent.model": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chief's AI model reads them when it writes you a check-in. Other Bots never see them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chief 给你写关心消息时，它使用的 AI 模型会读取这些数据；其他 Bot 看不到。"
+          }
+        }
+      }
+    },
+    "health.consent.off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn the switch off at any time to delete them from the server."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "随时关闭开关，服务器上的数据就会被删除。"
+          }
+        }
+      }
+    },
+    "health.consent.agree": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agree and turn on"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同意并开启"
+          }
+        }
+      }
+    },
+    "health.consent.cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
     "device.locale": {
       "localizations": {
         "en": {

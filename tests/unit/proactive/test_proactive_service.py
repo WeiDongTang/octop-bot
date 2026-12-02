@@ -554,3 +554,70 @@ async def test_locked_can_send_false_discards_without_persisting(
     agent.aappend_messages.assert_not_awaited()
     gateway._channel_manager.push_text.assert_not_awaited()
     assert care_push_repo.list_recent(agent_id) == []
+
+
+# ---------------------------------------------------------------------------
+# Health check-ins (Chief only, once per data day)
+# ---------------------------------------------------------------------------
+
+
+def _health_service(agent: MagicMock, care_push_repo: CarePushRepo, lookup) -> ProactiveCareService:
+    return ProactiveCareService(
+        gateway=_make_gateway(),
+        care_push_repo=care_push_repo,
+        agent_manager=_make_agent_manager(agent),
+        health_check_in=lookup,
+    )
+
+
+@pytest.mark.asyncio
+async def test_health_check_in_sends_without_memory(agent_id: str, care_push_repo: CarePushRepo):
+    from octop.infra.health.daily import HealthCheckIn
+
+    agent = _make_agent([], llm_response="昨天走得少，今天出去散散步吧")
+    agent.memory = None
+    check_in = HealthCheckIn(key="health:2026-12-01", context="Yesterday (2026-12-01): steps 2,000")
+    service = _health_service(agent, care_push_repo, lambda _aid, _now: check_in)
+
+    await service.run(agent_id, f"{agent_id}:wxwork:user123:dm")
+
+    llm = agent.model_factory.get.return_value
+    prompt = llm.ainvoke.await_args.args[0][1].content
+    assert "steps 2,000" in prompt
+    assert care_push_repo.list_pushed_episode_ids(agent_id) == {"health:2026-12-01"}
+
+
+@pytest.mark.asyncio
+async def test_health_check_in_once_per_day(agent_id: str, care_push_repo: CarePushRepo):
+    from octop.infra.health.daily import HealthCheckIn
+
+    care_push_repo.insert(
+        agent_id=agent_id,
+        session_key="s",
+        episode_ids=["health:2026-12-01"],
+        thread_id="t",
+        message_id="m",
+        care_text="earlier",
+    )
+    agent = _make_agent([])
+    check_in = HealthCheckIn(key="health:2026-12-01", context="Yesterday: steps 2,000")
+    service = _health_service(agent, care_push_repo, lambda _aid, _now: check_in)
+
+    await service.run(agent_id, f"{agent_id}:wxwork:user123:dm")
+
+    agent.model_factory.get.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_health_lookup_failure_falls_back_to_episodes(
+    agent_id: str, care_push_repo: CarePushRepo
+):
+    def broken(_aid: str, _now: datetime):
+        raise RuntimeError("db gone")
+
+    agent = _make_agent([_make_episode("ep1")])
+    service = _health_service(agent, care_push_repo, broken)
+
+    await service.run(agent_id, f"{agent_id}:wxwork:user123:dm")
+
+    assert care_push_repo.list_pushed_episode_ids(agent_id) == {"ep1"}
