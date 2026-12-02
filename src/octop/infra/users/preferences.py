@@ -28,7 +28,8 @@ BOT_MOTIONS = ("full", "reduced", "none")
 BOT_TEXT_SIZE_RANGE = (12, 20)
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
-# Keep in sync with dashboard/src/layouts/sidebarNav.tsx SIDEBAR_NAV_KEYS.
+# Keep in sync with dashboard/src/layouts/sidebarNav.tsx SIDEBAR_NAV_KEYS. "octop-bot" is
+# no longer an Octop-mode menu entry; it stays accepted because older clients still save it.
 SIDEBAR_NAV_KEYS = frozenset(
     {
         "chat",

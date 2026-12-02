@@ -364,7 +364,32 @@
   padding-block: 3px !important;
   border-block-end: none !important;
 }
+.historyLine {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  &:hover .historyDelete,
+  &:focus-within .historyDelete {
+    opacity: 1;
+  }
+}
+.historyDelete {
+  flex: none;
+  color: var(--fn-text-secondary) !important;
+  opacity: 0;
+  transition: opacity 0.15s;
+  &:hover {
+    color: var(--fn-color-error, #d4380d) !important;
+  }
+  @media (hover: none) {
+    opacity: 1;
+  }
+}
 .historyItem {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: stretch;

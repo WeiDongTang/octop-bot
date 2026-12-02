@@ -190,7 +190,10 @@
     "filterHistory": "筛选历史会话",
     "currentThread": "当前",
     "noHistory": "还没有历史私聊记录",
-    "noFilteredHistory": "没有找到匹配的会话"
+    "noFilteredHistory": "没有找到匹配的会话",
+    "deleteThread": "删除",
+    "deleteThreadNamed": "删除会话「{{title}}」",
+    "deleteThreadConfirm": "删除这个会话？聊天记录会一起删除，无法恢复。"
   },
   "botGuide": {
     "title": "新手引导",
