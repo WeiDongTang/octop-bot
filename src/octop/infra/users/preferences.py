@@ -19,7 +19,8 @@ PREFERENCES_KEY_TIMEZONE = "timezone"
 PREFERENCES_KEY_SIDEBAR_NAV = "sidebar_nav"
 PREFERENCES_KEY_ONBOARDING_COMPLETED = "onboarding_completed"
 
-# Keep in sync with dashboard/src/layouts/sidebarNav.tsx SIDEBAR_NAV_KEYS.
+# Keep in sync with dashboard/src/layouts/sidebarNav.tsx SIDEBAR_NAV_KEYS. "octop-bot" is
+# no longer an Octop-mode menu entry; it stays accepted because older clients still save it.
 SIDEBAR_NAV_KEYS = frozenset(
     {
         "chat",

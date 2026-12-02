@@ -36,7 +36,6 @@ describe("sidebarNavLayout", () => {
     const editor = editorFromCatalog(sections, null);
     expect(editor.ungrouped).toEqual([
       "chat",
-      "octop-bot",
       "experts",
       "tasks",
       "token-usage",
@@ -69,10 +68,7 @@ describe("sidebarNavLayout", () => {
       "settings",
       "control",
     ]);
-    expect(applied[0]?.items.map((item) => item.key)).toEqual([
-      "chat",
-      "octop-bot",
-    ]);
+    expect(applied[0]?.items.map((item) => item.key)).toEqual(["chat"]);
     expect(applied[1]?.title).toBe("配置");
     expect(applied[1]?.items.map((item) => item.key)).toEqual([
       "personalization",
@@ -80,12 +76,27 @@ describe("sidebarNavLayout", () => {
     expect(applied[2]?.groupKey).toBe("nav.control");
   });
 
+  it("keeps the Bot workspace out of the Octop sidebar, even from a saved layout", () => {
+    const saved = {
+      groups: [],
+      items: [{ key: "chat" }, { key: "octop-bot" }],
+    };
+    const keys = (sections: ReturnType<typeof catalog>) =>
+      sections.flatMap((section) => section.items.map((item) => item.key));
+    expect(keys(catalog())).not.toContain("octop-bot");
+    expect(keys(sectionsFromLayout(catalog(), saved))).not.toContain(
+      "octop-bot",
+    );
+    const editor = editorFromCatalog(catalog(), saved);
+    expect([...editor.ungrouped, ...editor.hidden]).not.toContain("octop-bot");
+  });
+
   it("sends keys missing from a saved layout to hidden", () => {
     const editor = editorFromCatalog(catalog(), {
       groups: [{ id: "settings" }],
       items: [{ key: "chat" }],
     });
-    expect(editor.ungrouped).toEqual(["chat", "octop-bot"]);
+    expect(editor.ungrouped).toEqual(["chat"]);
     expect(editor.hidden).toContain("experts");
     expect(editor.hidden).toContain("personalization");
     expect(
