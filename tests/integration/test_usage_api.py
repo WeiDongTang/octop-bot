@@ -779,3 +779,87 @@ def test_extract_usage_returns_none_when_absent() -> None:
     assert _extract_usage_from_chunk({"type": "token", "content": "hi"}) is None
     assert _extract_usage_from_chunk({"type": "state_snapshot", "data": {}}) is None
     assert _extract_usage_from_chunk(None) is None  # type: ignore[arg-type]
+
+
+# --- /api/usage/series -------------------------------------------------------
+
+
+async def test_repo_series_splits_and_fills_empty_buckets(env: Any) -> None:
+    _c, srv, _admin_auth, _alice_auth, ctx = env
+    repo = srv.services.usage_repo
+    day = 86_400
+    base = 1_790_000_000 - (1_790_000_000 % day)  # a UTC midnight
+    alice = ctx["alice_id"]
+    repo.record(
+        agent_id="agt-a", user_id=alice, model="m1", input_tokens=0, output_tokens=10, ts=base + 60
+    )
+    repo.record(
+        agent_id="agt-b",
+        user_id=alice,
+        model="m2",
+        input_tokens=0,
+        output_tokens=30,
+        ts=base + 2 * day + 60,
+    )
+    repo.record(
+        agent_id="agt-a",
+        user_id=alice,
+        model="m1",
+        input_tokens=0,
+        output_tokens=5,
+        source="cron",
+        ts=base + 2 * day + 120,
+    )
+    result = repo.series(start=base, end=base + 3 * day, bucket="day", split="agent", user_id=alice)
+    assert [p["total_tokens"] for p in result["points"]] == [10, 0, 35]
+    assert result["points"][2]["values"] == {"agt-b": 30, "agt-a": 5}
+    assert [k["key"] for k in result["keys"]] == ["agt-b", "agt-a"]
+    assert result["totals"]["total_tokens"] == 45
+
+    by_source = repo.series(
+        start=base, end=base + 3 * day, bucket="day", split="source", user_id=alice
+    )
+    assert {k["key"]: k["total_tokens"] for k in by_source["keys"]} == {"chat": 40, "cron": 5}
+
+
+async def test_series_endpoint_scopes_to_caller_and_compares_periods(env: Any) -> None:
+    c, srv, _admin_auth, alice_auth, ctx = env
+    repo = srv.services.usage_repo
+    now = int(time.time())
+    alice = ctx["alice_id"]
+    repo.record(
+        agent_id="agt-a", user_id=alice, model="m1", input_tokens=0, output_tokens=20, ts=now - 3600
+    )
+    # The previous seven days.
+    repo.record(
+        agent_id="agt-a",
+        user_id=alice,
+        model="m1",
+        input_tokens=0,
+        output_tokens=8,
+        ts=now - 9 * 86_400,
+    )
+    # Someone else's usage never shows up.
+    repo.record(
+        agent_id="x", user_id=1, model="m1", input_tokens=0, output_tokens=999, ts=now - 3600
+    )
+
+    r = await c.get("/api/usage/series?window=last_7d&split=agent", headers=alice_auth)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["totals"]["total_tokens"] == 20
+    assert body["previous"]["total_tokens"] == 8
+    assert body["keys"] == [
+        {"key": "agt-a", "label": "agt-a", "total_tokens": 20, "model_calls": 1}
+    ]
+    assert len(body["points"]) in (7, 8)
+    assert sum(p["total_tokens"] for p in body["points"]) == 20
+
+
+async def test_series_endpoint_rejects_bad_input(env: Any) -> None:
+    c, _srv, _admin_auth, alice_auth, _ctx = env
+    for query in ("bucket=minute", "split=user", "window=last_12m&bucket=hour"):
+        r = await c.get("/api/usage/series?" + query, headers=alice_auth)
+        assert r.status_code == 400, query
+    r = await c.get("/api/usage/series?as_user=1", headers=alice_auth)
+    assert r.status_code == 403

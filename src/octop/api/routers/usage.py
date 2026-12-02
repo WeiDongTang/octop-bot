@@ -4,6 +4,9 @@
   GET /api/usage/summary?as_user=N   → admin scope; another user's roll-up
   GET /api/usage/summary?agent_id=X  → scope to one agent (must be visible)
   GET /api/usage/export.xlsx         → Excel detail for the same scope
+  GET /api/usage/series              → tokens per hour/day/week/month, split by
+                                       Bot, model or purpose, plus the previous
+                                       period's totals
   GET /api/admin/usage/summary       → global roll-up (admin only)
   GET /api/admin/usage/export.xlsx   → Excel detail (admin only)
 
@@ -16,17 +19,20 @@ Query params:
 
 from __future__ import annotations
 
+import asyncio
 import re
 from io import BytesIO
 from typing import Any, cast
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 
 from octop.api.common.content_disposition import content_disposition
 from octop.api.common.usage_xlsx import build_usage_xlsx
 from octop.api.deps import current_user, get_server
 from octop.i18n import tr
+from octop.infra.db.repos.usage import resolve_usage_window
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.locale import normalize_locale, resolve_request_locale
 
@@ -310,6 +316,103 @@ async def user_export(
         agent_id=agent_id,
         window=window,
     )
+
+
+class UsageTotals(BaseModel):
+    input_tokens: int
+    cache_read_tokens: int
+    output_tokens: int
+    total_tokens: int
+    model_calls: int
+    turns: int = Field(..., description="Recorded turns (one row per reply).")
+    cache_hit_percent: int = Field(..., description="Cached share of input tokens, 0–100.")
+
+
+class UsageSeriesKey(BaseModel):
+    key: str = Field(..., description="Agent id, model id or purpose (chat, cron, side_chat…).")
+    label: str = Field(..., description="Display name: the Bot's name for agents, else the key.")
+    total_tokens: int
+    model_calls: int
+
+
+class UsageSeriesPoint(BaseModel):
+    key: str = Field(..., description="Bucket label in the server timezone, e.g. 2026-12-01.")
+    start: int = Field(..., description="Bucket start, unix seconds.")
+    total_tokens: int
+    model_calls: int
+    values: dict[str, int] = Field(
+        default_factory=dict, description="Tokens per split key inside this bucket."
+    )
+
+
+class UsageSeries(BaseModel):
+    window: str
+    range_start: int
+    range_end: int
+    bucket: str
+    split: str | None
+    timezone: str
+    totals: UsageTotals
+    previous: UsageTotals = Field(
+        ..., description="Totals for the same length of time just before ``range_start``."
+    )
+    keys: list[UsageSeriesKey] = Field(..., description="Split values ranked by tokens.")
+    points: list[UsageSeriesPoint] = Field(..., description="Every bucket, empty ones included.")
+
+
+@router.get(
+    "/usage/series",
+    summary="Usage over time",
+    description=(
+        "Tokens and model calls per hour, day, week or month in the server timezone, "
+        "optionally split by Bot (`agent`), model or purpose (`source`), with the "
+        "previous period's totals for comparison. Scoped to the caller; admins may "
+        "pass `as_user`. Ranges may hold at most 400 buckets."
+    ),
+    response_model=UsageSeries,
+)
+async def user_series(
+    window: str = Query(
+        "last_30d",
+        description="Same windows as /usage/summary, plus last_24h, last_12w, last_53w and last_12m.",
+    ),
+    bucket: str = Query("day", description="hour | day | week | month"),
+    split: str | None = Query(None, description="agent | model | source"),
+    agent_id: str | None = None,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    user_id = _resolve_user_scope(user=user, as_user=as_user, server=server)
+    _assert_agent_exists(server, agent_id)
+    timezone = _server_timezone(server)
+    repo = server.services.usage_repo
+
+    def load() -> dict[str, Any]:
+        start, end = resolve_usage_window(window, timezone=timezone)
+        payload: dict[str, Any] = repo.series(
+            start=start,
+            end=end,
+            bucket=bucket,
+            split=split,
+            user_id=user_id,
+            agent_id=agent_id,
+            timezone=timezone,
+        )
+        payload["previous"] = repo.totals_between(
+            start=start - (end - start), end=start, user_id=user_id, agent_id=agent_id
+        )
+        names = _agent_name_map(server) if split == "agent" else {}
+        payload["keys"] = [
+            {**key, "label": names.get(key["key"], key["key"])} for key in payload["keys"]
+        ]
+        payload["window"] = window
+        return payload
+
+    try:
+        return await asyncio.to_thread(load)
+    except ValueError as exc:
+        raise OctopError(ErrorCode.INTERNAL_ERROR, str(exc), status=400) from exc
 
 
 # --- admin --------------------------------------------------------------

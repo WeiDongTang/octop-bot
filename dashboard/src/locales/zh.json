@@ -9750,7 +9750,50 @@
       "more": "更多外观选项（主题、强调色、字号、疏密、消息布局、动效）正在开发中。"
     },
     "usage": {
-      "description": "积分余额和最近 30 天各 Bot、各模型的用量。"
+      "noComparison": "上一周期没有数据",
+      "flat": "与上一周期持平",
+      "vsPrevious": "比上一周期",
+      "points": " 个百分点",
+      "sources": {
+        "chat": "聊天",
+        "cron": "定时任务",
+        "side_chat": "顺手问",
+        "ask_agent": "Bot 互相咨询",
+        "portal": "门户",
+        "other": "其他"
+      },
+      "other": "其他",
+      "ranges": {
+        "24h": "24 小时",
+        "7d": "7 天",
+        "30d": "30 天",
+        "12w": "12 周",
+        "12m": "12 个月",
+        "custom": "自定义"
+      },
+      "export": "导出",
+      "focus": "只看 {{name}}",
+      "clearFocus": "查看全部 Bot",
+      "loadFailed": "没读到用量数据",
+      "balance": "积分余额",
+      "output": "输出 Token",
+      "cacheHit": "缓存命中",
+      "trend": "用量趋势",
+      "split": {
+        "agent": "按 Bot",
+        "model": "按模型",
+        "source": "按用途"
+      },
+      "empty": "这段时间还没有用量",
+      "chartLabel": "每个时间段的 Token 用量，按所选方式堆叠",
+      "byBot": "Bot 排行",
+      "byModel": "模型排行",
+      "bySource": "用途",
+      "focusHint": "只看这个 Bot 的用量",
+      "activity": "过去一年的活跃度",
+      "activityHint": "每格一天，颜色越深用得越多",
+      "activityLabel": "过去 53 周每天的 Token 用量",
+      "note": "按服务器时区统计。积分余额来自灵策智算账户；本机模型和自带 Key 不扣积分，只计 Token。"
     },
     "general": {
       "description": "语言、界面模式、通知和这台电脑上的隐私设置。"

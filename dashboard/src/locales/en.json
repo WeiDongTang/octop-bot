@@ -9750,7 +9750,50 @@
       "more": "More appearance options (themes, accent color, text size, density, message layout, motion) are on the way."
     },
     "usage": {
-      "description": "Your credit balance and the last 30 days of usage by Bot and by model."
+      "noComparison": "No data in the previous period",
+      "flat": "Same as the previous period",
+      "vsPrevious": "vs previous period",
+      "points": " pts",
+      "sources": {
+        "chat": "Chat",
+        "cron": "Scheduled tasks",
+        "side_chat": "Quick questions",
+        "ask_agent": "Bots asking Bots",
+        "portal": "Portal",
+        "other": "Other"
+      },
+      "other": "Other",
+      "ranges": {
+        "24h": "24 hours",
+        "7d": "7 days",
+        "30d": "30 days",
+        "12w": "12 weeks",
+        "12m": "12 months",
+        "custom": "Custom"
+      },
+      "export": "Export",
+      "focus": "Only {{name}}",
+      "clearFocus": "Show all Bots",
+      "loadFailed": "Couldn't load usage",
+      "balance": "Credit balance",
+      "output": "Output tokens",
+      "cacheHit": "Cache hits",
+      "trend": "Usage over time",
+      "split": {
+        "agent": "By Bot",
+        "model": "By model",
+        "source": "By purpose"
+      },
+      "empty": "No usage in this period yet",
+      "chartLabel": "Tokens per period, stacked by the chosen split",
+      "byBot": "Top Bots",
+      "byModel": "Top models",
+      "bySource": "Purpose",
+      "focusHint": "Show only this Bot's usage",
+      "activity": "Activity over the past year",
+      "activityHint": "One square per day; darker means more use",
+      "activityLabel": "Tokens used each day over the past 53 weeks",
+      "note": "Counted in the server timezone. The credit balance comes from your Lynxce account; local models and your own API keys use no credits, only tokens."
     },
     "general": {
       "description": "Language, interface mode, notifications and privacy on this computer."

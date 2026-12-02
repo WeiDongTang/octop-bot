@@ -68,3 +68,55 @@ def test_resolve_range_inclusive_days() -> None:
 def test_resolve_range_inverted_raises() -> None:
     with pytest.raises(ValueError, match="invalid usage window"):
         resolve_usage_window("range:2026-09-08:2026-09-07", timezone=TZ)
+
+
+# --- series buckets ----------------------------------------------------------
+
+
+def test_rolling_windows_cover_their_length() -> None:
+    now = _ts(2026, 12, 2, 12)
+    for window, days in (("last_24h", 1), ("last_12w", 84), ("last_53w", 371), ("last_12m", 365)):
+        start, end = resolve_usage_window(window, timezone=TZ, now=now)
+        assert end - 1 - start == days * 86_400
+
+
+def test_day_buckets_follow_the_server_timezone_and_fill_gaps() -> None:
+    from octop.infra.db.repos.usage import series_bucket_keys
+
+    # 23:30 on Dec 1 Shanghai is still Dec 1 locally, though Dec 1 15:30 UTC.
+    keys = series_bucket_keys(_ts(2026, 12, 1, 23, 30), _ts(2026, 12, 4, 1), "day", TZ)
+    assert [k for k, _ in keys] == ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]
+    assert keys[1][1] == _ts(2026, 12, 2)
+
+
+def test_week_buckets_start_on_monday_and_months_roll_the_year() -> None:
+    from octop.infra.db.repos.usage import series_bucket_keys
+
+    # 2026-12-02 is a Wednesday.
+    weeks = series_bucket_keys(_ts(2026, 12, 2), _ts(2026, 12, 15), "week", TZ)
+    assert [k for k, _ in weeks] == ["2026-11-30", "2026-12-07", "2026-12-14"]
+    months = series_bucket_keys(_ts(2026, 11, 20), _ts(2027, 2, 1), "month", TZ)
+    assert [k for k, _ in months] == ["2026-11", "2026-12", "2027-01"]
+
+
+def test_hour_buckets_neither_skip_nor_repeat_across_dst() -> None:
+    from octop.infra.db.repos.usage import series_bucket_keys
+
+    ny = ZoneInfo("America/New_York")
+    start = int(datetime(2026, 11, 1, 0, tzinfo=ny).timestamp())
+    keys = series_bucket_keys(start, start + 4 * 3600, "hour", "America/New_York")
+    # 01:00 happens twice that night; it is one bucket, and every hour is there.
+    assert [k for k, _ in keys] == [
+        "2026-11-01 00:00",
+        "2026-11-01 01:00",
+        "2026-11-01 02:00",
+    ]
+
+
+def test_series_rejects_unknown_buckets_and_too_many_points() -> None:
+    from octop.infra.db.repos.usage import series_bucket_keys
+
+    with pytest.raises(ValueError):
+        series_bucket_keys(0, 3600, "minute", TZ)
+    with pytest.raises(ValueError):
+        series_bucket_keys(_ts(2026, 1, 1), _ts(2026, 3, 1), "hour", TZ)

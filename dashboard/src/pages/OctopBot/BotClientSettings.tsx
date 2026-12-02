@@ -41,6 +41,7 @@ import SettingsNav from "./settings/SettingsNav";
 import SettingsOverview from "./settings/SettingsOverview";
 import SettingsPalette from "./settings/SettingsPalette";
 import SettingsTabs from "./settings/SettingsTabs";
+import SettingsUsage from "./settings/SettingsUsage";
 import {
   isTabbedSection,
   legacySection,
@@ -63,11 +64,7 @@ import {
   signOutBotClient,
   useLanguage,
 } from "./AccountMenu";
-import {
-  CreditsPanel,
-  LYNXCE_ACCOUNT_SITE,
-  useRecharge,
-} from "./CreditsWidgets";
+import { LYNXCE_ACCOUNT_SITE, useRecharge } from "./CreditsWidgets";
 import BotAboutPanel from "./BotAboutPanel";
 import { formatCredits, useLynxceCredits } from "./useLynxceCredits";
 import { useBotServerInfo } from "./useBotServerInfo";
@@ -405,13 +402,7 @@ export default function BotClientSettings() {
                   </p>
                 </div>
               ) : section === "usage" ? (
-                <div className={`${settings.page} ${settings.wide}`}>
-                  <h2>{t("botSettings.sections.usage")}</h2>
-                  <p className={settings.description}>
-                    {t("botSettings.usage.description")}
-                  </p>
-                  <CreditsPanel />
-                </div>
+                <SettingsUsage />
               ) : section === "general" ? (
                 <div className={settings.page}>
                   <h2>{t("botSettings.sections.general")}</h2>
