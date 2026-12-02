@@ -9679,7 +9679,9 @@
       "plugins": "Plugins",
       "acp": "ACP",
       "knowledge": "Knowledge bases",
-      "memory": "Memory"
+      "memory": "Memory",
+      "builtin": "Built-in tools",
+      "secrets": "Secrets"
     },
     "needsAttention": "Needs attention",
     "searchPlaceholder": "Search settings",
@@ -9876,6 +9878,17 @@
       "noneConnected": "Nothing connected yet",
       "backToCatalog": "Back to connectors",
       "saveFailed": "Couldn't save that"
+    },
+    "tools": {
+      "setFor": "Set for",
+      "groupCount": "{{on}} / {{total}} on",
+      "groupSwitch": "Whole group: {{group}}",
+      "required": "Bots need this tool to work",
+      "noBots": "No Bots yet",
+      "hitlTitle": "Ask me first",
+      "hitlBody": "Which actions need your approval first (sending messages, deleting files…) is set under Security in local administration.",
+      "hitlAdminOnly": "Which actions need your approval first is set by an administrator in the security settings.",
+      "hitlOpen": "Open security settings"
     }
   }
 }

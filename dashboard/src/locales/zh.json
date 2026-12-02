@@ -9679,7 +9679,9 @@
       "plugins": "插件",
       "acp": "ACP",
       "knowledge": "知识库",
-      "memory": "记忆"
+      "memory": "记忆",
+      "builtin": "内置工具",
+      "secrets": "密钥"
     },
     "needsAttention": "需要处理",
     "searchPlaceholder": "搜索设置",
@@ -9876,6 +9878,17 @@
       "noneConnected": "还没有连接这个服务",
       "backToCatalog": "返回连接器",
       "saveFailed": "没保存成功"
+    },
+    "tools": {
+      "setFor": "设置给",
+      "groupCount": "{{on}} / {{total}} 已开启",
+      "groupSwitch": "整组开关：{{group}}",
+      "required": "这个工具必须开着，Bot 才能正常工作",
+      "noBots": "还没有 Bot",
+      "hitlTitle": "执行前先问我",
+      "hitlBody": "哪些操作要先经你同意（发消息、删文件等）在本机管理的「安全」里设置。",
+      "hitlAdminOnly": "哪些操作要先经你同意，由管理员在安全设置里统一配置。",
+      "hitlOpen": "打开安全设置"
     }
   }
 }

@@ -220,6 +220,9 @@ describe("Bot client capabilities in the settings centre", () => {
     fireEvent.click(
       nav().getByRole("button", { name: "botSettings.sections.tools" }),
     );
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "botSettings.tabs.skills" }),
+    );
     expect(
       await screen.findByText("agentSelector.teamNeedsExpert"),
     ).toBeVisible();

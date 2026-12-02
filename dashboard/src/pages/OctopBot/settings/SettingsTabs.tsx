@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Button, Empty, Spin } from "antd";
 import { ExternalLink, Smartphone } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -12,8 +12,11 @@ import { CapabilityPage } from "../BotCapabilities";
 import { BotCharacter, GroupCharacter } from "../BotCharacter";
 import { OCTOP_BOT_SITE } from "../botWebsite";
 import SettingsConnectors from "./SettingsConnectors";
+import SettingsBuiltinTools from "./SettingsBuiltinTools";
 import { tabCapability, type SettingsTab } from "./settingsModel";
 import styles from "./SettingsCenter.module.less";
+
+const EnvironmentsPage = lazy(() => import("../../Settings/Environments"));
 
 /** Bots and group chats, each opening its conversation. */
 function TeamMembers() {
@@ -173,6 +176,14 @@ export default function SettingsTabs({
       <div className={styles.tabBody} role="tabpanel">
         {current === "connectors" ? (
           <SettingsConnectors />
+        ) : current === "builtin" ? (
+          <SettingsBuiltinTools />
+        ) : current === "secrets" ? (
+          <div className={styles.embedPad}>
+            <Suspense fallback={<Spin className={styles.center} />}>
+              <EnvironmentsPage />
+            </Suspense>
+          </div>
         ) : capability ? (
           <CapabilityPage key={capability} section={capability} />
         ) : current === "members" ? (

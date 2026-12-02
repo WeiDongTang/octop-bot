@@ -13,7 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { PermissionHolder } from "../../../utils/permissions";
-import { canAccessPath } from "../../../utils/permissions";
+import { canAccessPath, userCan } from "../../../utils/permissions";
 import {
   BOT_CAPABILITY_UPSTREAM,
   BOT_SETTINGS_TABS,
@@ -87,6 +87,11 @@ export function visibleTabs(
 ): SettingsTab[] {
   return BOT_SETTINGS_TABS[section].filter((tab) => {
     if (tab === "acp" && scope.cloudTenant) return false;
+    if (tab === "builtin")
+      return canAccessPath(scope.user, "/personalization/tools");
+    // Global environment variables are the host's, never a cloud tenant's.
+    if (tab === "secrets")
+      return !scope.cloudTenant && userCan(scope.user, "envs");
     const capability = tabCapability(tab);
     return (
       !capability ||
@@ -199,6 +204,9 @@ export const SECTION_KEYWORDS: Record<BotSettingsSection, string> = {
 
 export const TAB_KEYWORDS: Record<SettingsTab, string> = {
   members: "bots members 成员",
+  builtin:
+    "built-in tools web search browser files 内置 工具 联网 搜索 浏览器 文件",
+  secrets: "secrets keys env environment variables 密钥 环境变量 key",
   tasks: "cron schedule scheduled tasks 定时 任务",
   connectors: "connectors mcp oauth 连接器 notion github 腾讯文档",
   channels: "im channels wechat feishu dingtalk telegram 渠道 微信 飞书 钉钉",

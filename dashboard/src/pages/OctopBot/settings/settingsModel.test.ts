@@ -11,12 +11,16 @@ const admin = { role: "admin", permissions: [] };
 describe("settings centre model", () => {
   it("shows every tab to an admin, but no ACP to a cloud tenant", () => {
     expect(visibleTabs("tools", { user: admin, cloudTenant: false })).toEqual([
+      "builtin",
       "skills",
       "skill-packages",
       "plugins",
       "acp",
+      "secrets",
     ]);
+    // A cloud tenant never sees the host's ACP runners or environment variables.
     expect(visibleTabs("tools", { user: admin, cloudTenant: true })).toEqual([
+      "builtin",
       "skills",
       "skill-packages",
       "plugins",
