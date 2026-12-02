@@ -130,7 +130,7 @@ def desktop(tmp_path, monkeypatch):
         services=services,
         user_manager=SimpleNamespace(
             get_by_id=services.user_repo.get,
-            revoke_sessions=services.user_repo.bump_session_version,
+            revoke_sessions=lambda user_id, **_: services.user_repo.bump_session_version(user_id),
         ),
         app_runtime=SimpleNamespace(agent_registry=SimpleNamespace(reload=AsyncMock())),
     )
