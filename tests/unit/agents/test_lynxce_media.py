@@ -331,11 +331,13 @@ def test_chat_model_calls_carry_the_bot_id() -> None:
         assert model.provider(None).headers == {"X-Lynxce-App": "octopbot"}
 
 
+@pytest.mark.parametrize("cloud", [True, False], ids=["cloud", "desktop"])
 @pytest.mark.parametrize("source", ["octop_bot_group/octop-bot", "dashboard/octop-ws", "feishu"])
-def test_cloud_auto_answers_directly_unless_reasoning_is_explicit(source: str) -> None:
-    from octop.infra.agents.providers.lynxce import CloudAccountModel
+def test_auto_answers_directly_unless_reasoning_is_explicit(source: str, cloud: bool) -> None:
+    from octop.infra.agents.providers.lynxce import AccountModel, CloudAccountModel
 
-    model = CloudAccountModel(1, "conn", "tencent/auto")
+    kind = CloudAccountModel if cloud else AccountModel
+    model = kind(1, "conn", "tencent/auto")
     request = {"source": source}
     key = "octop_reasoning_overrides"
     assert model.request(request)["configurable"][key] == {
@@ -345,7 +347,7 @@ def test_cloud_auto_answers_directly_unless_reasoning_is_explicit(source: str) -
     assert (
         model.request({**request, "configurable": {key: explicit}})["configurable"][key] == explicit
     )
-    assert key not in CloudAccountModel(1, "conn", "other").request(request)["configurable"]
+    assert key not in kind(1, "conn", "other").request(request)["configurable"]
 
 
 def test_final_media_receipt_preserves_followups_and_compound_tasks() -> None:
