@@ -1,0 +1,74 @@
+// The Octop Bot client's chosen look, keyed off html attributes set by
+// applyBotLook(). Colours mirror THEME_PALETTES in appearance.ts.
+.palette(@paper, @rail, @line, @ink, @muted, @incoming, @outgoing, @outgoingInk, @card) {
+  --bot-theme-paper: @paper;
+  --bot-theme-rail: @rail;
+  --bot-theme-line: @line;
+  --bot-theme-ink: @ink;
+  --bot-theme-muted: @muted;
+  --bot-theme-incoming: @incoming;
+  --bot-theme-outgoing: @outgoing;
+  --bot-theme-outgoing-ink: @outgoingInk;
+  --bot-theme-card: @card;
+  --bot-theme-accent: @outgoing;
+  // Shared surfaces (settings, dialogs, menus) follow the theme too.
+  --fn-bg-container: @card;
+  --fn-bg-elevated: @card;
+  --fn-bg-layout: @paper;
+  --fn-bg-page: @paper;
+  --fn-bg-sidebar: @rail;
+  --fn-bg-modal: @card;
+  --fn-text-primary: @ink;
+  --fn-text-secondary: @muted;
+  --fn-border-primary: @line;
+  --fn-border-secondary: @line;
+}
+
+:global {
+  html[data-bot-client][data-bot-theme="paper"] {
+    .palette(#f7f3ea, #efe9dc, #e2d9c6, #2b2620, #7c7264, #ede5d5, #3b3128, #fbf7ef, #fffdf8);
+  }
+  html[data-bot-client][data-bot-theme="paper"][data-theme="dark"] {
+    .palette(#1d1a16, #221f1a, #36302a, #efe7da, #a39884, #2b2620, #efe7da, #1d1a16, #26221c);
+  }
+  html[data-bot-client][data-bot-theme="ink"] {
+    .palette(#ffffff, #f4f4f4, #d9d9d9, #000000, #555555, #efefef, #000000, #ffffff, #ffffff);
+  }
+  html[data-bot-client][data-bot-theme="ink"][data-theme="dark"] {
+    .palette(#000000, #0b0b0b, #333333, #ffffff, #a6a6a6, #1a1a1a, #ffffff, #000000, #101010);
+  }
+  html[data-bot-client][data-bot-theme="midnight"] {
+    .palette(#f5f7fb, #eceff6, #dce2ed, #1b2333, #66718a, #e8ecf5, #24324f, #f5f7fb, #ffffff);
+  }
+  html[data-bot-client][data-bot-theme="midnight"][data-theme="dark"] {
+    .palette(#0f1422, #141a2b, #252e45, #e6ebf5, #8d98ae, #1b2235, #c9d6f5, #0f1422, #161d30);
+  }
+
+  // A chosen accent wins over the theme's ink for buttons, links and focus.
+  // Repeated attribute: outranks the dark-mode neutral brand in index.module.less.
+  html[data-bot-client][data-bot-accent][data-bot-accent][data-bot-accent] {
+    --bot-theme-accent: var(--bot-user-accent);
+    --fn-color-brand: var(--bot-user-accent);
+    --fn-text-brand: var(--bot-user-accent);
+    --fn-color-brand-hover: var(--bot-user-accent);
+    --fn-border-focus: var(--bot-user-accent);
+  }
+
+  html[data-bot-client][data-bot-thinking="hidden"]
+    [data-process-step="thinking"] {
+    display: none;
+  }
+
+  // Reduced: Bot characters stop their idle and working animations.
+  html[data-bot-client][data-bot-motion="reduced"] [data-bot-avatar] * {
+    animation: none !important;
+  }
+  // None: nothing on the page animates or transitions.
+  html[data-bot-client][data-bot-motion="none"] *,
+  html[data-bot-client][data-bot-motion="none"] *::before,
+  html[data-bot-client][data-bot-motion="none"] *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -19,6 +19,11 @@ from octop.infra.connectors.catalog import (
 )
 from octop.infra.connectors.custom_mcp import validate_mcp_http_url
 from octop.infra.connectors.mail_servers import resolve_mail_servers
+from octop.infra.connectors.tool_policy import (
+    read_off_for_agents,
+    read_read_only_tools,
+    restrict_spec,
+)
 from octop.infra.utils.ulid import new_ulid
 
 # MCP Streamable HTTP transport (Notion, etc.) requires both content types.
@@ -676,6 +681,20 @@ def _redact_mcp_configs_for_log(configs: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _instance_config(inst: Any) -> dict[str, Any]:
+    """``connectors.config_json`` as a dict (empty when unset or unreadable)."""
+    import json
+
+    raw = getattr(inst, "config_json", None)
+    if not raw:
+        return {}
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
 def _iter_active_connectors(
     svc: Any,
     connector_repo: Any,
@@ -721,6 +740,11 @@ def build_mcp_server_configs_for_user(
             len(connector_repo.list_visible(user_id)),
         )
     for inst, entry, creds in _iter_active_connectors(svc, connector_repo, user_id):
+        policy = _instance_config(inst)
+        if agent_id in read_off_for_agents(policy):
+            if log:
+                logger.info("  skip %s (%s): off for this agent", inst.mcp_server_name, inst.kind)
+            continue
         try:
             if is_inprocess_gateway(entry):
                 # Name-only placeholder: harness skips specs without ``transport``;
@@ -733,11 +757,14 @@ def build_mcp_server_configs_for_user(
                         inst.kind,
                     )
                 continue
-            configs[inst.mcp_server_name] = build_http_mcp_spec(
-                entry=entry,
-                instance_id=inst.instance_id,
-                creds=creds,
-                config=config,
+            configs[inst.mcp_server_name] = restrict_spec(
+                build_http_mcp_spec(
+                    entry=entry,
+                    instance_id=inst.instance_id,
+                    creds=creds,
+                    config=config,
+                ),
+                read_read_only_tools(policy),
             )
             if log:
                 logger.info(

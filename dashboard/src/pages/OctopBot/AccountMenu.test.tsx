@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { lynxceWalletApi } from "../../api/modules/lynxceWallet";
 import AccountMenu from "./AccountMenu";
@@ -10,7 +10,11 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
 vi.mock("../../hooks/useCurrentUser", () => ({
-  useCurrentUser: () => ({ username: "member", display_name: "Member" }),
+  useCurrentUser: () => ({
+    username: "member",
+    display_name: "Member",
+    role: "admin",
+  }),
 }));
 vi.mock("./useLynxceCredits", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./useLynxceCredits")>()),
@@ -22,7 +26,6 @@ vi.mock("./useLynxceCredits", async (importOriginal) => ({
 
 it.each([
   ["botCredits.recharge", "recharge", "pricing.html", "ticket", "button"],
-  ["botCredits.menu", "recharge", "pricing.html", "ticket", "menuitem"],
   [
     "botClient.menu.accountCenter",
     "account",
@@ -157,4 +160,50 @@ it("opens the website sign-in from a self-hosted workspace without a cloud walle
     edition.mockRestore();
     popup.mockRestore();
   }
+});
+
+it("goes straight to the main settings places and classic Agent mode", async () => {
+  const assign = vi.fn();
+  vi.spyOn(window, "location", "get").mockReturnValue({
+    ...window.location,
+    assign,
+  });
+  function Where() {
+    const { pathname } = useLocation();
+    return <output>{pathname}</output>;
+  }
+  render(
+    <MemoryRouter initialEntries={["/octop-bot/bots/writer"]}>
+      <AccountMenu />
+      <Where />
+    </MemoryRouter>,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: /botClient.menu.settings/ }),
+  );
+  const items = (await screen.findAllByRole("menuitem")).map(
+    (item) => item.textContent,
+  );
+  expect(items.slice(0, 5)).toEqual([
+    "botSettings.sections.usage",
+    "botSettings.sections.models",
+    "botSettings.tabs.connectors",
+    "botSettings.tabs.tasks",
+    expect.stringContaining("botClient.menu.settings"),
+  ]);
+  fireEvent.click(
+    screen.getByRole("menuitem", { name: "botSettings.tabs.connectors" }),
+  );
+  expect(
+    await screen.findByText("/octop-bot/settings/connect/connectors"),
+  ).toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole("button", { name: /botClient.menu.settings/ }),
+  );
+  fireEvent.click(
+    await screen.findByRole("menuitem", { name: "surfaceMode.classic" }),
+  );
+  expect(localStorage.getItem("octop:surface-mode")).toBe("classic");
+  expect(assign).toHaveBeenCalledWith("/chat");
+  localStorage.clear();
 });

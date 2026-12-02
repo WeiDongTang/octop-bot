@@ -61,8 +61,61 @@ const UPSTREAM_ALIASES: Record<string, BotCapabilitySection> = {
   "/cron-jobs": "tasks",
 };
 
+/**
+ * The settings centre: one panel for account, models, connections, tools and
+ * the rest. ``section`` is a left-nav entry, ``tab`` a tab inside it.
+ */
+export const BOT_SETTINGS_SECTIONS = [
+  "overview",
+  "account",
+  "general",
+  "appearance",
+  "models",
+  "team",
+  "connect",
+  "tools",
+  "knowledge",
+  "usage",
+  "about",
+] as const;
+export type BotSettingsSection = (typeof BOT_SETTINGS_SECTIONS)[number];
+
+/** Tabs of the sections that have them, in display order. */
+export const BOT_SETTINGS_TABS = {
+  team: ["members", "tasks"],
+  connect: ["connectors", "channels", "phone", "api"],
+  tools: ["builtin", "skills", "skill-packages", "plugins", "acp", "secrets"],
+  knowledge: ["knowledge", "memory"],
+} as const satisfies Partial<Record<BotSettingsSection, readonly string[]>>;
+
+/** Where each former capability page now lives in the settings centre. */
+export const BOT_CAPABILITY_SETTINGS: Record<
+  BotCapabilitySection,
+  readonly [BotSettingsSection, string]
+> = {
+  connectors: ["connect", "connectors"],
+  channels: ["connect", "channels"],
+  skills: ["tools", "skills"],
+  "skill-packages": ["tools", "skill-packages"],
+  plugins: ["tools", "plugins"],
+  acp: ["tools", "acp"],
+  knowledge: ["knowledge", "knowledge"],
+  memory: ["knowledge", "memory"],
+  tasks: ["team", "tasks"],
+};
+
+export function botSettingsPath(
+  section?: BotSettingsSection,
+  tab?: string,
+): string {
+  if (!section) return BOT_SETTINGS;
+  return BOT_SETTINGS + "/" + section + (tab ? "/" + tab : "");
+}
+
+/** A capability's page, now a tab of the settings centre. */
 export function botCapabilityPath(section?: BotCapabilitySection): string {
-  return section ? BOT_CAPABILITIES + "/" + section : BOT_CAPABILITIES;
+  if (!section) return botSettingsPath("connect");
+  return botSettingsPath(...BOT_CAPABILITY_SETTINGS[section]);
 }
 
 /** The capability section an upstream dashboard path opens, if any. */
@@ -73,20 +126,47 @@ export function botCapabilityForPath(
 }
 
 const CAPABILITY_PATH = new RegExp(
-  `^${BOT_CAPABILITIES}(?:/(?:${BOT_CAPABILITY_SECTIONS.join("|")}))?/?$`,
+  `^${BOT_CAPABILITIES}(?:/(${BOT_CAPABILITY_SECTIONS.join("|")}))?/?$`,
 );
+
+const SETTINGS_PATH = new RegExp(
+  `^${BOT_SETTINGS}(?:/(${BOT_SETTINGS_SECTIONS.join(
+    "|",
+  )})(?:/([a-z-]+))?)?/?$`,
+);
+
+/** A valid settings path, or null: unknown sections and tabs never match. */
+export function parseBotSettingsPath(
+  path: string,
+): { section?: BotSettingsSection; tab?: string } | null {
+  const match = SETTINGS_PATH.exec(path);
+  if (!match) return null;
+  const section = match[1] as BotSettingsSection | undefined;
+  const tab = match[2];
+  if (tab) {
+    const tabs = (BOT_SETTINGS_TABS as Record<string, readonly string[]>)[
+      section ?? ""
+    ];
+    if (!tabs?.includes(tab)) return null;
+  }
+  return { section, tab };
+}
 
 export function botGuideSeenKey(userId: number) {
   return `octop.bot.guide.seen.${userId}`;
 }
 
 export function botClientDestination(path: string): string {
-  if (CAPABILITY_PATH.test(path)) return path;
+  const legacy = CAPABILITY_PATH.exec(path);
+  if (legacy)
+    return botCapabilityPath(legacy[1] as BotCapabilitySection | undefined);
   const capability = botCapabilityForPath(path);
   if (capability) return botCapabilityPath(capability);
-  if (path.replace(/\/$/, "") === "/admin/models") return BOT_SETTINGS;
+  if (path.replace(/\/$/, "") === "/admin/models")
+    return botSettingsPath("models");
+  if (parseBotSettingsPath(path)) return path.replace(/(.)\/$/, "$1");
   if (
-    /^\/octop-bot(?:\/settings|\/cloud|\/guide|\/market(?:\/[a-z0-9-]+(?:\/import)?)?|\/bots\/[^/?#\\]+(?:\/[^/?#\\]+)?|\/groups\/[^/?#\\]+)?\/?$/.test(
+    /^\/octop-bot(?:\/cloud|\/guide|\/market(?:\/[a-z0-9-]+(?:\/import)?)?|\/bots\/[^/?#\\]+(?:\/[^/?#\\]+)?|\/groups\/[^/?#\\]+)?\/?$/.test(
       path,
     )
   )

@@ -403,7 +403,7 @@ describe("activity from the standalone Bot profile", () => {
     );
     expect(
       await screen.findByText(
-        "/octop-bot/capabilities/skills?bot=writer from /octop-bot/bots/writer/thread-2",
+        "/octop-bot/settings/tools/skills?bot=writer from /octop-bot/bots/writer/thread-2",
       ),
     ).toBeInTheDocument();
   });

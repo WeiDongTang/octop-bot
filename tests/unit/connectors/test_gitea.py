@@ -86,7 +86,7 @@ def test_catalog_localizes_fields_and_marks_token_secret() -> None:
     assert entry is not None
     assert (entry.auth_kind, entry.category, entry.mcp_mode) == (
         "custom_fields",
-        "professional",
+        "developer",
         "gateway",
     )
     zh = catalog_entry_to_dict(entry, locale="zh")

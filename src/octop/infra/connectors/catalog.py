@@ -29,6 +29,9 @@ ConnectorCategory = Literal[
     "productivity",
     "media",
     "professional",
+    "developer",
+    "design",
+    "business",
     "self_hosted",
 ]
 ConnectorPhase = Literal["available", "coming_soon"]

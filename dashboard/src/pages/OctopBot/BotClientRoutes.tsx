@@ -18,23 +18,29 @@ import BrandLoading from "../../components/BrandLoading";
 import { useTheme } from "../../context/ThemeContext";
 import {
   BOT_HOME,
-  BOT_CAPABILITIES,
   BOT_CLOUD,
   BOT_GUIDE,
   BOT_MARKET,
   BOT_SETTINGS,
   LOCAL_ADMIN_PATHS,
   botClientDestination,
+  botSettingsPath,
 } from "../../utils/botClientRoute";
 import { getDesktopBridge, isBotWebClient } from "../../utils/desktopBridge";
 import styles from "./index.module.less";
+import {
+  applyBotLook,
+  loadBotLook,
+  lookTokens,
+  useBotLook,
+} from "./settings/appearance";
+import "./settings/appearance.module.less";
 
 const Workspace = lazy(() => import("./index"));
 const CloudWorkspace = lazy(() => import("./CloudWorkspace"));
 const Settings = lazy(() => import("./BotClientSettings"));
 const Setup = lazy(() => import("./BotClientSetup"));
 const Guide = lazy(() => import("./BotGettingStarted"));
-const Capabilities = lazy(() => import("./BotCapabilities"));
 const Market = lazy(() => import("./BotMarket"));
 
 // Neutral black-and-white accents for the Bot client, also inside portals.
@@ -106,15 +112,32 @@ function neutralTheme(isDark: boolean): ThemeConfig {
     },
   };
 }
-/** Neutral accents and the html marker the Bot client styles key off. */
-function BotClientTheme({ children }: { children: ReactNode }) {
+/**
+ * Neutral accents, the html marker the Bot client styles key off, and the
+ * account's chosen look. ``sync`` loads that look once signed in.
+ */
+function BotClientTheme({
+  children,
+  sync = false,
+}: {
+  children: ReactNode;
+  sync?: boolean;
+}) {
   const { isDark } = useTheme();
+  const look = useBotLook();
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute("data-bot-client", "");
     return () => root.removeAttribute("data-bot-client");
   }, []);
-  const theme = useMemo(() => neutralTheme(isDark), [isDark]);
+  useEffect(() => applyBotLook(look), [look]);
+  useEffect(() => {
+    if (sync) loadBotLook().catch(() => undefined);
+  }, [sync]);
+  const theme = useMemo(() => {
+    const base = neutralTheme(isDark);
+    return { ...base, token: { ...base.token, ...lookTokens(look, isDark) } };
+  }, [isDark, look]);
   // Dropdowns grow to fit their options instead of clipping to the field width.
   return (
     <ConfigProvider theme={theme} popupMatchSelectWidth={false}>
@@ -142,7 +165,7 @@ function BotRedirect() {
   return (
     <Navigate
       replace
-      to={to.startsWith(BOT_CAPABILITIES) ? to + location.search : to}
+      to={to.startsWith(BOT_SETTINGS) ? to + location.search : to}
       state={location.state}
     />
   );
@@ -177,13 +200,26 @@ export default function BotClientRoutes() {
     () =>
       getDesktopBridge()?.onOpenBotSettings?.(() => {
         const { navigate, path } = current.current;
-        if (path !== BOT_SETTINGS)
+        if (!path.startsWith(BOT_SETTINGS))
           navigate(BOT_SETTINGS, { state: { from: path } });
       }),
     [],
   );
+  // ⌘, (Ctrl+,) opens the settings centre from anywhere in the client.
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.repeat || event.altKey) return;
+      if (!(event.metaKey || event.ctrlKey) || event.key !== ",") return;
+      const { navigate, path } = current.current;
+      event.preventDefault();
+      if (!path.startsWith(BOT_SETTINGS))
+        navigate(BOT_SETTINGS, { state: { from: path } });
+    };
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  }, []);
   return (
-    <BotClientTheme>
+    <BotClientTheme sync>
       <div className={styles.client} data-bot-client>
         <Suspense fallback={<BrandLoading viewport />}>
           <Routes>
@@ -199,7 +235,10 @@ export default function BotClientRoutes() {
               element={<Workspace />}
             />
             <Route path="/octop-bot/groups/:groupId" element={<Workspace />} />
-            <Route path={BOT_SETTINGS} element={<Settings />} />
+            <Route
+              path={BOT_SETTINGS + "/:section?/:tab?"}
+              element={<Settings />}
+            />
             {!isBotWebClient() &&
               LOCAL_ADMIN_PATHS.map((path) => (
                 <Route key={path} path={path} element={<Settings />} />
@@ -209,12 +248,8 @@ export default function BotClientRoutes() {
               element={<Market />}
             />
             <Route
-              path={BOT_CAPABILITIES + "/:section?"}
-              element={<Capabilities />}
-            />
-            <Route
               path="/admin/models"
-              element={<Navigate replace to={BOT_SETTINGS} />}
+              element={<Navigate replace to={botSettingsPath("models")} />}
             />
             <Route
               path="/chat/:agentId?/:threadId?"

@@ -58,4 +58,29 @@ describe("sidebarNav", () => {
       "admin",
     ]);
   });
+  it("hides host-level pages from an Octop Bot cloud tenant", () => {
+    const member = {
+      id: 2,
+      username: "tenant",
+      role: "user",
+      permissions: [
+        "bridge",
+        "browser",
+        "terminal",
+        "desktop",
+        "knowledge_bases",
+      ],
+    } as OctopUser;
+    const keys = (cloudTenant: boolean) =>
+      buildNavSections(member, { cloudTenant }).flatMap((section) =>
+        section.items.map((item) => item.key),
+      );
+    expect(keys(false)).toEqual(
+      expect.arrayContaining(["bridge", "workbench", "remote-desktop"]),
+    );
+    const tenant = keys(true);
+    for (const key of ["bridge", "workbench", "remote-desktop", "acp"])
+      expect(tenant).not.toContain(key);
+    expect(tenant).toContain("knowledge-bases");
+  });
 });

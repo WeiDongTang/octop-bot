@@ -1,5 +1,5 @@
 import { isBotClient } from "../../../utils/desktopBridge";
-import { BOT_SETTINGS } from "../../../utils/botClientRoute";
+import { botSettingsPath } from "../../../utils/botClientRoute";
 import {
   useEffect,
   useLayoutEffect,
@@ -827,7 +827,9 @@ export default function ChatInputActionsRow({
               }
               closePlusMenu();
               if (isBotClient())
-                navigate(BOT_SETTINGS, { state: { from: location.pathname } });
+                navigate(botSettingsPath("models"), {
+                  state: { from: location.pathname },
+                });
               else navigate("/admin/models");
             }}
           >

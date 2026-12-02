@@ -1,31 +1,32 @@
 // Scoped to the dedicated desktop workspace and its portal surfaces.
 .surface() {
-  --bot-paper: #fcfcfc;
-  --bot-rail: #f3f3f3;
-  --bot-line: #ebebeb;
-  --bot-ink: #181818;
-  --bot-muted: #7f7f7f;
-  --bot-incoming: #f0f0f0;
-  --bot-outgoing: #191919;
-  --bot-outgoing-ink: #fff;
-  --bot-accent: #191919;
+  // A chosen theme or accent (settings/appearance) replaces these defaults.
+  --bot-paper: var(--bot-theme-paper, #fcfcfc);
+  --bot-rail: var(--bot-theme-rail, #f3f3f3);
+  --bot-line: var(--bot-theme-line, #ebebeb);
+  --bot-ink: var(--bot-theme-ink, #181818);
+  --bot-muted: var(--bot-theme-muted, #7f7f7f);
+  --bot-incoming: var(--bot-theme-incoming, #f0f0f0);
+  --bot-outgoing: var(--bot-theme-outgoing, #191919);
+  --bot-outgoing-ink: var(--bot-theme-outgoing-ink, #fff);
+  --bot-accent: var(--bot-theme-accent, #191919);
   --bot-selection: #e2e2e2;
   --bot-hover: #e9e9e9;
-  --bot-card: #fff;
+  --bot-card: var(--bot-theme-card, #fff);
   --bot-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   :global(html[data-theme="dark"]) & {
-    --bot-paper: #161616;
-    --bot-rail: #1c1c1c;
-    --bot-line: #2a2a2a;
-    --bot-ink: #f2f2f2;
-    --bot-muted: #8c8c8c;
-    --bot-incoming: #262626;
-    --bot-outgoing: #f2f2f2;
-    --bot-outgoing-ink: #161616;
-    --bot-accent: #f2f2f2;
+    --bot-paper: var(--bot-theme-paper, #161616);
+    --bot-rail: var(--bot-theme-rail, #1c1c1c);
+    --bot-line: var(--bot-theme-line, #2a2a2a);
+    --bot-ink: var(--bot-theme-ink, #f2f2f2);
+    --bot-muted: var(--bot-theme-muted, #8c8c8c);
+    --bot-incoming: var(--bot-theme-incoming, #262626);
+    --bot-outgoing: var(--bot-theme-outgoing, #f2f2f2);
+    --bot-outgoing-ink: var(--bot-theme-outgoing-ink, #161616);
+    --bot-accent: var(--bot-theme-accent, #f2f2f2);
     --bot-selection: #2e2e2e;
     --bot-hover: #262626;
-    --bot-card: #202020;
+    --bot-card: var(--bot-theme-card, #202020);
     --bot-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
   }
 }

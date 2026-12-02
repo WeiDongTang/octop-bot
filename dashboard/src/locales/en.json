@@ -1,25 +1,6 @@
 {
   "botCapabilities": {
-    "title": "Capabilities",
-    "empty": "Your account has no capabilities to manage here.",
-    "profileEntry": "Skills & connectors",
-    "groups": {
-      "extend": "Skills & connectors",
-      "know": "Knowledge & memory",
-      "reach": "Channels & plugins",
-      "automate": "Agents & automation"
-    },
-    "sections": {
-      "connectors": "Connectors (MCP)",
-      "skills": "Skills",
-      "skill-packages": "Skill packages",
-      "knowledge": "Knowledge bases",
-      "memory": "Memory",
-      "channels": "IM channels",
-      "plugins": "Plugins",
-      "acp": "External agents",
-      "tasks": "Scheduled tasks"
-    }
+    "profileEntry": "Skills & connectors"
   },
   "botWallet": {
     "balance": "Credit balance",
@@ -506,26 +487,20 @@
     "planLabel": "Explore an idea",
     "menu": {
       "settings": "Settings",
-      "settingsHint": "Models, appearance, language, notifications",
-      "capabilitiesHint": "Skills, connectors, knowledge and more",
       "lynxceSignIn": "Sign in to Lynxce",
       "lynxceSignOut": "Sign out of Lynxce",
       "credits": "credits",
       "usage": "Usage",
       "localHint": "Data stays on this computer. Sign in to Lynxce to sync devices and use Lynxce models and cloud computers.",
-      "accountCenter": "Account center",
-      "accountCenterHint": "Plans, orders and invoices"
+      "accountCenter": "Account center"
     },
     "nav": {
-      "general": "General",
       "models": "Models",
       "account": "Account & credits",
-      "appearance": "Appearance",
       "floatingButton": "Floating button",
       "floatingButtonHint": "A small Octop on your desktop for quick chats.",
       "manage": "Manage",
       "language": "Language",
-      "lookAndLanguage": "Appearance and language",
       "desktopAndPrivacy": "Desktop and privacy",
       "retainedFoldersHint": "Work folders kept when a Bot was deleted; open or clear them here"
     },
@@ -578,15 +553,9 @@
       "beta": "Receive beta versions",
       "betaHint": "Try new features early; may be less stable"
     },
-    "settingsGroups": {
-      "account": "Account",
-      "ai": "AI",
-      "other": "Other"
-    },
     "settingsDescriptions": {
       "account": "Manage your account, credits and usage.",
       "models": "Choose and manage models for conversations.",
-      "general": "Adjust the appearance and language.",
       "notifications": "Choose how to receive notifications and sounds.",
       "privacy": "Manage desktop features, privacy and local import.",
       "about": "View version, updates and server information.",
@@ -8219,7 +8188,10 @@
       "productivity": "Mail & tasks",
       "media": "News & media",
       "professional": "Professional",
-      "self_hosted": "Self-hosted"
+      "self_hosted": "Self-hosted",
+      "developer": "Developer",
+      "design": "Design",
+      "business": "Business"
     },
     "categoryAll": "All",
     "categoryEmpty": "No connectors in this category",
@@ -9675,5 +9647,292 @@
     "acceptRevision": "Accept change",
     "rejectRevision": "Reject",
     "revisionTitle": "The administrator proposes replacing the unfinished stages with these"
+  },
+  "surfaceMode": {
+    "backToBot": "Back to Octop Bot",
+    "classic": "Classic Agent mode",
+    "classicHint": "Switch to the native Octop interface",
+    "label": "Interface mode",
+    "hint": "Classic Agent mode shows the full Octop console. You can return to Octop Bot from its sidebar at any time.",
+    "bot": "Octop Bot",
+    "classicShort": "Classic Agent"
+  },
+  "botSettings": {
+    "sections": {
+      "overview": "Overview",
+      "account": "Account",
+      "general": "General",
+      "appearance": "Appearance",
+      "models": "Models",
+      "team": "Team",
+      "connect": "Connections",
+      "tools": "Tools",
+      "knowledge": "Knowledge",
+      "usage": "Usage",
+      "about": "About Octop Bot"
+    },
+    "tabs": {
+      "members": "Members",
+      "tasks": "Scheduled tasks",
+      "connectors": "Connectors",
+      "channels": "IM channels",
+      "phone": "Phone",
+      "skills": "Skills",
+      "skill-packages": "Skill packages",
+      "plugins": "Plugins",
+      "acp": "ACP",
+      "knowledge": "Knowledge bases",
+      "memory": "Memory",
+      "builtin": "Built-in tools",
+      "secrets": "Secrets",
+      "api": "API"
+    },
+    "needsAttention": "Needs attention",
+    "searchPlaceholder": "Search settings",
+    "searchHint": "Search settings, Bots and groups",
+    "noResults": "Nothing found",
+    "close": "Close settings",
+    "localAdmin": "This computer",
+    "searchGroups": {
+      "settings": "Settings",
+      "bots": "Bots and groups",
+      "actions": "Actions"
+    },
+    "search": {
+      "language": "Interface language",
+      "colorMode": "Color mode",
+      "ownKeys": "My API keys",
+      "bot": "Bot",
+      "group": "Group",
+      "useLight": "Switch to light",
+      "useDark": "Switch to dark"
+    },
+    "overview": {
+      "noModel": "No chat model is set up, so Bots can't reply yet",
+      "connectModel": "Connect a model",
+      "connectorExpired": "{{name}} needs to be authorized again before Bots can use it",
+      "reauthorize": "Authorize again",
+      "lowCredits": "Only {{credits}} credits left",
+      "theme": {
+        "system": "Match system",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "noModelShort": "No model yet",
+      "connectHint": "Connectors, IM channels and phone",
+      "connectExpired": "{{count}} connected, {{expired}} need authorizing again",
+      "connectCount": "{{count}} connected",
+      "toolsHint": "Skills, skill packages and plugins",
+      "knowledgeHint": "Knowledge bases and memory",
+      "tasksHint": "Have Bots work on a schedule",
+      "phoneHint": "Get the app and sign in with the same account",
+      "balance": "{{credits}} credits left",
+      "usageHint": "Tokens and calls",
+      "attention": "Needs attention · {{count}}",
+      "manageTeam": "Manage members",
+      "newBot": "New",
+      "teamSummary": "{{bots}} Bots · {{groups}} groups",
+      "usageTitle": "Last 7 days",
+      "viewUsage": "View usage",
+      "calls": "Calls",
+      "sparkLabel": "Tokens used each day over the last 7 days"
+    },
+    "team": {
+      "loadFailed": "Couldn't load your team. Try again in a moment.",
+      "bots": "Bots",
+      "chief": "Chief: hires Bots and hands out work",
+      "noDescription": "No description yet",
+      "open": "Open",
+      "groups": "Groups",
+      "noGroups": "No groups yet. Use + in the list on the left to start one.",
+      "groupMembers": "{{count}} members"
+    },
+    "phone": {
+      "title": "Use Octop Bot on your phone",
+      "body": "Get the iPhone or Android app and sign in with the same account. Your team, chats and settings sync automatically.",
+      "download": "Open the download page",
+      "note": "A local account (not signed in to Lynxce) can't be used on a phone."
+    },
+    "appearance": {
+      "description": "Changes apply at once and are saved to your account, so your computers, the web and your phone match. Colour mode is kept per device.",
+      "colorMode": "Colour mode",
+      "theme": "Theme",
+      "themes": {
+        "default": "Default",
+        "paper": "Paper",
+        "ink": "Ink",
+        "midnight": "Midnight"
+      },
+      "accent": "Accent colour",
+      "accentHint": "Buttons, selections and links",
+      "accentNeutral": "Black and white (default)",
+      "accentCustom": "Custom colour",
+      "textSize": "Chat text size",
+      "textSizeHint": "12–20, default 14",
+      "density": "Density",
+      "densities": {
+        "compact": "Compact",
+        "standard": "Standard",
+        "comfortable": "Roomy"
+      },
+      "layout": "Message layout",
+      "layoutHint": "Bubbles put Bot replies on a tinted background too",
+      "layouts": {
+        "flat": "Flat",
+        "bubble": "Bubbles"
+      },
+      "thinking": "Show thinking",
+      "thinkingHint": "Show the model's thinking when a reply's steps are expanded",
+      "motion": "Motion",
+      "motionHint": "Reduced: Bot characters stay still. Off: nothing animates",
+      "motions": {
+        "system": "Match system",
+        "full": "Full",
+        "reduced": "Reduced",
+        "none": "Off"
+      },
+      "reset": "Restore default look",
+      "synced": "Saved to your account",
+      "preview": "Live preview",
+      "previewBot": "Researcher",
+      "previewBotInitial": "R",
+      "previewAsk": "Sum up this week's competitor launches",
+      "previewThinking": "Thought for 6 seconds ›",
+      "previewReply": "Done: four launches. The one to watch is B's new team plan.",
+      "previewAction": "Open report",
+      "previewComposer": "Message Researcher",
+      "saveFailed": "The look wasn't saved to your account; it still applies on this device"
+    },
+    "usage": {
+      "noComparison": "No data in the previous period",
+      "flat": "Same as the previous period",
+      "vsPrevious": "vs previous period",
+      "points": " pts",
+      "sources": {
+        "chat": "Chat",
+        "cron": "Scheduled tasks",
+        "side_chat": "Quick questions",
+        "ask_agent": "Bots asking Bots",
+        "portal": "Portal",
+        "other": "Other"
+      },
+      "other": "Other",
+      "ranges": {
+        "24h": "24 hours",
+        "7d": "7 days",
+        "30d": "30 days",
+        "12w": "12 weeks",
+        "12m": "12 months",
+        "custom": "Custom"
+      },
+      "export": "Export",
+      "focus": "Only {{name}}",
+      "clearFocus": "Show all Bots",
+      "loadFailed": "Couldn't load usage",
+      "balance": "Credit balance",
+      "output": "Output tokens",
+      "cacheHit": "Cache hits",
+      "trend": "Usage over time",
+      "split": {
+        "agent": "By Bot",
+        "model": "By model",
+        "source": "By purpose"
+      },
+      "empty": "No usage in this period yet",
+      "chartLabel": "Tokens per period, stacked by the chosen split",
+      "byBot": "Top Bots",
+      "byModel": "Top models",
+      "bySource": "Purpose",
+      "focusHint": "Show only this Bot's usage",
+      "activity": "Activity over the past year",
+      "activityHint": "One square per day; darker means more use",
+      "activityLabel": "Tokens used each day over the past 53 weeks",
+      "note": "Counted in the server timezone. The credit balance comes from your Lynxce account; local models and your own API keys use no credits, only tokens."
+    },
+    "general": {
+      "description": "Language, interface mode, notifications and privacy on this computer."
+    },
+    "connectors": {
+      "search": "Search connectors",
+      "custom": "Custom",
+      "customHint": "Add your own MCP server (URL or command)",
+      "filter": "Filter by category",
+      "all": "All",
+      "connectedFilter": "Connected {{count}}",
+      "featured": "Recommended",
+      "seeAll": "See all {{count}}",
+      "connect": "Connect",
+      "manage": "Manage",
+      "soon": "Coming soon",
+      "connected": "Connected",
+      "connectedCount": "{{count}} accounts connected",
+      "readOnly": "Read-only",
+      "paused": "Paused",
+      "readOnlyHint": "Bots only use tools the service marks read-only: nothing is created, changed or deleted",
+      "readOnlyOn": "Read-only: Bots can use {{count}} read-only tools",
+      "whichBots": "Which Bots can use it",
+      "whichBotsHint": "New Bots can use it by default.",
+      "botUses": "{{name}} can use it",
+      "enabled": "Enabled",
+      "edit": "Edit settings",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect {{name}}?",
+      "disconnectBody": "The sign-in saved here is deleted and Bots can no longer use it.",
+      "addAccount": "Connect another account",
+      "noneConnected": "Nothing connected yet",
+      "backToCatalog": "Back to connectors",
+      "saveFailed": "Couldn't save that"
+    },
+    "tools": {
+      "setFor": "Set for",
+      "groupCount": "{{on}} / {{total}} on",
+      "groupSwitch": "Whole group: {{group}}",
+      "required": "Bots need this tool to work",
+      "noBots": "No Bots yet",
+      "hitlTitle": "Ask me first",
+      "hitlBody": "Which actions need your approval first (sending messages, deleting files…) is set under Security in local administration.",
+      "hitlAdminOnly": "Which actions need your approval first is set by an administrator in the security settings.",
+      "hitlOpen": "Open security settings"
+    },
+    "api": {
+      "title": "Call your Bots from code",
+      "intro": "Scripts, automation tools and other apps can use a token to call your Bots as you: list Bots, send messages, read replies and check usage. A token can only do what you tick, with the Bots you choose.",
+      "baseUrl": "Base URL",
+      "example": "Example",
+      "endpoints": "Endpoints: GET /bots · POST /bots/{id}/messages · GET /bots/{id}/threads/{thread_id} · GET /usage. After sending, poll the thread until replying is false. Up to 60 calls a minute per token.",
+      "tokens": "Access tokens",
+      "create": "New token",
+      "createOk": "Create",
+      "empty": "No tokens yet",
+      "loadFailed": "Couldn't load your tokens",
+      "saveFailed": "Couldn't save that",
+      "scopes": {
+        "read": "Read",
+        "message": "Send messages"
+      },
+      "scopeHints": {
+        "read": "List Bots, read conversations and usage",
+        "message": "Message your Bots as you"
+      },
+      "scopeLabel": "What it can do",
+      "allBots": "All Bots",
+      "someBots": "Chosen Bots",
+      "botsLabel": "Which Bots",
+      "expiry": "Expires",
+      "neverExpires": "Never expires",
+      "days": "{{count}} days",
+      "expires": "Expires {{when}}",
+      "lastUsed": "Last used {{when}}",
+      "neverUsed": "Never used",
+      "name": "Name",
+      "namePlaceholder": "e.g. Daily report script",
+      "active": "{{name}} on",
+      "revoke": "Revoke",
+      "revokeTitle": "Revoke {{name}}?",
+      "revokeBody": "Scripts using this token stop working at once. This can't be undone.",
+      "createdTitle": "Token created",
+      "copyNow": "Copy it now. It won't be shown again; if you lose it, revoke it and create a new one.",
+      "done": "I've saved it"
+    }
   }
 }

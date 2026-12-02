@@ -39,7 +39,7 @@ function renderWelcome(needsModel: boolean, isChief = true) {
             />
           }
         />
-        <Route path="/octop-bot/settings" element={<SettingsProbe />} />
+        <Route path="/octop-bot/settings/models" element={<SettingsProbe />} />
       </Routes>
     </MemoryRouter>,
   );

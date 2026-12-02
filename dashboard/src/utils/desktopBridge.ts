@@ -1,3 +1,5 @@
+import { surfaceMode } from "./surfaceMode";
+
 /**
  * Typed access to the Electron shell bridge injected by the desktop preload as
  * ``window.octopDesktop``. In a browser (server mode) this is absent, so the
@@ -218,8 +220,14 @@ export function isBotWebClient(): boolean {
   return import.meta.env.VITE_OCTOP_BOT_WEB === "1";
 }
 
-export function isBotClient(): boolean {
+/** An Octop Bot build or shell, whichever surface is showing. */
+export function isBotEdition(): boolean {
   return isBotOnlyDesktop() || isBotWebClient();
+}
+
+/** The Bot client is showing: a Bot edition not switched to classic Agent mode. */
+export function isBotClient(): boolean {
+  return isBotEdition() && surfaceMode() !== "classic";
 }
 
 export function isDesktopShell(): boolean {

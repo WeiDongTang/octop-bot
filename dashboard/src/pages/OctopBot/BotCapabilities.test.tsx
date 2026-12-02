@@ -46,9 +46,11 @@ const upstream = vi.hoisted(() => (name: string) => async () => {
   return { default: Page };
 });
 
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-}));
+vi.mock("react-i18next", () => {
+  // Stable like the real one: effects that depend on ``t`` run once.
+  const t = (key: string) => key;
+  return { useTranslation: () => ({ t, i18n: { language: "zh" } }) };
+});
 vi.mock("../../hooks/useCurrentUser", () => ({
   useCurrentUser: () => mocks.user,
 }));
@@ -81,7 +83,10 @@ vi.mock("../Agent/Memory/MemoryPanel", () => ({
 vi.mock("../Agent/Channels/ChannelsPanel", () => ({
   default: ({ agentId }: { agentId: string }) => "channels of " + agentId,
 }));
-vi.mock("../Agent/Connectors", upstream("connectors"));
+vi.mock("../Agent/Connectors", async () => ({
+  ...(await upstream("connectors")()),
+  ConnectorConfigDrawer: () => null,
+}));
 vi.mock("../SkillPackages", upstream("skill-packages"));
 vi.mock("../KnowledgeBases", upstream("knowledge"));
 vi.mock("../Admin/Plugins", upstream("plugins"));
@@ -97,16 +102,43 @@ vi.mock("./index", async () => {
     },
   };
 });
-vi.mock("./BotClientSettings", async () => {
-  const { createElement: h } = await import("react");
-  const { useLocation } = await import("react-router-dom");
-  return {
-    default: function Settings() {
-      const { state } = useLocation();
-      return h("p", null, "settings from " + state?.from);
-    },
-  };
-});
+// The real settings centre renders; its own data sources are stubbed.
+vi.mock("./useBotServerInfo", () => ({ useBotServerInfo: () => null }));
+vi.mock("./BotCharacter", () => ({
+  BotCharacter: () => null,
+  GroupCharacter: () => null,
+  octopCharacter: {},
+}));
+vi.mock("../Settings/Models", () => ({ default: () => null }));
+vi.mock("../../api/modules/provider", () => ({
+  providerApi: { listResolvedModels: vi.fn(async () => []) },
+}));
+vi.mock("../../api/modules/lynxceBot", () => ({
+  lynxceBotApi: {
+    status: vi.fn(async () => ({ connected: false, selected_model: null })),
+    models: vi.fn(async () => ({ models: [] })),
+    clearModel: vi.fn(),
+  },
+}));
+vi.mock("../../api/modules/ownModelKeys", () => ({
+  ownModelKeysApi: {
+    list: vi.fn(async () => ({ keys: [], in_use: null, selected_model: null })),
+    vendors: vi.fn(async () => []),
+    leave: vi.fn(),
+  },
+}));
+vi.mock("../../api/modules/lynxceWallet", () => ({
+  lynxceWalletApi: { balance: vi.fn(() => new Promise(() => {})) },
+}));
+vi.mock("../../api/modules/connectors", () => ({
+  connectorsApi: {
+    listInstances: vi.fn(async () => []),
+    catalog: vi.fn(async () => []),
+  },
+}));
+vi.mock("../../api/modules/botUsage", () => ({
+  getAccountUsage: vi.fn(() => new Promise(() => {})),
+}));
 vi.mock("./CloudWorkspace", () => ({ default: () => null }));
 vi.mock("./BotGettingStarted", () => ({ default: () => null }));
 vi.mock("./BotClientSetup", () => ({ default: () => null }));
@@ -128,13 +160,17 @@ function open(path: string, state?: unknown) {
 }
 const where = () => screen.getByTestId("where").textContent;
 const nav = () =>
-  within(screen.getByRole("navigation", { name: "botCapabilities.title" }));
+  within(screen.getByRole("navigation", { name: "botClient.menu.settings" }));
+const tabs = () => within(screen.getByRole("tablist"));
+/** The Connectors tab is the settings centre's own catalog page. */
+const connectorsShown = () =>
+  screen.findByRole("textbox", { name: "botSettings.connectors.search" });
 
 // Load the lazy route chunks up front so the first test does not race them.
 beforeAll(async () => {
-  await import("./BotCapabilities");
+  await import("./BotClientSettings");
   await import("./BotCapabilityPanels");
-});
+}, 30000);
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.user = { role: "admin", permissions: [] };
@@ -142,44 +178,50 @@ beforeEach(() => {
   mocks.agents = [{ agent_id: "writer", name: "Writer" }];
   vi.mocked(octopBotApi.workspace).mockResolvedValue({
     chief_id: "chief",
-  } as Awaited<ReturnType<typeof octopBotApi.workspace>>);
+    bots: [],
+    groups: [],
+  } as unknown as Awaited<ReturnType<typeof octopBotApi.workspace>>);
 });
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Bot client capabilities", () => {
+describe("Bot client capabilities in the settings centre", () => {
   it.each([
-    ["connectors", "connectors page"],
-    ["skills", "pageShell.skills.title"],
-    ["skill-packages", "skill-packages page"],
-    ["knowledge", "knowledge page"],
-    ["memory", "pageShell.memory.title"],
-    ["channels", "pageShell.channels.title"],
-    ["plugins", "plugins page"],
-    ["acp", "acp page"],
-    ["tasks", "tasks page"],
-  ])("renders the %s section inside the Bot shell", async (section, title) => {
-    open("/octop-bot/capabilities/" + section);
-    expect(
-      await screen.findByRole("heading", { name: title }, { timeout: 5000 }),
-    ).toBeVisible();
-    expect(
-      nav().getByRole("button", {
-        name: "botCapabilities.sections." + section,
-      }),
-    ).toHaveAttribute("aria-current", "page");
-    expect(
-      screen.getByRole("heading", { name: "botCapabilities.title" }),
-    ).toBeVisible();
-  });
+    ["skills", "tools", "skills", "pageShell.skills.title"],
+    ["skill-packages", "tools", "skill-packages", "skill-packages page"],
+    ["knowledge", "knowledge", "knowledge", "knowledge page"],
+    ["memory", "knowledge", "memory", "pageShell.memory.title"],
+    ["channels", "connect", "channels", "pageShell.channels.title"],
+    ["plugins", "tools", "plugins", "plugins page"],
+    ["acp", "tools", "acp", "acp page"],
+    ["tasks", "team", "tasks", "tasks page"],
+  ])(
+    "moves the old %s page into its settings section",
+    async (capability, section, tab, title) => {
+      open("/octop-bot/capabilities/" + capability);
+      expect(
+        await screen.findByRole("heading", { name: title }, { timeout: 5000 }),
+      ).toBeVisible();
+      expect(where()).toBe(`/octop-bot/settings/${section}/${tab}`);
+      expect(
+        nav().getByRole("button", { name: "botSettings.sections." + section }),
+      ).toHaveAttribute("aria-current", "page");
+      expect(
+        tabs().getByRole("tab", { name: "botSettings.tabs." + tab }),
+      ).toHaveAttribute("aria-selected", "true");
+    },
+  );
 
   it("scopes agent panels to the active Bot and keeps team hosts out of skills", async () => {
-    open("/octop-bot/capabilities/memory");
+    open("/octop-bot/settings/knowledge/memory");
     expect(await screen.findByText("memory of writer")).toBeVisible();
     mocks.agents = [{ agent_id: "writer", kind: "team", name: "Crew" }];
     fireEvent.click(
-      nav().getByRole("button", { name: "botCapabilities.sections.skills" }),
+      nav().getByRole("button", { name: "botSettings.sections.tools" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "botSettings.tabs.skills" }),
     );
     expect(
       await screen.findByText("agentSelector.teamNeedsExpert"),
@@ -187,34 +229,39 @@ describe("Bot client capabilities", () => {
     expect(screen.queryByText("skills of writer")).toBeNull();
   });
 
-  it("opens the first section and maps upstream dashboard paths into the area", async () => {
+  it("opens the first tab of a section", async () => {
     open("/octop-bot/capabilities");
-    await screen.findByRole("heading", { name: "connectors page" });
-    expect(where()).toBe("/octop-bot/capabilities/connectors");
+    await connectorsShown();
+    expect(where()).toBe("/octop-bot/settings/connect");
   });
 
   it.each([
-    ["/connectors?tab=custom", "/octop-bot/capabilities/connectors?tab=custom"],
-    ["/personalization/skills", "/octop-bot/capabilities/skills"],
-    ["/knowledge-bases", "/octop-bot/capabilities/knowledge"],
-    ["/admin/plugins?tab=market", "/octop-bot/capabilities/plugins?tab=market"],
-    ["/tasks", "/octop-bot/capabilities/tasks"],
-    ["/acp", "/octop-bot/capabilities/acp"],
-  ])("redirects %s to its Bot page", async (path, expected) => {
+    [
+      "/connectors?tab=custom",
+      "/octop-bot/settings/connect/connectors?tab=custom",
+    ],
+    ["/personalization/skills", "/octop-bot/settings/tools/skills"],
+    ["/knowledge-bases", "/octop-bot/settings/knowledge/knowledge"],
+    [
+      "/admin/plugins?tab=market",
+      "/octop-bot/settings/tools/plugins?tab=market",
+    ],
+    ["/tasks", "/octop-bot/settings/team/tasks"],
+    ["/acp", "/octop-bot/settings/tools/acp"],
+  ])("redirects %s to its settings tab", async (path, expected) => {
     open(path);
-    await screen.findByRole("navigation", { name: "botCapabilities.title" });
+    await screen.findByRole("tablist");
     expect(where()).toBe(expected);
   });
 
   it("defaults the agent to the Bot named in the link, the Bot the user came from, else the Chief", async () => {
-    const view = open("/octop-bot/capabilities/skills?bot=editor");
+    const view = open("/octop-bot/settings/tools/skills?bot=editor");
     await screen.findByText("skills of writer");
     expect(mocks.setActiveAgent).toHaveBeenCalledWith("editor");
-    expect(octopBotApi.workspace).not.toHaveBeenCalled();
     view.unmount();
 
     mocks.setActiveAgent.mockClear();
-    const next = open("/octop-bot/capabilities/tasks", {
+    const next = open("/octop-bot/settings/team/tasks", {
       from: "/octop-bot/bots/reviewer/thread-1",
     });
     await screen.findByRole("heading", { name: "tasks page" });
@@ -222,37 +269,36 @@ describe("Bot client capabilities", () => {
     next.unmount();
 
     mocks.setActiveAgent.mockClear();
-    open("/octop-bot/capabilities/tasks", { from: "/octop-bot" });
+    open("/octop-bot/settings/team/tasks", { from: "/octop-bot" });
     await screen.findByRole("heading", { name: "tasks page" });
     await vi.waitFor(() =>
       expect(mocks.setActiveAgent).toHaveBeenCalledWith("chief"),
     );
     // Moving between sections keeps the user's own pick.
     fireEvent.click(
-      nav().getByRole("button", { name: "botCapabilities.sections.acp" }),
+      nav().getByRole("button", { name: "botSettings.sections.tools" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "botSettings.tabs.acp" }),
     );
     await screen.findByRole("heading", { name: "acp page" });
     expect(mocks.setActiveAgent).toHaveBeenCalledTimes(1);
   });
 
   it("keeps embedded page links inside the Bot client", async () => {
-    open("/octop-bot/capabilities/knowledge");
+    open("/octop-bot/settings/knowledge/knowledge");
     fireEvent.click(await screen.findByRole("button", { name: "tab" }));
-    expect(where()).toBe("/octop-bot/capabilities/knowledge?tab=custom");
+    expect(where()).toBe("/octop-bot/settings/knowledge/knowledge?tab=custom");
     fireEvent.click(screen.getByRole("button", { name: "packages" }));
     await screen.findByRole("heading", { name: "skill-packages page" });
-    expect(where()).toBe("/octop-bot/capabilities/skill-packages");
+    expect(where()).toBe("/octop-bot/settings/tools/skill-packages");
 
     fireEvent.click(screen.getByRole("button", { name: "models" }));
-    expect(
-      await screen.findByText(
-        "settings from /octop-bot/capabilities/skill-packages",
-      ),
-    ).toBeVisible();
+    await vi.waitFor(() => expect(where()).toBe("/octop-bot/settings/models"));
   });
 
   it("sends chat links to the scoped Bot with their draft", async () => {
-    open("/octop-bot/capabilities/tasks");
+    open("/octop-bot/settings/team/tasks");
     fireEvent.click(await screen.findByRole("button", { name: "chat" }));
     expect(
       await screen.findByText("workspace Summarise the base"),
@@ -261,49 +307,60 @@ describe("Bot client capabilities", () => {
   });
 
   it("sends unknown dashboard links to the workspace instead of a dead end", async () => {
-    open("/octop-bot/capabilities/acp");
+    open("/octop-bot/settings/tools/acp");
     fireEvent.click(await screen.findByRole("button", { name: "experts" }));
     await screen.findByText(/^workspace/);
     expect(where()).toBe("/octop-bot");
   });
 
-  it("only lists the sections the account may open", async () => {
+  it("only shows the sections and tabs the account may open", async () => {
     mocks.user = {
       role: "user",
       permissions: ["connector_enabled", "memory", "tasks"],
     };
-    open("/octop-bot/capabilities/acp");
-    await screen.findByRole("heading", { name: "connectors page" });
-    expect(where()).toBe("/octop-bot/capabilities/connectors");
+    open("/octop-bot/settings/connect");
+    await connectorsShown();
     expect(
-      nav()
-        .getAllByRole("button")
+      tabs()
+        .getAllByRole("tab")
         .map((b) => b.textContent),
     ).toEqual([
-      "botCapabilities.sections.connectors",
-      "botCapabilities.sections.memory",
-      "botCapabilities.sections.tasks",
+      "botSettings.tabs.connectors",
+      "botSettings.tabs.phone",
+      "botSettings.tabs.api",
     ]);
-    expect(nav().queryByText("botCapabilities.groups.reach")).toBeNull();
+    expect(
+      nav().queryByRole("button", { name: "botSettings.sections.tools" }),
+    ).toBeNull();
+    expect(
+      nav().getByRole("button", { name: "botSettings.sections.knowledge" }),
+    ).toBeInTheDocument();
   });
 
-  it("explains when nothing can be managed", async () => {
+  it("falls back to the overview for a section the account cannot open", async () => {
     mocks.user = { role: "user", permissions: [] };
-    open("/octop-bot/capabilities/connectors");
-    expect(await screen.findByText("botCapabilities.empty")).toBeVisible();
-    expect(screen.queryByRole("navigation")).toBeNull();
+    open("/octop-bot/capabilities/acp");
+    await screen.findByRole("heading", {
+      name: "botSettings.sections.overview",
+    });
+    expect(
+      nav().queryByRole("button", { name: "botSettings.sections.tools" }),
+    ).toBeNull();
   });
 
   it("returns to where the user came from after switching sections", async () => {
-    open("/octop-bot/capabilities/connectors", {
+    open("/octop-bot/settings/connect/connectors", {
       from: "/octop-bot/bots/writer/thread-2",
     });
-    await screen.findByRole("heading", { name: "connectors page" });
+    await connectorsShown();
     fireEvent.click(
-      nav().getByRole("button", { name: "botCapabilities.sections.plugins" }),
+      nav().getByRole("button", { name: "botSettings.sections.tools" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "botSettings.tabs.plugins" }),
     );
     await screen.findByRole("heading", { name: "plugins page" });
-    fireEvent.click(screen.getByRole("button", { name: "common.backToChat" }));
+    fireEvent.click(screen.getByRole("button", { name: "botSettings.close" }));
     expect(where()).toBe("/octop-bot/bots/writer/thread-2");
   });
 
@@ -317,26 +374,31 @@ describe("Bot client capabilities", () => {
       }),
     };
     vi.stubGlobal("octopDesktop", bridge);
-    open("/octop-bot/capabilities/connectors");
-    await screen.findByRole("heading", { name: "connectors page" });
-    for (const [section, shown] of [
-      ["memory", "memory of writer"],
-      ["tasks", "tasks page"],
-      ["acp", "acp page"],
+    open("/octop-bot/settings/connect/connectors");
+    await connectorsShown();
+    for (const [tab, shown] of [
+      ["channels", "channels of writer"],
+      ["phone", "botSettings.phone.title"],
     ]) {
       fireEvent.click(
-        nav().getByRole("button", {
-          name: "botCapabilities.sections." + section,
-        }),
+        tabs().getByRole("tab", { name: "botSettings.tabs." + tab }),
       );
       await screen.findByText(shown);
     }
     expect(bridge.onBotShortcut).toHaveBeenCalledTimes(1);
     expect(bridge.onOpenBotSettings).toHaveBeenCalledTimes(1);
     expect(bridge.onBotShortcut.mock.results[0].value).not.toHaveBeenCalled();
+    // Already in settings: the native menu item does not stack another visit.
     act(() => openSettings());
+    expect(where()).toBe("/octop-bot/settings/connect/phone");
+  });
+
+  it("shows the connector catalog on the Connectors tab", async () => {
+    open("/octop-bot/capabilities/connectors");
+    expect(await connectorsShown()).toBeVisible();
+    expect(where()).toBe("/octop-bot/settings/connect/connectors");
     expect(
-      await screen.findByText("settings from /octop-bot/capabilities/acp"),
-    ).toBeVisible();
+      tabs().getByRole("tab", { name: "botSettings.tabs.connectors" }),
+    ).toHaveAttribute("aria-selected", "true");
   });
 });

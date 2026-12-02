@@ -162,6 +162,17 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "agent_files", "description": "Agent-owned configuration files (SOUL.md, skills, …)."},
     {"name": "usage", "description": "Token usage summaries for billing and dashboards."},
     {
+        "name": "api-tokens",
+        "description": "Create, pause and revoke your personal API tokens. "
+        "A token is shown once, when it is created.",
+    },
+    {
+        "name": "public-api",
+        "description": "For scripts and other apps: send `Authorization: Bearer octb_…`. "
+        "Calls act as the token's owner, within its scopes and Bots, at most "
+        "60 per minute per token.",
+    },
+    {
         "name": "health-data",
         "description": "Daily health totals a phone shares so the user's Chief can check in, "
         "and the proactive messages the phone turns into notifications.",

@@ -33,7 +33,7 @@ async def test_catalog(env):
     kinds = {e["kind"] for e in r.json()}
     assert "tencent-docs" in kinds
     assert "notion" in kinds
-    assert "figma" not in kinds
+    assert "figma" in kinds
     assert "baidu-netdisk" not in kinds
     for kind in (
         "openalex",
@@ -1221,3 +1221,91 @@ async def test_custom_mcp_mutation_requires_permission(env):
         json={"server": {"transport": "stdio", "command": "npx"}},
     )
     assert probe.status_code == 403
+
+
+async def test_connector_off_for_one_bot_and_read_only(env):
+    """A connector can skip one Bot and run read-only; both shape that Bot's MCP config."""
+    from octop.infra.connectors.builder import build_mcp_server_configs_for_user
+
+    c, srv, auth, agent_id = env
+    created = await c.post(
+        "/api/connector-instances",
+        headers=auth,
+        json={
+            "kind": "tencent-docs",
+            "display_name": "Docs",
+            "credentials": {"token": "test-token"},
+        },
+    )
+    assert created.status_code == 201
+    inst = created.json()
+    assert inst["off_for_agents"] == []
+    assert inst["read_only"] is False
+    url = f"/api/connector-instances/{inst['instance_id']}"
+
+    # Only the owner's own Bots can be listed.
+    r = await c.patch(url, headers=auth, json={"off_for_agents": ["someone-elses-bot"]})
+    assert r.status_code == 400
+
+    r = await c.patch(url, headers=auth, json={"off_for_agents": [agent_id]})
+    assert r.status_code == 200, r.text
+    assert r.json()["off_for_agents"] == [agent_id]
+
+    with patch(
+        "octop.api.routers.connectors.load_read_only_tools",
+        AsyncMock(return_value=["smartcanvas.read"]),
+    ):
+        r = await c.patch(url, headers=auth, json={"read_only": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["read_only"] is True
+    assert r.json()["read_only_tool_count"] == 1
+
+    row = srv.services.repos.connector_repo.get(inst["instance_id"])
+    owner = row.user_id
+    svc = _connector_service(srv)
+
+    def configs(for_agent: str) -> dict:
+        return build_mcp_server_configs_for_user(
+            svc=svc,
+            connector_repo=srv.services.repos.connector_repo,
+            user_id=owner,
+            agent_id=for_agent,
+            agent_user_id=owner,
+            config=srv.config,
+            log=False,
+        )
+
+    assert inst["mcp_server_name"] not in configs(agent_id)
+    other = configs("another-bot")[inst["mcp_server_name"]]
+    # Read-only narrows the catalog's own allow list to the read-only tools.
+    assert other["allowed_tools"] == ["smartcanvas.read"]
+
+    r = await c.patch(url, headers=auth, json={"read_only": False, "off_for_agents": []})
+    assert r.status_code == 200
+    assert r.json()["read_only"] is False
+    restored = configs(agent_id)[inst["mcp_server_name"]]
+    assert "smartcanvas.edit" in restored["allowed_tools"]
+
+
+async def test_read_only_reports_an_unreachable_server(env):
+    from octop.infra.connectors.tool_policy import ToolListUnavailable
+
+    c, _srv, auth, _agent = env
+    created = await c.post(
+        "/api/connector-instances",
+        headers=auth,
+        json={
+            "kind": "tencent-docs",
+            "display_name": "Docs",
+            "credentials": {"token": "test-token"},
+        },
+    )
+    url = f"/api/connector-instances/{created.json()['instance_id']}"
+    with patch(
+        "octop.api.routers.connectors.load_read_only_tools",
+        AsyncMock(side_effect=ToolListUnavailable("docs")),
+    ):
+        r = await c.patch(url, headers=auth, json={"read_only": True})
+    assert r.status_code == 502
+    listed = await c.get(url, headers=auth)
+    assert listed.json()["read_only"] is False

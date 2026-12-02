@@ -15,6 +15,7 @@ import { routerBasename } from "./utils/publicUrl";
 import { useTranslation } from "react-i18next";
 import {
   isBotClient,
+  isBotEdition,
   isBotOnlyDesktop,
   isBotWebClient,
 } from "./utils/desktopBridge";
@@ -60,6 +61,8 @@ function ThemedApp() {
   const { isDark, palette, customColor } = useTheme();
   const { t, i18n } = useTranslation();
   const botOnly = isBotClient();
+  // Login, setup and update prompts follow the edition, not classic mode.
+  const botEdition = isBotEdition();
   const isMobile = useIsMobile();
   const desktopChrome = useDesktopChrome();
   // Native window buttons follow the app theme. Linux draws square ones.
@@ -148,7 +151,7 @@ function ThemedApp() {
     >
       <AntdAppProvider>
         <DesktopChromeProvider value={desktopChrome}>
-          {!botOnly && <PwaUpdatePrompt />}
+          {!botEdition && <PwaUpdatePrompt />}
           {/* Login, setup and invite sit outside MainLayout, so the drag
               strip has to live above the router, not only inside the shell. */}
           <DesktopWindowDragBand />
@@ -159,7 +162,7 @@ function ThemedApp() {
               element={
                 isBotWebClient() ? (
                   <BotLoginRoute />
-                ) : botOnly ? (
+                ) : botEdition ? (
                   // Octop Bot desktop: Lynxce or this computer, never an Octop password.
                   <BotClientSetupRoute />
                 ) : (
@@ -187,9 +190,9 @@ function ThemedApp() {
             />
             <Route
               path="/setup"
-              element={botOnly ? <BotClientSetupRoute /> : <SetupPage />}
+              element={botEdition ? <BotClientSetupRoute /> : <SetupPage />}
             />
-            {!botOnly && <Route path="/invite" element={<InvitePage />} />}
+            {!botEdition && <Route path="/invite" element={<InvitePage />} />}
             <Route path="/share/:shareId" element={<SharePage />} />
             <Route
               path="/*"

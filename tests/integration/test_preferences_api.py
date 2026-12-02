@@ -155,3 +155,54 @@ async def test_preferences_onboarding_keeps_other_preferences(env) -> None:
     body = r.json()
     assert body["onboarding_completed"] is True
     assert body["timezone"] == "Asia/Shanghai"
+
+
+@pytest.mark.asyncio
+async def test_preferences_bot_appearance_roundtrip(env) -> None:
+    client, _srv, auth = env
+    r = await client.get("/api/preferences", headers=auth)
+    assert r.json()["bot_appearance"] is None
+
+    look = {
+        "theme": "paper",
+        "accent": "#2F6FDE",
+        "text_size": 16,
+        "density": "compact",
+        "message_layout": "bubble",
+        "show_thinking": False,
+        "motion": "reduced",
+    }
+    r = await client.patch("/api/preferences", headers=auth, json={"bot_appearance": look})
+    assert r.status_code == 200, r.text
+    saved = r.json()["bot_appearance"]
+    assert saved == {**look, "accent": "#2f6fde"}
+
+    # Another field leaves the look alone; a partial look replaces it.
+    r = await client.patch("/api/preferences", headers=auth, json={"locale": "en"})
+    assert r.json()["bot_appearance"] == saved
+    r = await client.patch(
+        "/api/preferences", headers=auth, json={"bot_appearance": {"theme": "ink"}}
+    )
+    assert r.json()["bot_appearance"]["theme"] == "ink"
+    assert r.json()["bot_appearance"]["text_size"] is None
+
+    r = await client.patch("/api/preferences", headers=auth, json={"bot_appearance": None})
+    assert r.json()["bot_appearance"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "look",
+    [
+        {"theme": "neon"},
+        {"accent": "red"},
+        {"accent": "#12345"},
+        {"text_size": 30},
+        {"density": "huge"},
+        {"motion": "wild"},
+    ],
+)
+async def test_preferences_bot_appearance_rejects_unknown_values(env, look) -> None:
+    client, _srv, auth = env
+    r = await client.patch("/api/preferences", headers=auth, json={"bot_appearance": look})
+    assert r.status_code == 422

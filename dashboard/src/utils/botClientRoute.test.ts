@@ -32,16 +32,20 @@ describe("standalone Bot navigation", () => {
     ["/invite", "/octop-bot"],
     ["//external.test", "/octop-bot"],
     ["/octop-bot/settings/admin", "/octop-bot"],
-    ["/octop-bot/capabilities", "/octop-bot/capabilities"],
-    ["/octop-bot/capabilities/acp", "/octop-bot/capabilities/acp"],
+    ["/octop-bot/settings/usage", "/octop-bot/settings/usage"],
+    ["/octop-bot/settings/connect/phone/", "/octop-bot/settings/connect/phone"],
+    ["/octop-bot/settings/connect/nope", "/octop-bot"],
+    ["/octop-bot/settings/usage/tab", "/octop-bot"],
+    ["/octop-bot/capabilities", "/octop-bot/settings/connect"],
+    ["/octop-bot/capabilities/acp", "/octop-bot/settings/tools/acp"],
     ["/octop-bot/capabilities/unknown", "/octop-bot"],
-    ["/connectors", "/octop-bot/capabilities/connectors"],
-    ["/skills", "/octop-bot/capabilities/skills"],
-    ["/personalization/memory", "/octop-bot/capabilities/memory"],
-    ["/channels/", "/octop-bot/capabilities/channels"],
-    ["/plugins", "/octop-bot/capabilities/plugins"],
-    ["/cron-jobs", "/octop-bot/capabilities/tasks"],
-    ["/admin/models", "/octop-bot/settings"],
+    ["/connectors", "/octop-bot/settings/connect/connectors"],
+    ["/skills", "/octop-bot/settings/tools/skills"],
+    ["/personalization/memory", "/octop-bot/settings/knowledge/memory"],
+    ["/channels/", "/octop-bot/settings/connect/channels"],
+    ["/plugins", "/octop-bot/settings/tools/plugins"],
+    ["/cron-jobs", "/octop-bot/settings/team/tasks"],
+    ["/admin/models", "/octop-bot/settings/models"],
     ["/personalization/tools", "/octop-bot"],
   ])("maps %s into the chat client", (url, expected) => {
     expect(botClientDestination(url)).toBe(expected);
@@ -55,7 +59,7 @@ describe("standalone Bot navigation", () => {
       "/octop-bot/bots/expert/t1",
     );
     expect(botCapabilityLink("/knowledge-bases", "writer")).toBe(
-      "/octop-bot/capabilities/knowledge",
+      "/octop-bot/settings/knowledge/knowledge",
     );
   });
   it("returns to the designated thread once after authentication", () => {

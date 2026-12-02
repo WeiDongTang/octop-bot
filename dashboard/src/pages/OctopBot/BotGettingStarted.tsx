@@ -7,8 +7,8 @@ import { botOnboardingApi } from "../../api/modules/botOnboarding";
 import {
   BOT_GUIDE,
   BOT_HOME,
-  BOT_SETTINGS,
   botClientDestination,
+  botSettingsPath,
 } from "../../utils/botClientRoute";
 import { BotCharacter, octopCharacter } from "./BotCharacter";
 import LynxceRegistration from "./LynxceRegistration";
@@ -26,7 +26,7 @@ export default function BotGettingStarted() {
   const returnTo = botClientDestination(location.state?.returnTo ?? BOT_HOME);
   useEffect(() => title.current?.focus(), []);
   const configure = () =>
-    navigate(BOT_SETTINGS, {
+    navigate(botSettingsPath("models"), {
       state: { source: "lynxce", from: BOT_GUIDE, guideReturnTo: returnTo },
     });
   const skip = () => {

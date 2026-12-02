@@ -332,6 +332,7 @@ function AssistantProcessSummary({
               <div
                 key={`${step.item.messageId}-thinking-${idx}`}
                 className={styles.processThinkingItem}
+                data-process-step="thinking"
               >
                 <Markdown
                   content={step.item.content}

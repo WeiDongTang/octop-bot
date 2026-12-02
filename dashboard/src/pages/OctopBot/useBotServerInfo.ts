@@ -7,9 +7,10 @@ import {
 let pending: Promise<BotServerInfo | null> | null = null;
 
 /** Share concurrent reads. Desktop capabilities depend on the current Lynxce session. */
-export function useBotServerInfo(): BotServerInfo | null {
+export function useBotServerInfo(enabled = true): BotServerInfo | null {
   const [info, setInfo] = useState<BotServerInfo | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     let version = 0;
     function refresh() {
       const request = ++version;
@@ -31,6 +32,6 @@ export function useBotServerInfo(): BotServerInfo | null {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("octop-bot-account-changed", refresh);
     };
-  }, []);
+  }, [enabled]);
   return info;
 }

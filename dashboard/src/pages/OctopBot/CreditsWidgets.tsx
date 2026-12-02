@@ -82,7 +82,13 @@ export function CreditsPanel() {
   const credits = useLynxceCredits();
   const { recharge, opening } = useRecharge();
   const low = isLowCredits(credits);
-  if (credits.status === "none") return null;
+  // Without a Lynxce wallet (local models, own keys) there is still usage to show.
+  if (credits.status === "none")
+    return (
+      <div className={styles.panel}>
+        <AccountUsage language={i18n.language} />
+      </div>
+    );
   return (
     <div className={styles.panel}>
       <section

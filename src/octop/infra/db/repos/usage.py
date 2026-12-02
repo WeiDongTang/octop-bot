@@ -18,6 +18,12 @@ from octop.infra.db.repos._base import (
 )
 
 _DAY_S = 86_400
+# Rows are summed per 15-minute slot in SQL, then bucketed in the server
+# timezone in Python: every UTC offset in use is a multiple of 15 minutes.
+_SLOT_S = 900
+SERIES_BUCKETS = ("hour", "day", "week", "month")
+SERIES_SPLITS = ("agent", "model", "source")
+SERIES_MAX_POINTS = 400
 _DAY_WINDOW_RE = re.compile(r"^day:(\d{4}-\d{2}-\d{2})$")
 _MONTH_WINDOW_RE = re.compile(r"^month:(\d{4}-\d{2})$")
 _RANGE_WINDOW_RE = re.compile(r"^range:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$")
@@ -79,7 +85,8 @@ def resolve_usage_window(
     """Map a window alias to ``[start, end)`` unix seconds in *timezone*.
 
     Supported:
-      today | yesterday | last_7d | last_30d | all
+      today | yesterday | last_24h | last_7d | last_30d | last_12w
+      | last_53w | last_12m | all
       day:YYYY-MM-DD | month:YYYY-MM
       range:YYYY-MM-DD:YYYY-MM-DD  (inclusive calendar days)
     """
@@ -126,14 +133,91 @@ def resolve_usage_window(
         today_start = now_dt.replace(hour=0, minute=0, second=0, microsecond=0)
         start_dt = today_start - timedelta(days=1)
         return int(start_dt.timestamp()), int(today_start.timestamp())
+    if window == "last_24h":
+        return now_ts_val - _DAY_S, end_open
     if window == "last_7d":
         return now_ts_val - 7 * _DAY_S, end_open
+    if window == "last_12w":
+        return now_ts_val - 84 * _DAY_S, end_open
+    if window == "last_53w":
+        return now_ts_val - 371 * _DAY_S, end_open
+    if window == "last_12m":
+        return now_ts_val - 365 * _DAY_S, end_open
     if window == "last_30d":
         return now_ts_val - 30 * _DAY_S, end_open
     if window == "all":
         return 0, end_open
     # Default: last_30d
     return now_ts_val - 30 * _DAY_S, end_open
+
+
+def _bucket_start(moment: datetime, bucket: str) -> datetime:
+    """The local start of the hour, day, week (Monday) or month holding *moment*."""
+    if bucket == "hour":
+        return moment.replace(minute=0, second=0, microsecond=0)
+    day = moment.replace(hour=0, minute=0, second=0, microsecond=0)
+    if bucket == "day":
+        return day
+    if bucket == "week":
+        return day - timedelta(days=day.weekday())
+    return day.replace(day=1)
+
+
+def _bucket_key(moment: datetime, bucket: str) -> str:
+    if bucket == "hour":
+        return moment.strftime("%Y-%m-%d %H:00")
+    if bucket == "month":
+        return moment.strftime("%Y-%m")
+    return moment.strftime("%Y-%m-%d")
+
+
+def _next_bucket(moment: datetime, bucket: str) -> datetime:
+    tz = moment.tzinfo
+    if bucket == "hour":
+        # Step in absolute time so DST changes neither skip nor repeat an hour.
+        return datetime.fromtimestamp(moment.timestamp() + 3600, tz=tz)
+    naive = moment.replace(tzinfo=None)
+    if bucket == "day":
+        naive += timedelta(days=1)
+    elif bucket == "week":
+        naive += timedelta(days=7)
+    else:
+        naive = naive.replace(year=naive.year + (naive.month == 12), month=naive.month % 12 + 1)
+    return naive.replace(tzinfo=tz)
+
+
+def series_bucket_keys(start: int, end: int, bucket: str, timezone: str) -> list[tuple[str, int]]:
+    """Every bucket overlapping ``[start, end)`` as ``(key, start_ts)``, oldest first."""
+    if bucket not in SERIES_BUCKETS:
+        raise ValueError(f"invalid usage bucket: {bucket!r}")
+    tz = _zoneinfo(timezone)
+    cursor = _bucket_start(datetime.fromtimestamp(start, tz=tz), bucket)
+    keys: list[tuple[str, int]] = []
+    while int(cursor.timestamp()) < end:
+        key = _bucket_key(cursor, bucket)
+        if not keys or keys[-1][0] != key:
+            keys.append((key, int(cursor.timestamp())))
+        if len(keys) > SERIES_MAX_POINTS:
+            raise ValueError("usage range has too many buckets; pick a coarser bucket")
+        cursor = _next_bucket(cursor, bucket)
+    return keys
+
+
+def _totals_dict(row: Any) -> dict[str, int]:
+    totals = {
+        "input_tokens": int(row["input_tokens"] or 0),
+        "cache_read_tokens": int(row["cache_read_tokens"] or 0),
+        "output_tokens": int(row["output_tokens"] or 0),
+        "total_tokens": int(row["total_tokens"] or 0),
+        "model_calls": int(row["model_calls"] or 0),
+        "turns": int(row["turns"] or 0),
+    }
+    totals["cache_hit_percent"] = (
+        round(totals["cache_read_tokens"] / totals["input_tokens"] * 100)
+        if totals["input_tokens"]
+        else 0
+    )
+    return totals
 
 
 class UsageRepo:
@@ -536,3 +620,125 @@ class UsageRepo:
                 (user_id,),
             ).fetchone()
         return int(row["total"] if row is not None else 0)
+
+    def totals_between(
+        self,
+        *,
+        start: int,
+        end: int,
+        user_id: int | None = None,
+        agent_id: str | None = None,
+    ) -> dict[str, int]:
+        """Token, call and cache totals for ``[start, end)``."""
+        where, params = self._range_filter(start=start, end=end, user_id=user_id, agent_id=agent_id)
+        with self._db.connect() as conn:
+            row = conn.execute(
+                f"""
+                SELECT
+                    COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                    COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
+                    COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                    COALESCE(SUM(total_tokens), 0) AS total_tokens,
+                    COALESCE(SUM(model_calls), 0) AS model_calls,
+                    COUNT(*) AS turns
+                FROM usage_log WHERE {where}
+                """,
+                params,
+            ).fetchone()
+        return _totals_dict(row)
+
+    def series(
+        self,
+        *,
+        start: int,
+        end: int,
+        bucket: str,
+        split: str | None = None,
+        user_id: int | None = None,
+        agent_id: str | None = None,
+        timezone: str = "UTC",
+    ) -> dict[str, Any]:
+        """Tokens per time bucket, optionally split by agent, model or source.
+
+        Buckets follow *timezone* (hours, days, weeks from Monday, months) and
+        include empty ones so a chart has no gaps. ``keys`` ranks the split
+        values by total tokens over the whole range.
+        """
+        if split is not None and split not in SERIES_SPLITS:
+            raise ValueError(f"invalid usage split: {split!r}")
+        buckets = series_bucket_keys(start, end, bucket, timezone)
+        split_expr = {
+            None: "''",
+            "agent": "agent_id",
+            "model": "COALESCE(NULLIF(model, ''), '(unknown)')",
+            "source": "COALESCE(NULLIF(source, ''), 'chat')",
+        }[split]
+        where, params = self._range_filter(start=start, end=end, user_id=user_id, agent_id=agent_id)
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT
+                    (ts / {_SLOT_S}) * {_SLOT_S} AS slot,
+                    {split_expr} AS split_key,
+                    SUM(total_tokens) AS total_tokens,
+                    SUM(model_calls) AS model_calls
+                FROM usage_log WHERE {where}
+                GROUP BY slot, split_key
+                """,
+                params,
+            ).fetchall()
+        tz = _zoneinfo(timezone)
+        index = {key: i for i, (key, _ts) in enumerate(buckets)}
+        points: list[dict[str, Any]] = [
+            {"key": key, "start": ts, "total_tokens": 0, "model_calls": 0, "values": {}}
+            for key, ts in buckets
+        ]
+        ranking: dict[str, dict[str, int]] = {}
+        for r in rows:
+            moment = datetime.fromtimestamp(int(r["slot"]), tz=tz)
+            i = index.get(_bucket_key(_bucket_start(moment, bucket), bucket))
+            if i is None:
+                continue
+            tokens = int(r["total_tokens"] or 0)
+            calls = int(r["model_calls"] or 0)
+            point = points[i]
+            point["total_tokens"] += tokens
+            point["model_calls"] += calls
+            if split is not None:
+                name = str(r["split_key"])
+                point["values"][name] = point["values"].get(name, 0) + tokens
+                entry = ranking.setdefault(name, {"total_tokens": 0, "model_calls": 0})
+                entry["total_tokens"] += tokens
+                entry["model_calls"] += calls
+        keys = [
+            {"key": name, **values}
+            for name, values in sorted(ranking.items(), key=lambda item: -item[1]["total_tokens"])
+        ]
+        return {
+            "range_start": start,
+            "range_end": end,
+            "bucket": bucket,
+            "split": split,
+            "timezone": timezone,
+            "totals": self.totals_between(start=start, end=end, user_id=user_id, agent_id=agent_id),
+            "keys": keys,
+            "points": points,
+        }
+
+    def _range_filter(
+        self,
+        *,
+        start: int,
+        end: int,
+        user_id: int | None,
+        agent_id: str | None,
+    ) -> tuple[str, list[Any]]:
+        where = ["ts >= ?", "ts < ?"]
+        params: list[Any] = [start, end]
+        if user_id is not None:
+            where.append("user_id = ?")
+            params.append(user_id)
+        if agent_id is not None:
+            where.append("agent_id = ?")
+            params.append(agent_id)
+        return " AND ".join(where), params

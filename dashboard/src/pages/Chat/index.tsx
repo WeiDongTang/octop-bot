@@ -5,7 +5,7 @@ import { useParams, useLocation } from "react-router-dom";
 import { useLynxceStatus } from "../../hooks/useLynxceStatus";
 import { useBotServerInfo } from "../OctopBot/useBotServerInfo";
 import { isBotClient, isBotOnlyDesktop } from "../../utils/desktopBridge";
-import { BOT_SETTINGS } from "../../utils/botClientRoute";
+import { botSettingsPath } from "../../utils/botClientRoute";
 import BotClientWelcome, {
   BotConversationIntro,
 } from "../OctopBot/BotClientWelcome";
@@ -2155,7 +2155,7 @@ function ChatPageInner() {
                           size="small"
                           onClick={() =>
                             focused
-                              ? navigate(BOT_SETTINGS, {
+                              ? navigate(botSettingsPath("models"), {
                                   state: { from: location.pathname },
                                 })
                               : navigate("/admin/models")
@@ -2216,7 +2216,7 @@ function ChatPageInner() {
                   ? {
                       name: personalModel,
                       onOpen: () =>
-                        navigate(BOT_SETTINGS, {
+                        navigate(botSettingsPath("models"), {
                           state: { from: location.pathname },
                         }),
                     }
