@@ -36,8 +36,8 @@ android {
         applicationId = "io.github.alisonxx.octopbot"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.0.3"
+        versionCode = 9
+        versionName = "1.0.5"
 
         buildConfigField("String", "UPDATE_MANIFEST_URL", quoted(updateManifestUrl))
         buildConfigField("String", "UPDATE_PUBLIC_KEY", quoted(updatePublicKey))

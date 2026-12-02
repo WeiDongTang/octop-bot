@@ -37,6 +37,22 @@
         }
       }
     },
+    "NSHealthUpdateUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Octop Bot only reads your Health data and never writes to Health. If this is ever asked, nothing is added or changed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Octop Bot 只读取健康数据，从不写入健康 App。即使看到此项请求，也不会新增或修改任何数据。"
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription": {
       "localizations": {
         "en": {
