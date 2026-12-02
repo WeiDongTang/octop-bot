@@ -53,6 +53,8 @@ _JWT_EXEMPT_PREFIXES = (
     "/api/shares/",
     # An open cloud computer screen: the unguessable screen session is the credential.
     "/api/octop-bot/screen-sessions/",
+    # Personal API tokens: every /api/v1 route authenticates its own token.
+    "/api/v1/",
     # The Bot market catalog is static and public (website links, plain <img> portraits).
     "/api/octop-bot/market/",
 )

@@ -13,6 +13,7 @@ import { BotCharacter, GroupCharacter } from "../BotCharacter";
 import { OCTOP_BOT_SITE } from "../botWebsite";
 import SettingsConnectors from "./SettingsConnectors";
 import SettingsBuiltinTools from "./SettingsBuiltinTools";
+import SettingsApi from "./SettingsApi";
 import { tabCapability, type SettingsTab } from "./settingsModel";
 import styles from "./SettingsCenter.module.less";
 
@@ -176,6 +177,8 @@ export default function SettingsTabs({
       <div className={styles.tabBody} role="tabpanel">
         {current === "connectors" ? (
           <SettingsConnectors />
+        ) : current === "api" ? (
+          <SettingsApi />
         ) : current === "builtin" ? (
           <SettingsBuiltinTools />
         ) : current === "secrets" ? (

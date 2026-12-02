@@ -83,7 +83,7 @@ export type BotSettingsSection = (typeof BOT_SETTINGS_SECTIONS)[number];
 /** Tabs of the sections that have them, in display order. */
 export const BOT_SETTINGS_TABS = {
   team: ["members", "tasks"],
-  connect: ["connectors", "channels", "phone"],
+  connect: ["connectors", "channels", "phone", "api"],
   tools: ["builtin", "skills", "skill-packages", "plugins", "acp", "secrets"],
   knowledge: ["knowledge", "memory"],
 } as const satisfies Partial<Record<BotSettingsSection, readonly string[]>>;

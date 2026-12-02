@@ -13,6 +13,7 @@ from octop.infra.crypto.sealed_repos import (
 )
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos.agents import AgentRepo
+from octop.infra.db.repos.api_tokens import ApiTokenRepo
 from octop.infra.db.repos.audit import AuditRepo
 from octop.infra.db.repos.auth_challenges import AuthChallengeRepo
 from octop.infra.db.repos.backends import BackendRepo
@@ -95,6 +96,7 @@ class RepoBundle:
     auth_challenge_repo: AuthChallengeRepo
     profile_avatar_repo: ProfileAvatarRepo
     control_file_repo: ControlFileRepo
+    api_token_repo: ApiTokenRepo
 
     @classmethod
     def from_pool(cls, db: DatabasePool) -> RepoBundle:
@@ -139,6 +141,7 @@ class RepoBundle:
             auth_challenge_repo=AuthChallengeRepo(db),
             profile_avatar_repo=ProfileAvatarRepo(db),
             control_file_repo=ControlFileRepo(db),
+            api_token_repo=ApiTokenRepo(db),
         )
 
 
@@ -179,6 +182,10 @@ class SharedServices:
     @property
     def cron_repo(self) -> CronJobRepo:
         return self.repos.cron_repo
+
+    @property
+    def api_token_repo(self) -> ApiTokenRepo:
+        return self.repos.api_token_repo
 
     @property
     def session_repo(self) -> SessionRepo:

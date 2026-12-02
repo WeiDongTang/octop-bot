@@ -211,6 +211,7 @@ export const TAB_KEYWORDS: Record<SettingsTab, string> = {
   connectors: "connectors mcp oauth 连接器 notion github 腾讯文档",
   channels: "im channels wechat feishu dingtalk telegram 渠道 微信 飞书 钉钉",
   phone: "phone mobile app ios android 手机 移动",
+  api: "api token tokens key developer curl 令牌 接口 开发者",
   skills: "skills 技能",
   "skill-packages": "skill packages 技能包",
   plugins: "plugins 插件",

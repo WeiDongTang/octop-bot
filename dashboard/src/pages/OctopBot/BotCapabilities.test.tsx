@@ -324,7 +324,11 @@ describe("Bot client capabilities in the settings centre", () => {
       tabs()
         .getAllByRole("tab")
         .map((b) => b.textContent),
-    ).toEqual(["botSettings.tabs.connectors", "botSettings.tabs.phone"]);
+    ).toEqual([
+      "botSettings.tabs.connectors",
+      "botSettings.tabs.phone",
+      "botSettings.tabs.api",
+    ]);
     expect(
       nav().queryByRole("button", { name: "botSettings.sections.tools" }),
     ).toBeNull();

@@ -9681,7 +9681,8 @@
       "knowledge": "Knowledge bases",
       "memory": "Memory",
       "builtin": "Built-in tools",
-      "secrets": "Secrets"
+      "secrets": "Secrets",
+      "api": "API"
     },
     "needsAttention": "Needs attention",
     "searchPlaceholder": "Search settings",
@@ -9889,6 +9890,46 @@
       "hitlBody": "Which actions need your approval first (sending messages, deleting files…) is set under Security in local administration.",
       "hitlAdminOnly": "Which actions need your approval first is set by an administrator in the security settings.",
       "hitlOpen": "Open security settings"
+    },
+    "api": {
+      "title": "Call your Bots from code",
+      "intro": "Scripts, automation tools and other apps can use a token to call your Bots as you: list Bots, send messages, read replies and check usage. A token can only do what you tick, with the Bots you choose.",
+      "baseUrl": "Base URL",
+      "example": "Example",
+      "endpoints": "Endpoints: GET /bots · POST /bots/{id}/messages · GET /bots/{id}/threads/{thread_id} · GET /usage. After sending, poll the thread until replying is false. Up to 60 calls a minute per token.",
+      "tokens": "Access tokens",
+      "create": "New token",
+      "createOk": "Create",
+      "empty": "No tokens yet",
+      "loadFailed": "Couldn't load your tokens",
+      "saveFailed": "Couldn't save that",
+      "scopes": {
+        "read": "Read",
+        "message": "Send messages"
+      },
+      "scopeHints": {
+        "read": "List Bots, read conversations and usage",
+        "message": "Message your Bots as you"
+      },
+      "scopeLabel": "What it can do",
+      "allBots": "All Bots",
+      "someBots": "Chosen Bots",
+      "botsLabel": "Which Bots",
+      "expiry": "Expires",
+      "neverExpires": "Never expires",
+      "days": "{{count}} days",
+      "expires": "Expires {{when}}",
+      "lastUsed": "Last used {{when}}",
+      "neverUsed": "Never used",
+      "name": "Name",
+      "namePlaceholder": "e.g. Daily report script",
+      "active": "{{name}} on",
+      "revoke": "Revoke",
+      "revokeTitle": "Revoke {{name}}?",
+      "revokeBody": "Scripts using this token stop working at once. This can't be undone.",
+      "createdTitle": "Token created",
+      "copyNow": "Copy it now. It won't be shown again; if you lose it, revoke it and create a new one.",
+      "done": "I've saved it"
     }
   }
 }

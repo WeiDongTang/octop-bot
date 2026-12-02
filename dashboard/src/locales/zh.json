@@ -9681,7 +9681,8 @@
       "knowledge": "知识库",
       "memory": "记忆",
       "builtin": "内置工具",
-      "secrets": "密钥"
+      "secrets": "密钥",
+      "api": "API"
     },
     "needsAttention": "需要处理",
     "searchPlaceholder": "搜索设置",
@@ -9889,6 +9890,46 @@
       "hitlBody": "哪些操作要先经你同意（发消息、删文件等）在本机管理的「安全」里设置。",
       "hitlAdminOnly": "哪些操作要先经你同意，由管理员在安全设置里统一配置。",
       "hitlOpen": "打开安全设置"
+    },
+    "api": {
+      "title": "用 API 调用你的 Bot",
+      "intro": "脚本、自动化工具或其他应用可以用令牌以你的身份调用 Bot：列出 Bot、发消息、读回复、查用量。令牌只能做你勾选的事，只能用你选定的 Bot。",
+      "baseUrl": "接口地址",
+      "example": "示例",
+      "endpoints": "接口：GET /bots · POST /bots/{id}/messages · GET /bots/{id}/threads/{thread_id} · GET /usage。发消息后轮询会话，直到 replying 为 false。每个令牌每分钟最多 60 次。",
+      "tokens": "访问令牌",
+      "create": "新建令牌",
+      "createOk": "创建",
+      "empty": "还没有令牌",
+      "loadFailed": "没读到令牌列表",
+      "saveFailed": "没保存成功",
+      "scopes": {
+        "read": "读取",
+        "message": "发消息"
+      },
+      "scopeHints": {
+        "read": "列出 Bot、读会话和用量",
+        "message": "以你的身份给 Bot 发消息"
+      },
+      "scopeLabel": "能做什么",
+      "allBots": "全部 Bot",
+      "someBots": "指定的 Bot",
+      "botsLabel": "能用哪些 Bot",
+      "expiry": "有效期",
+      "neverExpires": "永不过期",
+      "days": "{{count}} 天",
+      "expires": "{{when}} 过期",
+      "lastUsed": "最近使用 {{when}}",
+      "neverUsed": "还没用过",
+      "name": "名称",
+      "namePlaceholder": "例如：日报脚本",
+      "active": "{{name}} 启用",
+      "revoke": "吊销",
+      "revokeTitle": "吊销 {{name}}？",
+      "revokeBody": "用这个令牌的脚本会立即失效，无法恢复。",
+      "createdTitle": "令牌已创建",
+      "copyNow": "请现在复制保存。关闭后无法再次查看，丢了只能吊销重建。",
+      "done": "我已保存"
     }
   }
 }
