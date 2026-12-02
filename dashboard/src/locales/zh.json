@@ -518,7 +518,8 @@
       "promoModels": "用积分调用 Qwen、DeepSeek、GLM、Kimi 等全部灵策模型，不用自己配 Key",
       "promoDevices": "手机、网页和这台电脑看到同一个团队",
       "promoMove": "这台电脑上的 Bot 和对话不会丢，切回本机使用还在。",
-      "promoRegister": "没有账号？验证码登录会自动注册"
+      "promoRegister": "没有账号？验证码登录会自动注册",
+      "sessionRow": "登录与账户"
     },
     "octopImport": {
       "title": "从 Octop 导入",
@@ -9678,7 +9679,7 @@
       "channels": "IM 渠道",
       "phone": "手机",
       "skills": "技能",
-      "skill-packages": "技能包",
+      "skill-packages": "技能包库",
       "plugins": "插件",
       "acp": "ACP",
       "knowledge": "知识库",
@@ -9804,7 +9805,6 @@
       "saveFailed": "外观没保存到账号，这台设备上已经生效"
     },
     "usage": {
-      "noComparison": "上一周期没有数据",
       "flat": "与上一周期持平",
       "vsPrevious": "比上一周期",
       "points": " 个百分点",
@@ -9845,9 +9845,16 @@
       "bySource": "用途",
       "focusHint": "只看这个 Bot 的用量",
       "activity": "过去一年的活跃度",
-      "activityHint": "每格一天，颜色越深用得越多",
       "activityLabel": "过去 53 周每天的 Token 用量",
-      "note": "按服务器时区统计。积分余额来自灵策智算账户；本机模型和自带 Key 不扣积分，只计 Token。"
+      "note": "按服务器时区统计。积分余额来自灵策智算账户；本机模型和自带 Key 不扣积分，只计 Token。",
+      "weekOf": "{{date}} 起的一周",
+      "tipCalls": "{{count}} 次调用",
+      "heatNone": "没有用量",
+      "activitySummary": "过去一年有 {{days}} 天在用，最长连续 {{streak}} 天",
+      "less": "少",
+      "more": "多",
+      "showAll": "展开全部 {{count}} 项",
+      "showLess": "收起"
     },
     "general": {
       "description": "语言、界面模式、通知和这台电脑上的隐私设置。"

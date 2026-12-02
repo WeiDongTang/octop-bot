@@ -71,6 +71,13 @@ export default function SettingsPalette({
   const [active, setActive] = useState(0);
   const [workspace, setWorkspace] = useState<BotWorkspace | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  // The dialog grabs focus as it opens; take it back on the next frame so the
+  // first keystrokes land in the search field, not after the open animation.
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => input.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
