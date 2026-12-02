@@ -518,7 +518,8 @@
       "promoModels": "Use Qwen, DeepSeek, GLM, Kimi and every Lynxce model with credits, no keys to set up",
       "promoDevices": "See the same team on your phone, the web and this computer",
       "promoMove": "The Bots and chats on this computer stay here; switch back to local use any time.",
-      "promoRegister": "No account? Signing in with a code creates one"
+      "promoRegister": "No account? Signing in with a code creates one",
+      "sessionRow": "Sign-in and account"
     },
     "octopImport": {
       "title": "Import from Octop",
@@ -9678,7 +9679,7 @@
       "channels": "IM channels",
       "phone": "Phone",
       "skills": "Skills",
-      "skill-packages": "Skill packages",
+      "skill-packages": "Package library",
       "plugins": "Plugins",
       "acp": "ACP",
       "knowledge": "Knowledge bases",
@@ -9804,7 +9805,6 @@
       "saveFailed": "The look wasn't saved to your account; it still applies on this device"
     },
     "usage": {
-      "noComparison": "No data in the previous period",
       "flat": "Same as the previous period",
       "vsPrevious": "vs previous period",
       "points": " pts",
@@ -9845,9 +9845,16 @@
       "bySource": "Purpose",
       "focusHint": "Show only this Bot's usage",
       "activity": "Activity over the past year",
-      "activityHint": "One square per day; darker means more use",
       "activityLabel": "Tokens used each day over the past 53 weeks",
-      "note": "Counted in the server timezone. The credit balance comes from your Lynxce account; local models and your own API keys use no credits, only tokens."
+      "note": "Counted in the server timezone. The credit balance comes from your Lynxce account; local models and your own API keys use no credits, only tokens.",
+      "weekOf": "Week of {{date}}",
+      "tipCalls": "{{count}} calls",
+      "heatNone": "No use",
+      "activitySummary": "Active {{days}} days in the past year, longest streak {{streak}} days",
+      "less": "Less",
+      "more": "More",
+      "showAll": "Show all {{count}}",
+      "showLess": "Show less"
     },
     "general": {
       "description": "Language, interface mode, notifications and privacy on this computer."

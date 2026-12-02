@@ -87,6 +87,9 @@ export function visibleTabs(
 ): SettingsTab[] {
   return BOT_SETTINGS_TABS[section].filter((tab) => {
     if (tab === "acp" && scope.cloudTenant) return false;
+    // Knowledge bases are switched on per host; the hosted cloud does not
+    // offer them, and a tenant cannot turn them on.
+    if (tab === "knowledge" && scope.cloudTenant) return false;
     if (tab === "builtin")
       return canAccessPath(scope.user, "/personalization/tools");
     // Global environment variables are the host's, never a cloud tenant's.

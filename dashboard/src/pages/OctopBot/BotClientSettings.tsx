@@ -362,7 +362,10 @@ export default function BotClientSettings() {
                 onClick={returnToChat}
               />
             )}
-            <div className={center.content}>
+            <div
+              className={center.content}
+              key={adminRoute ? "admin" : section ?? "none"}
+            >
               {adminRoute ? (
                 adminRoute.element
               ) : !section ? null : section === "overview" ? (
@@ -560,7 +563,7 @@ export default function BotClientSettings() {
                   </div>
                   <div className={settings.group}>
                     <div className={settings.row}>
-                      <span>{t("botClient.nav.account")}</span>
+                      <span>{t("botClient.account.sessionRow")}</span>
                       <span className={settings.rowActions}>
                         {(lynxceSignedIn || cloudEdition) && (
                           <a
@@ -667,15 +670,15 @@ export default function BotClientSettings() {
                     <header className={sourcesUi.head}>
                       <div>
                         <h1>{t("botClient.nav.models")}</h1>
-                        <p>{t("botClient.settingsDescriptions.models")}</p>
-                        <h2>
-                          {t(
-                            ready ? "botModels.title" : "botModels.setupTitle",
-                          )}
-                        </h2>
-                        <p>
-                          {t(ready ? "botModels.body" : "botModels.setupBody")}
-                        </p>
+                        {ready ? (
+                          <p>{t("botModels.body")}</p>
+                        ) : (
+                          <>
+                            <p>{t("botClient.settingsDescriptions.models")}</p>
+                            <h2>{t("botModels.setupTitle")}</h2>
+                            <p>{t("botModels.setupBody")}</p>
+                          </>
+                        )}
                       </div>
                       {currentModel && (
                         <p className={sourcesUi.current} aria-live="polite">

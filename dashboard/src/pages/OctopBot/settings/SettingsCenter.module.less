@@ -27,12 +27,17 @@
 :global(html[data-octop-desktop-chrome]) .dragBand {
   flex-basis: 40px;
 }
+// A centred dialog with a ceiling, so large screens do not stretch it thin.
 .panel {
-  flex: 1;
+  flex: 0 1 auto;
+  align-self: center;
+  width: min(1160px, calc(100% - 40px));
+  height: min(820px, calc(100% - 20px));
   min-height: 0;
   display: flex;
-  margin: 0 20px 20px;
+  margin: auto 20px;
   overflow: hidden;
+  animation: panelIn 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
   border-radius: 18px;
   background: var(--fn-bg-elevated);
   box-shadow:
@@ -41,7 +46,7 @@
 }
 
 .nav {
-  flex: 0 0 236px;
+  flex: 0 0 216px;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -170,6 +175,8 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  // Each section eases in when you switch to it.
+  animation: sectionIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
   padding: 18px clamp(20px, 4vw, 40px) 40px;
   // Embedded pages (connectors, skills…) fill the column and scroll themselves.
   &:has(> .tabbed) {
@@ -348,8 +355,15 @@
     flex: 1;
     border-radius: 4px;
     background: var(--fn-border-primary);
+    transform-origin: bottom;
+    animation: barRise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(0.1s + var(--i, 0) * 40ms);
+    transition: background-color 0.15s ease;
     &[data-last] {
       background: var(--fn-text-primary);
+    }
+    &:hover {
+      background: var(--fn-text-secondary);
     }
   }
 }
@@ -605,11 +619,22 @@
   color: var(--fn-text-secondary);
 }
 
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
 @media (max-width: 1023px) {
   .panel {
+    flex: 1;
+    align-self: stretch;
+    width: auto;
+    height: auto;
     margin: 0;
     border-radius: 0;
     box-shadow: none;
+    animation: none;
   }
   .dragBand {
     flex-basis: 0;
@@ -637,10 +662,21 @@
     padding: 14px 16px 32px;
   }
 }
+@keyframes sectionIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .nav > button,
   .quick {
     transition: none;
+  }
+  .content,
+  .panel,
+  .spark span {
+    animation: none;
   }
 }
 
@@ -736,13 +772,117 @@
 .usageChart {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-height: 300px;
+  gap: 12px;
+  min-height: 340px;
 }
 .usageEmpty {
   margin: auto;
   color: var(--fn-text-secondary);
 }
+.usageSpin {
+  margin-inline-start: 10px;
+  vertical-align: middle;
+}
+// While another range loads, the last figures stay and fade a little.
+.usage[data-loading] {
+  .usageStat strong,
+  .chart,
+  .rank {
+    opacity: 0.55;
+  }
+}
+.usageStat strong,
+.chart,
+.rank {
+  transition: opacity 0.2s ease;
+}
+// Cards float in one after another when the page opens.
+.usageStat,
+.usageMain > *,
+.usageMain .rankings > *,
+.usage > .card {
+  animation: cardIn 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.usageStat {
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+.usageMain > :first-child {
+  animation-delay: 0.18s;
+}
+.usageMain .rankings > :nth-child(1) {
+  animation-delay: 0.24s;
+}
+.usageMain .rankings > :nth-child(2) {
+  animation-delay: 0.3s;
+}
+.usage > .card {
+  animation-delay: 0.36s;
+}
+.usageMain .rankings {
+  animation: none;
+}
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.skeleton {
+  display: block;
+  width: 72%;
+  height: 26px;
+  margin: 1px 0;
+  border-radius: 7px;
+}
+.skeleton,
+.chartSkeleton span,
+.rankSkeleton span,
+.heatSkeleton {
+  background: linear-gradient(
+    90deg,
+    var(--fn-fill-hover) 25%,
+    var(--settings-shimmer, rgba(0, 0, 0, 0.02)) 50%,
+    var(--fn-fill-hover) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+.chartSkeleton {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-height: 220px;
+  padding-inline-start: 44px;
+  span {
+    flex: 1;
+    border-radius: 4px 4px 0 0;
+  }
+}
+.rankSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0;
+  span {
+    height: 30px;
+    border-radius: 8px;
+  }
+}
+.heatSkeleton {
+  height: 132px;
+  margin-top: 12px;
+  border-radius: 10px;
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -757,6 +897,11 @@
     align-items: center;
     gap: 5px;
     min-width: 0;
+    cursor: default;
+    transition: opacity 0.15s ease;
+    &[data-dim] {
+      opacity: 0.4;
+    }
   }
   i {
     flex: none;
@@ -765,13 +910,70 @@
     border-radius: 3px;
   }
 }
+.chart {
+  --axis: 44px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 10px;
+}
+.chartBody {
+  flex: 1;
+  display: flex;
+  min-height: 220px;
+}
+.chartAxis {
+  flex: 0 0 var(--axis);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-inline-end: 8px;
+  font-size: 11px;
+  line-height: 1;
+  text-align: end;
+  color: var(--fn-text-tertiary, var(--fn-text-secondary));
+  font-variant-numeric: tabular-nums;
+  span {
+    transform: translateY(-50%);
+  }
+  span:last-child {
+    transform: translateY(50%);
+  }
+}
+.chartPlot {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.chartGrid {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  i {
+    display: block;
+    height: 0;
+    border-top: 1px dashed var(--fn-border-primary);
+    &:last-child {
+      border-top-style: solid;
+    }
+  }
+}
 .bars {
+  position: relative;
   display: flex;
   align-items: flex-end;
-  gap: 3px;
-  height: 200px;
-  padding-bottom: 2px;
-  border-bottom: 1px solid var(--fn-border-primary);
+  gap: clamp(1px, 0.6%, 6px);
+  height: 100%;
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid var(--fn-text-primary);
+    outline-offset: 4px;
+    border-radius: 4px;
+  }
 }
 .bar {
   flex: 1;
@@ -779,30 +981,158 @@
   height: 100%;
   display: flex;
   align-items: flex-end;
-  &:hover .barStack {
-    opacity: 0.8;
+  // A faint column marks the hovered bucket, even an empty one.
+  border-radius: 4px 4px 0 0;
+  transition:
+    background-color 0.15s ease,
+    opacity 0.15s ease;
+  &[data-active] {
+    background: var(--fn-fill-hover);
+  }
+  &[data-dim] .barStack {
+    opacity: 0.45;
   }
 }
 .barStack {
   width: 100%;
+  max-width: 36px;
+  margin: 0 auto;
   min-height: 2px;
   display: flex;
   flex-direction: column-reverse;
   gap: 1px;
   overflow: hidden;
-  border-radius: 3px 3px 0 0;
+  border-radius: 4px 4px 1px 1px;
+  transform-origin: bottom;
+  animation: barRise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 12ms);
+  transition:
+    height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.15s ease;
   span {
     flex-basis: 0;
     min-height: 1px;
+    transition: opacity 0.15s ease;
+    &[data-dim] {
+      opacity: 0.25;
+    }
   }
 }
-.barTicks {
-  display: flex;
-  justify-content: space-between;
+@keyframes barRise {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+.chartTicks {
+  position: relative;
+  height: 14px;
+  margin-inline-start: var(--axis);
   font-size: 11.5px;
   color: var(--fn-text-tertiary, var(--fn-text-secondary));
   font-variant-numeric: tabular-nums;
+  span {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    &:first-child {
+      transform: none;
+    }
+    &:last-child:not(:first-child) {
+      transform: translateX(-100%);
+    }
+    &[data-active] {
+      color: var(--fn-text-primary);
+    }
+  }
 }
+.chartTip {
+  position: absolute;
+  top: 8px;
+  z-index: 3;
+  min-width: 196px;
+  max-width: 260px;
+  padding: 10px 12px;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: 12px;
+  background: var(--fn-bg-elevated);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+  font-size: 12px;
+  pointer-events: none;
+  animation: tipIn 0.12s ease-out;
+  &[data-side="right"] {
+    transform: translateX(14px);
+  }
+  &[data-side="left"] {
+    transform: translateX(calc(-100% - 14px));
+  }
+  strong {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 8px 0 0;
+    padding: 8px 0 0;
+    list-style: none;
+    border-top: 1px solid var(--fn-border-primary);
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--fn-text-secondary);
+    > span {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    b {
+      color: var(--fn-text-primary);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    i {
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+    }
+  }
+}
+.chartTipTotal {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+  margin-top: 4px;
+  color: var(--fn-text-secondary);
+  b {
+    color: var(--fn-text-primary);
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  span {
+    margin-inline-start: auto;
+    padding-inline-start: 12px;
+    font-size: 11.5px;
+  }
+}
+@keyframes tipIn {
+  from {
+    opacity: 0;
+  }
+}
+
 .rankings {
   display: flex;
   flex-direction: column;
@@ -815,28 +1145,36 @@
   font-weight: 600;
 }
 .rank {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
   li > button,
   li > div {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    flex-direction: column;
+    gap: 6px;
     width: 100%;
-    padding: 6px 4px;
+    padding: 7px 8px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 9px;
     background: none;
     color: inherit;
     font: inherit;
     font-size: 13px;
     text-align: start;
+    transition: background-color 0.15s ease;
   }
   li > button {
     cursor: pointer;
     &:hover {
       background: var(--fn-fill-hover);
+      .rankGo {
+        opacity: 1;
+        transform: none;
+      }
     }
     &:focus-visible {
       outline: 2px solid var(--fn-text-primary);
@@ -845,73 +1183,227 @@
   }
   b {
     flex: none;
-    min-width: 48px;
-    text-align: end;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 }
+.rankLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .rankName {
-  flex: 0 1 112px;
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.rankShare {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--fn-text-tertiary, var(--fn-text-secondary));
+  font-variant-numeric: tabular-nums;
+}
+.rankGo {
+  flex: none;
+  margin-inline-start: -2px;
+  color: var(--fn-text-secondary);
+  opacity: 0;
+  transform: translateX(-3px);
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+}
 .rankBar {
-  flex: 1;
-  min-width: 24px;
-  height: 6px;
+  display: block;
+  height: 4px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 2px;
   background: var(--fn-fill-hover);
   span {
     display: block;
     height: 100%;
-    border-radius: 3px;
+    border-radius: 2px;
     background: var(--fn-text-primary);
+    transform-origin: left;
+    animation: rankGrow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(var(--i, 0) * 40ms);
+    transition: width 0.35s ease;
+  }
+}
+@keyframes rankGrow {
+  from {
+    transform: scaleX(0);
+  }
+}
+.rankMore {
+  margin-top: 6px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--fn-text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  &:hover {
+    background: var(--fn-fill-hover);
+    color: var(--fn-text-primary);
+  }
+}
+
+.heatHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--fn-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.heatLegend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  i {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--fn-fill-hover);
+  }
+  i:first-of-type {
+    margin-inline-start: 4px;
+  }
+  i:last-of-type {
+    margin-inline-end: 4px;
+  }
+}
+// Weekday labels on the left, months on top; cells stretch to the card width.
+.heatWrap {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 6px;
+  row-gap: 4px;
+  // Cells grow with the card up to about 16px.
+  max-width: calc(24px + var(--weeks) * 19px);
+  margin-top: 10px;
+}
+.heatMonths {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--weeks), minmax(0, 1fr));
+  gap: 3px;
+  font-size: 11px;
+  color: var(--fn-text-tertiary, var(--fn-text-secondary));
+  span {
+    grid-row: 1;
+    white-space: nowrap;
+  }
+}
+.heatDays {
+  grid-column: 1;
+  grid-row: 2;
+  display: grid;
+  grid-template-rows: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  font-size: 10.5px;
+  line-height: 1;
+  color: var(--fn-text-tertiary, var(--fn-text-secondary));
+  span {
+    display: flex;
+    align-items: center;
   }
 }
 .heat {
+  grid-column: 2;
+  grid-row: 2;
   display: grid;
-  grid-template-rows: repeat(7, 11px);
+  grid-template-rows: repeat(7, auto);
+  grid-template-columns: repeat(var(--weeks), minmax(0, 1fr));
   grid-auto-flow: column;
-  grid-auto-columns: 11px;
   gap: 3px;
-  margin-top: 12px;
-  overflow-x: auto;
   span {
-    border-radius: 2px;
+    aspect-ratio: 1;
+    border-radius: 3px;
     background: var(--fn-fill-hover);
+    transition: box-shadow 0.12s ease;
     &[data-pad] {
       background: transparent;
     }
-    &[data-level="1"] {
-      background: #d6d6da;
+    &:not([data-pad]) {
+      animation: heatIn 0.4s ease-out both;
+      animation-delay: calc(0.35s + var(--c, 0) * 9ms);
     }
-    &[data-level="2"] {
-      background: #a5a5ab;
-    }
-    &[data-level="3"] {
-      background: #69696f;
-    }
-    &[data-level="4"] {
-      background: #2a2a2e;
+    &:not([data-pad]):hover {
+      box-shadow: 0 0 0 1.5px var(--fn-text-primary);
     }
   }
 }
-:global(html[data-theme="dark"]) .heat span {
+.heat span,
+.heatLegend i {
   &[data-level="1"] {
-    background: #3a3a40;
+    background: #d6d6da;
   }
   &[data-level="2"] {
-    background: #66666e;
+    background: #a5a5ab;
   }
   &[data-level="3"] {
-    background: #a3a3aa;
+    background: #69696f;
   }
   &[data-level="4"] {
-    background: #ededf0;
+    background: #2a2a2e;
+  }
+}
+:global(html[data-theme="dark"]) {
+  .heat span,
+  .heatLegend i {
+    &[data-level="1"] {
+      background: #3a3a40;
+    }
+    &[data-level="2"] {
+      background: #66666e;
+    }
+    &[data-level="3"] {
+      background: #a3a3aa;
+    }
+    &[data-level="4"] {
+      background: #ededf0;
+    }
+  }
+  .chartTip {
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  }
+  .usage {
+    --settings-shimmer: rgba(255, 255, 255, 0.06);
+  }
+}
+@keyframes heatIn {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .usageStat,
+  .usageMain > *,
+  .usageMain .rankings > *,
+  .usage > .card,
+  .heat span,
+  .barStack,
+  .rankBar span,
+  .chartTip,
+  .skeleton,
+  .chartSkeleton span,
+  .rankSkeleton span,
+  .heatSkeleton {
+    animation: none;
   }
 }
 @media (max-width: 900px) {
@@ -969,8 +1461,11 @@
 }
 .themeCards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
+  @media (max-width: 767px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .themeCard {
   display: flex;

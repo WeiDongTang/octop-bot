@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "antd";
 import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -309,7 +309,7 @@ export default function SettingsOverview({
                   <strong>
                     {formatCredits(credits.wallet.credits, i18n.language)}
                   </strong>
-                  <small>{t("botClient.menu.credits")}</small>
+                  <small>{t("botSettings.usage.balance")}</small>
                 </div>
               )}
             </div>
@@ -322,12 +322,20 @@ export default function SettingsOverview({
                 {days.map((day, i) => (
                   <span
                     key={day.key}
-                    title={day.label + " · " + day.total_tokens}
+                    title={
+                      day.label +
+                      " · " +
+                      compactNumber(day.total_tokens, i18n.language) +
+                      " Token"
+                    }
                     data-last={i === days.length - 1 || undefined}
-                    style={{
-                      height:
-                        Math.max(6, (day.total_tokens / peak) * 100) + "%",
-                    }}
+                    style={
+                      {
+                        height:
+                          Math.max(6, (day.total_tokens / peak) * 100) + "%",
+                        "--i": i,
+                      } as CSSProperties
+                    }
                   />
                 ))}
               </div>

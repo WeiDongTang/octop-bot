@@ -38,6 +38,16 @@ describe("settings centre model", () => {
     ).toEqual(["memory"]);
   });
 
+  it("leaves knowledge bases out for cloud tenants", () => {
+    const admin = { role: "admin", permissions: [] };
+    expect(visibleTabs("knowledge", { user: admin, cloudTenant: true })).toEqual(
+      ["memory"],
+    );
+    expect(
+      visibleTabs("knowledge", { user: admin, cloudTenant: false }),
+    ).toContain("knowledge");
+  });
+
   it("maps the old settings tabs and capability tabs", () => {
     expect(legacySection("notifications")).toBe("general");
     expect(legacySection("privacy")).toBe("general");

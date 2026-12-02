@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Alert, Button, DatePicker, Segmented, Spin } from "antd";
-import { Download, RefreshCw, X } from "lucide-react";
+import { ChevronRight, Download, RefreshCw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Dayjs } from "dayjs";
 import {
@@ -19,6 +19,9 @@ import {
   isLowCredits,
   useLynxceCredits,
 } from "../useLynxceCredits";
+import UsageChart, { OTHER, type ChartSeries } from "./UsageChart";
+import UsageHeatmap from "./UsageHeatmap";
+import { compact, exact, useCountUp } from "./usageFormat";
 import styles from "./SettingsCenter.module.less";
 
 type Range = "24h" | "7d" | "30d" | "12w" | "12m" | "custom";
@@ -44,8 +47,7 @@ const SERIES_COLORS = [
   "#0f8b8d",
 ];
 const OTHER_COLOR = "var(--settings-other, #c7c7cb)";
-const OTHER = "__other__";
-const HEAT_LEVELS = 4;
+const RANK_PREVIEW = 6;
 
 /** Purposes the ledger records; anything else shows as "other". */
 const KNOWN_SOURCES = ["chat", "cron", "side_chat", "ask_agent", "portal"];
@@ -55,13 +57,6 @@ function customBucket(days: number): UsageBucket {
   if (days <= 62) return "day";
   if (days <= 365) return "week";
   return "month";
-}
-
-function compact(value: number, language: string): string {
-  return new Intl.NumberFormat(language.startsWith("zh") ? "zh-CN" : "en", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(value);
 }
 
 /** Change against the previous period, or null when there is nothing to compare. */
@@ -84,8 +79,8 @@ function Delta({
   neutral?: boolean;
 }) {
   const { t } = useTranslation();
-  if (value === null)
-    return <small>{t("botSettings.usage.noComparison")}</small>;
+  // Nothing to compare with (a new account, or the period before had no use).
+  if (value === null) return null;
   if (value === 0) return <small>{t("botSettings.usage.flat")}</small>;
   return (
     <small data-direction={neutral ? undefined : value > 0 ? "up" : "down"}>
@@ -95,8 +90,25 @@ function Delta({
   );
 }
 
+/** A headline figure that eases to its new value and shows a placeholder while loading. */
+function StatValue({
+  value,
+  render,
+}: {
+  value: number | null;
+  render: (value: number) => string;
+}) {
+  const shown = useCountUp(value);
+  return shown === null ? (
+    <span className={styles.skeleton} aria-hidden="true" />
+  ) : (
+    <strong>{render(shown)}</strong>
+  );
+}
+
 export default function SettingsUsage() {
   const { t, i18n } = useTranslation();
+  const language = i18n.language;
   const credits = useLynxceCredits();
   const { recharge, opening } = useRecharge();
   const [range, setRange] = useState<Range>("30d");
@@ -108,10 +120,14 @@ export default function SettingsUsage() {
   const [data, setData] = useState<Partial<
     Record<UsageSplit, UsageSeries>
   > | null>(null);
+  const [loading, setLoading] = useState(true);
   const [heat, setHeat] = useState<UsageSeries | null>(null);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [expanded, setExpanded] = useState<Partial<Record<UsageSplit, boolean>>>(
+    {},
+  );
 
   const query = useMemo(() => {
     if (range !== "custom") return PRESETS[range];
@@ -126,7 +142,8 @@ export default function SettingsUsage() {
   useEffect(() => {
     if (!query) return;
     let live = true;
-    setData(null);
+    // Keep the last figures on screen while the next range loads.
+    setLoading(true);
     setError(false);
     // With a Bot picked, rank its models and purposes instead of Bots.
     const splits: UsageSplit[] = agent
@@ -140,8 +157,13 @@ export default function SettingsUsage() {
       (results) => {
         if (!live) return;
         setData(Object.fromEntries(splits.map((s, i) => [s, results[i]])));
+        setLoading(false);
       },
-      () => live && setError(true),
+      () => {
+        if (!live) return;
+        setError(true);
+        setLoading(false);
+      },
     );
     return () => {
       live = false;
@@ -170,32 +192,29 @@ export default function SettingsUsage() {
     KNOWN_SOURCES.includes(key)
       ? t(`botSettings.usage.sources.${key}`)
       : t("botSettings.usage.sources.other");
-  const labelFor = (s: UsageSplit, key: string, label: string) =>
-    key === OTHER
-      ? t("botSettings.usage.other")
-      : s === "source"
-      ? sourceLabel(key)
-      : label;
+  const nameFor = (s: UsageSplit, key: string, label: string) =>
+    key === OTHER ? (
+      t("botSettings.usage.other")
+    ) : s === "model" ? (
+      <ModelName id={key} />
+    ) : s === "source" ? (
+      sourceLabel(key)
+    ) : (
+      label
+    );
 
   const top = (chart?.keys ?? []).slice(0, SERIES_COLORS.length);
-  const topKeys = new Set(top.map((k) => k.key));
   const hasOther = (chart?.keys.length ?? 0) > top.length;
-  const legend = [
+  const series: ChartSeries[] = [
     ...top.map((k, i) => ({
       key: k.key,
-      label: k.label,
+      label: nameFor(chartSplit, k.key, k.label),
       color: SERIES_COLORS[i],
     })),
-    ...(hasOther ? [{ key: OTHER, label: "", color: OTHER_COLOR }] : []),
+    ...(hasOther
+      ? [{ key: OTHER, label: t("botSettings.usage.other"), color: OTHER_COLOR }]
+      : []),
   ];
-  const peak = Math.max(1, ...(chart?.points ?? []).map((p) => p.total_tokens));
-  const points = chart?.points ?? [];
-  const tick = (key: string) =>
-    chart?.bucket === "hour"
-      ? key.slice(11)
-      : chart?.bucket === "month"
-      ? key
-      : key.slice(5);
 
   const exportExcel = async () => {
     if (!query) return;
@@ -218,17 +237,6 @@ export default function SettingsUsage() {
     }
   };
 
-  const heatPoints = heat?.points ?? [];
-  const heatMax = Math.max(0, ...heatPoints.map((p) => p.total_tokens));
-  // Columns are weeks from Monday; pad the first one so weekdays line up.
-  const heatOffset = heatPoints.length
-    ? (new Date(heatPoints[0].key + "T00:00:00Z").getUTCDay() + 6) % 7
-    : 0;
-  const heatLevel = (value: number) =>
-    value && heatMax
-      ? Math.min(HEAT_LEVELS, Math.ceil((value / heatMax) * HEAT_LEVELS))
-      : 0;
-
   const totals = base?.totals;
   const previous = base?.previous;
   const rankings: { split: UsageSplit; title: string }[] = agent
@@ -240,11 +248,74 @@ export default function SettingsUsage() {
         { split: "agent", title: t("botSettings.usage.byBot") },
         { split: "model", title: t("botSettings.usage.byModel") },
       ];
+  const stats: {
+    key: string;
+    label: string;
+    value: number | null;
+    render: (value: number) => string;
+    title?: string;
+    delta: number | null;
+    unit?: string;
+    neutral?: boolean;
+  }[] = [
+    {
+      key: "tokens",
+      label: "Token",
+      value: totals?.total_tokens ?? null,
+      render: (v) => compact(Math.round(v), language),
+      title: totals ? exact(totals.total_tokens, language) + " Token" : undefined,
+      delta:
+        totals && previous
+          ? change(totals.total_tokens, previous.total_tokens)
+          : null,
+    },
+    {
+      key: "output",
+      label: t("botSettings.usage.output"),
+      value: totals?.output_tokens ?? null,
+      render: (v) => compact(Math.round(v), language),
+      title: totals ? exact(totals.output_tokens, language) + " Token" : undefined,
+      delta:
+        totals && previous
+          ? change(totals.output_tokens, previous.output_tokens)
+          : null,
+    },
+    {
+      key: "cache",
+      label: t("botSettings.usage.cacheHit"),
+      value: totals?.cache_hit_percent ?? null,
+      render: (v) => Math.round(v) + "%",
+      delta:
+        totals && previous?.input_tokens
+          ? totals.cache_hit_percent - previous.cache_hit_percent
+          : null,
+      unit: t("botSettings.usage.points"),
+      neutral: true,
+    },
+    {
+      key: "calls",
+      label: t("botSettings.overview.calls"),
+      value: totals?.model_calls ?? null,
+      render: (v) => exact(Math.round(v), language),
+      delta:
+        totals && previous
+          ? change(totals.model_calls, previous.model_calls)
+          : null,
+    },
+  ];
 
   return (
-    <div className={`${styles.page} ${styles.usage}`}>
+    <div
+      className={`${styles.page} ${styles.usage}`}
+      data-loading={(loading && data !== null) || undefined}
+    >
       <header className={styles.usageHead}>
-        <h1>{t("botSettings.sections.usage")}</h1>
+        <h1>
+          {t("botSettings.sections.usage")}
+          {loading && data !== null && (
+            <Spin size="small" className={styles.usageSpin} />
+          )}
+        </h1>
         <div className={styles.usageControls}>
           <Segmented<Range>
             value={range}
@@ -310,11 +381,10 @@ export default function SettingsUsage() {
         {credits.status !== "none" && credits.status !== "idle" && (
           <div className={styles.usageStat} data-balance>
             <span>{t("botSettings.usage.balance")}</span>
-            <strong>
-              {credits.wallet
-                ? formatCredits(credits.wallet.credits, i18n.language)
-                : "—"}
-            </strong>
+            <StatValue
+              value={credits.wallet ? credits.wallet.credits : null}
+              render={(v) => formatCredits(Math.round(v), language)}
+            />
             <Button
               size="small"
               type={isLowCredits(credits) ? "primary" : "default"}
@@ -326,50 +396,20 @@ export default function SettingsUsage() {
             </Button>
           </div>
         )}
-        <div className={styles.usageStat}>
-          <span>Token</span>
-          <strong>
-            {totals ? compact(totals.total_tokens, i18n.language) : "—"}
-          </strong>
-          {totals && previous && (
-            <Delta value={change(totals.total_tokens, previous.total_tokens)} />
-          )}
-        </div>
-        <div className={styles.usageStat}>
-          <span>{t("botSettings.usage.output")}</span>
-          <strong>
-            {totals ? compact(totals.output_tokens, i18n.language) : "—"}
-          </strong>
-          {totals && previous && (
-            <Delta
-              value={change(totals.output_tokens, previous.output_tokens)}
-            />
-          )}
-        </div>
-        <div className={styles.usageStat}>
-          <span>{t("botSettings.usage.cacheHit")}</span>
-          <strong>{totals ? totals.cache_hit_percent + "%" : "—"}</strong>
-          {totals && previous && (
-            <Delta
-              value={
-                previous.input_tokens
-                  ? totals.cache_hit_percent - previous.cache_hit_percent
-                  : null
-              }
-              unit={t("botSettings.usage.points")}
-              neutral
-            />
-          )}
-        </div>
-        <div className={styles.usageStat}>
-          <span>{t("botSettings.overview.calls")}</span>
-          <strong>
-            {totals ? compact(totals.model_calls, i18n.language) : "—"}
-          </strong>
-          {totals && previous && (
-            <Delta value={change(totals.model_calls, previous.model_calls)} />
-          )}
-        </div>
+        {stats.map((stat, index) => (
+          <div
+            key={stat.key}
+            className={styles.usageStat}
+            title={stat.title}
+            style={{ ["--i" as string]: index + 1 }}
+          >
+            <span>{stat.label}</span>
+            <StatValue value={stat.value} render={stat.render} />
+            {totals && previous && (
+              <Delta value={stat.delta} unit={stat.unit} neutral={stat.neutral} />
+            )}
+          </div>
+        ))}
       </div>
 
       <div className={styles.usageMain}>
@@ -390,132 +430,115 @@ export default function SettingsUsage() {
             />
           </div>
           {!chart ? (
-            <Spin className={styles.center} />
+            <div className={styles.chartSkeleton} aria-hidden="true">
+              {Array.from({ length: 14 }, (_, i) => (
+                <span key={i} style={{ height: 20 + ((i * 37) % 60) + "%" }} />
+              ))}
+            </div>
           ) : chart.totals.total_tokens === 0 ? (
             <p className={styles.usageEmpty}>{t("botSettings.usage.empty")}</p>
           ) : (
-            <>
-              <ul className={styles.legend}>
-                {legend.map((item) => (
-                  <li key={item.key}>
-                    <i style={{ background: item.color }} aria-hidden="true" />
-                    {chartSplit === "model" && item.key !== OTHER ? (
-                      <ModelName id={item.key} />
-                    ) : (
-                      labelFor(chartSplit, item.key, item.label)
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <div
-                className={styles.bars}
-                role="img"
-                aria-label={t("botSettings.usage.chartLabel")}
-              >
-                {points.map((point) => {
-                  const other =
-                    point.total_tokens -
-                    Object.entries(point.values)
-                      .filter(([key]) => topKeys.has(key))
-                      .reduce((sum, [, v]) => sum + v, 0);
-                  return (
-                    <div
-                      key={point.key}
-                      className={styles.bar}
-                      title={point.key + " · " + point.total_tokens + " Token"}
-                    >
-                      <div
-                        className={styles.barStack}
-                        style={{
-                          height: (point.total_tokens / peak) * 100 + "%",
-                        }}
-                      >
-                        {legend.map((item) => {
-                          const value =
-                            item.key === OTHER
-                              ? other
-                              : point.values[item.key] ?? 0;
-                          return value > 0 ? (
-                            <span
-                              key={item.key}
-                              style={{
-                                flexGrow: value,
-                                background: item.color,
-                              }}
-                            />
-                          ) : null;
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className={styles.barTicks} aria-hidden="true">
-                <span>{points[0] && tick(points[0].key)}</span>
-                <span>
-                  {points.length > 2 &&
-                    tick(points[Math.floor(points.length / 2)].key)}
-                </span>
-                <span>
-                  {points.length > 1 && tick(points[points.length - 1].key)}
-                </span>
-              </div>
-            </>
+            <UsageChart
+              key={chart.window + chartSplit + (agent?.key ?? "")}
+              points={chart.points}
+              series={series}
+              bucket={chart.bucket}
+            />
           )}
         </section>
 
         <div className={styles.rankings}>
           {rankings.map((ranking) => {
             const list = data?.[ranking.split]?.keys ?? [];
+            const sum = list.reduce((acc, k) => acc + k.total_tokens, 0) || 1;
             const max = Math.max(1, ...list.map((k) => k.total_tokens));
+            const open = expanded[ranking.split] ?? false;
+            const visible = open ? list : list.slice(0, RANK_PREVIEW);
             return (
               <section key={ranking.split} className={styles.card}>
                 <h2 className={styles.rankTitle}>{ranking.title}</h2>
                 {!data ? (
-                  <Spin className={styles.center} />
+                  <div className={styles.rankSkeleton} aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </div>
                 ) : list.length === 0 ? (
                   <p className={styles.muted}>{t("botSettings.usage.empty")}</p>
                 ) : (
-                  <ol className={styles.rank}>
-                    {list.slice(0, 8).map((item) => {
-                      const name =
-                        ranking.split === "model" ? (
-                          <ModelName id={item.key} />
-                        ) : (
-                          labelFor(ranking.split, item.key, item.label)
+                  <>
+                    <ol className={styles.rank}>
+                      {visible.map((item, index) => {
+                        const share = Math.round((item.total_tokens / sum) * 100);
+                        const row = (
+                          <>
+                            <span className={styles.rankLine}>
+                              <span className={styles.rankName}>
+                                {nameFor(ranking.split, item.key, item.label)}
+                              </span>
+                              <span className={styles.rankShare}>
+                                {share < 1 ? "<1" : share}%
+                              </span>
+                              <b>{compact(item.total_tokens, language)}</b>
+                              {ranking.split === "agent" && (
+                                <ChevronRight
+                                  size={14}
+                                  className={styles.rankGo}
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </span>
+                            <span className={styles.rankBar} aria-hidden="true">
+                              <span
+                                style={
+                                  {
+                                    width: (item.total_tokens / max) * 100 + "%",
+                                    "--i": index,
+                                  } as CSSProperties
+                                }
+                              />
+                            </span>
+                          </>
                         );
-                      const row = (
-                        <>
-                          <span className={styles.rankName}>{name}</span>
-                          <span className={styles.rankBar} aria-hidden="true">
-                            <span
-                              style={{
-                                width: (item.total_tokens / max) * 100 + "%",
-                              }}
-                            />
-                          </span>
-                          <b>{compact(item.total_tokens, i18n.language)}</b>
-                        </>
-                      );
-                      return (
-                        <li key={item.key}>
-                          {ranking.split === "agent" ? (
-                            <button
-                              type="button"
-                              title={t("botSettings.usage.focusHint")}
-                              onClick={() =>
-                                setAgent({ key: item.key, label: item.label })
-                              }
-                            >
-                              {row}
-                            </button>
-                          ) : (
-                            <div>{row}</div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ol>
+                        const title =
+                          exact(item.total_tokens, language) +
+                          " Token · " +
+                          t("botSettings.usage.tipCalls", {
+                            count: item.model_calls,
+                          });
+                        return (
+                          <li key={item.key}>
+                            {ranking.split === "agent" ? (
+                              <button
+                                type="button"
+                                title={t("botSettings.usage.focusHint") + "\n" + title}
+                                onClick={() =>
+                                  setAgent({ key: item.key, label: item.label })
+                                }
+                              >
+                                {row}
+                              </button>
+                            ) : (
+                              <div title={title}>{row}</div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    {list.length > RANK_PREVIEW && (
+                      <button
+                        type="button"
+                        className={styles.rankMore}
+                        onClick={() =>
+                          setExpanded((e) => ({ ...e, [ranking.split]: !open }))
+                        }
+                      >
+                        {open
+                          ? t("botSettings.usage.showLess")
+                          : t("botSettings.usage.showAll", { count: list.length })}
+                      </button>
+                    )}
+                  </>
                 )}
               </section>
             );
@@ -526,26 +549,12 @@ export default function SettingsUsage() {
       <section className={styles.card}>
         <div className={styles.cardHead}>
           <h2>{t("botSettings.usage.activity")}</h2>
-          <span className={styles.muted}>
-            {t("botSettings.usage.activityHint")}
-          </span>
         </div>
-        <div
-          className={styles.heat}
-          role="img"
-          aria-label={t("botSettings.usage.activityLabel")}
-        >
-          {Array.from({ length: heatOffset }, (_, i) => (
-            <span key={"pad" + i} data-pad />
-          ))}
-          {heatPoints.map((point) => (
-            <span
-              key={point.key}
-              data-level={heatLevel(point.total_tokens)}
-              title={point.key + " · " + point.total_tokens + " Token"}
-            />
-          ))}
-        </div>
+        {heat ? (
+          <UsageHeatmap points={heat.points} />
+        ) : (
+          <div className={styles.heatSkeleton} aria-hidden="true" />
+        )}
       </section>
       <p className={styles.muted}>{t("botSettings.usage.note")}</p>
     </div>
