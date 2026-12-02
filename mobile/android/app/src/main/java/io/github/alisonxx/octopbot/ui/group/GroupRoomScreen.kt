@@ -71,6 +71,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.alisonxx.octopbot.ui.common.dismissKeyboardOnTapInside
 import io.github.alisonxx.octopbot.R
 import io.github.alisonxx.octopbot.app.AppViewModel
 import io.github.alisonxx.octopbot.app.GroupRoom
@@ -291,7 +292,7 @@ fun GroupRoomContent(
                     reverseLayout = true,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = composerHeight + 12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier = Modifier.weight(1f).fillMaxWidth().dismissKeyboardOnTapInside(),
                 ) {
                     items(state.drafts.asReversed(), key = { "draft-" + it.agentId }) { draft ->
                         BotMessage(members.firstOrNull { it.id == draft.agentId }, draft.agentId, draft.text, live = true)

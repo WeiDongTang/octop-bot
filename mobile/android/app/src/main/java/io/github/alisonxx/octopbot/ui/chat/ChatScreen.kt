@@ -2,6 +2,7 @@ package io.github.alisonxx.octopbot.ui.chat
 
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.shadow
+import io.github.alisonxx.octopbot.ui.common.dismissKeyboardOnTapInside
 import io.github.alisonxx.octopbot.ui.common.BackOrDrawerButton
 import android.Manifest
 import android.content.ClipData
@@ -673,7 +674,7 @@ private fun MessageList(
             reverseLayout = true,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = composerHeight + 12.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Bottom),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().dismissKeyboardOnTapInside(),
         ) {
             // Newest first in the reversed list: queued messages sit below the reply that is streaming.
             items(state.queued.asReversed(), key = { "queued-" + it.id }) { queued ->

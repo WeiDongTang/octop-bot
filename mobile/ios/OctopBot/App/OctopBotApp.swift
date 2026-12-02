@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        KeyboardDismissal.shared.install()
         HealthSync.registerBackgroundTask()
         return true
     }
@@ -136,4 +137,63 @@ struct SplashView: View {
         .onAppear { shown = true }
         .accessibilityElement(children: .combine)
     }
+}
+
+/// Tapping outside the text input being edited closes the keyboard, on every screen and sheet
+/// (scrolling a chat already did). The tap still reaches whatever was under it; a tap on the
+/// input itself, another input, or the input's own row (the composer's attach and send buttons)
+/// keeps the keyboard up.
+final class KeyboardDismissal: NSObject, UIGestureRecognizerDelegate {
+    static let shared = KeyboardDismissal()
+    fileprivate weak var responder: UIResponder?
+    /// How far above and below the input a tap still counts as its row.
+    private let rowSlack: CGFloat = 24
+
+    func install() {
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowBecameKey(_:)), name: UIWindow.didBecomeKeyNotification, object: nil
+        )
+    }
+
+    @objc private func windowBecameKey(_ note: Notification) {
+        guard let window = note.object as? UIWindow,
+              !(window.gestureRecognizers ?? []).contains(where: { $0.delegate === self }) else { return }
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+        tap.cancelsTouchesInView = false
+        tap.delaysTouchesEnded = false
+        tap.delegate = self
+        window.addGestureRecognizer(tap)
+    }
+
+    @objc private func tapped(_ tap: UITapGestureRecognizer) {
+        if tap.state == .ended { tap.view?.endEditing(true) }
+    }
+
+    /// The view being edited in ``window``, if any.
+    private func editing(in window: UIWindow) -> UIView? {
+        responder = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.octopReportFirstResponder), to: nil, from: nil, for: nil)
+        guard let view = responder as? UIView, view is UITextInput, view.window === window else { return nil }
+        return view
+    }
+
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let window = gesture.view as? UIWindow, let input = editing(in: window) else { return false }
+        var view = touch.view
+        while let current = view {
+            if current is UITextInput { return false }
+            view = current.superview
+        }
+        let row = input.convert(input.bounds, to: window).insetBy(dx: 0, dy: -rowSlack)
+        let y = touch.location(in: window).y
+        return y < row.minY || y > row.maxY
+    }
+
+    func gestureRecognizer(
+        _ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool { true }
+}
+
+private extension UIResponder {
+    @objc func octopReportFirstResponder() { KeyboardDismissal.shared.responder = self }
 }

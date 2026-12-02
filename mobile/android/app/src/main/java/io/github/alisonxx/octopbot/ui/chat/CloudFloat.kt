@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import io.github.alisonxx.octopbot.ui.common.dismissKeyboardOnBlankTap
 import io.github.alisonxx.octopbot.R
 import io.github.alisonxx.octopbot.app.describe
 import io.github.alisonxx.octopbot.net.ApiException
@@ -440,7 +441,7 @@ fun CloudScreenDialog(state: CloudFloatState, botName: String) {
         onDismissRequest = { state.expanded = false },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Column(Modifier.fillMaxSize().background(Color(0xFF0E0F13)).safeDrawingPadding().imePadding()) {
+        Column(Modifier.fillMaxSize().dismissKeyboardOnBlankTap().background(Color(0xFF0E0F13)).safeDrawingPadding().imePadding()) {
             Row(
                 Modifier.fillMaxWidth().background(palette.background).padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,

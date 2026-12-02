@@ -54,6 +54,7 @@ import io.github.alisonxx.octopbot.net.ServerBackend
 import io.github.alisonxx.octopbot.net.ServerProtocol
 import io.github.alisonxx.octopbot.ui.chat.ChatScreen
 import io.github.alisonxx.octopbot.ui.common.ProvideUiPrefs
+import io.github.alisonxx.octopbot.ui.common.dismissKeyboardOnBlankTap
 import io.github.alisonxx.octopbot.ui.editor.BotActivityScreen
 import io.github.alisonxx.octopbot.ui.editor.BotEditorScreen
 import io.github.alisonxx.octopbot.ui.group.GroupRoomScreen
@@ -125,7 +126,7 @@ fun OctopBotApp(model: AppViewModel, openBot: MutableStateFlow<io.github.alisonx
                 withTimeoutOrNull(1_200) { model.launchReady.first { it } }
                 launched = true
             }
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Box(Modifier.fillMaxSize().dismissKeyboardOnBlankTap().background(MaterialTheme.colorScheme.background)) {
                 Crossfade(targetState = launched && session != SessionState.Loading, animationSpec = tween(350), label = "launch") { ready ->
                     if (!ready) {
                         LaunchScreen()

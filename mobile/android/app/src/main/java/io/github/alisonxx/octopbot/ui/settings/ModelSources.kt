@@ -74,6 +74,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.alisonxx.octopbot.ui.common.dismissKeyboardOnBlankTap
 import io.github.alisonxx.octopbot.R
 import io.github.alisonxx.octopbot.app.AppViewModel
 import io.github.alisonxx.octopbot.app.BalanceState
@@ -708,7 +709,7 @@ fun AddModelKeyDialog(
     }
 
     Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
+        Column(Modifier.fillMaxSize().dismissKeyboardOnBlankTap().background(MaterialTheme.colorScheme.background).imePadding()) {
             TopBar(
                 leading = {
                     if (step == AddStep.Key && company == null) {
@@ -919,7 +920,7 @@ fun LocalModelDialog(phone: PhoneModels, onDismiss: () -> Unit, onUsed: (LocalSe
     }
 
     Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
+        Column(Modifier.fillMaxSize().dismissKeyboardOnBlankTap().background(MaterialTheme.colorScheme.background).imePadding()) {
             TopBar(
                 leading = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_cancel)) } },
                 trailing = {
