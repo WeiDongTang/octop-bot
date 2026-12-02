@@ -12,6 +12,7 @@ from typing import Any
 from octop.infra.desktop import bot_cloud_enabled, desktop_shell_enabled
 from octop.infra.server import OctopServer
 from octop.infra.utils.accept_errors import coalesce_accept_errors
+from octop.infra.utils.log_redact import install_query_secret_filter
 
 logger = logging.getLogger(__name__)
 
@@ -181,6 +182,10 @@ async def run_foreground(
             ws_ping_timeout=_WS_PING_TIMEOUT,
         )
         servers.append(uvicorn.Server(single_config))
+
+    # After uvicorn.Config has applied its logging config: tokens in WebSocket and download
+    # URLs must not reach the request log.
+    install_query_secret_filter()
 
     from octop.infra.agents.memory.slim_control import MemorySlimControl
 
