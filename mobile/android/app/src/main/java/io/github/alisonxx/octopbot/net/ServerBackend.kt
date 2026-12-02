@@ -1,6 +1,7 @@
 package io.github.alisonxx.octopbot.net
 
 import io.github.alisonxx.octopbot.device.DeviceToolbox
+import io.github.alisonxx.octopbot.device.HealthCheckins
 import io.github.alisonxx.octopbot.model.HitlRequest
 import io.github.alisonxx.octopbot.model.BotProfile
 import io.github.alisonxx.octopbot.model.ChatMessage
@@ -71,6 +72,8 @@ class ServerBackend(
     val attachmentScope = session.baseUrl + "\u0000" + requireNotNull(session.attachmentCacheId)
     /** Octop Bot cloud: Lynxce sign-in, and the server keeps the Lynxce wallet. */
     val isCloud: Boolean get() = session.cloud
+    /** The signed-in user on this server, for choices kept per account (health check-ins). */
+    val accountKey: String get() = HealthCheckins.accountKey(session.baseUrl, session.token, session.displayName)
     /** host, plus the port when it isn't the scheme's default (e.g. `10.0.2.2:18790`). */
     override val connectionLabel: String
         get() = session.baseUrl.toHttpUrl().let { url ->

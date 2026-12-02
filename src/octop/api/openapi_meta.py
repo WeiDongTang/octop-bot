@@ -162,6 +162,11 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "agent_files", "description": "Agent-owned configuration files (SOUL.md, skills, …)."},
     {"name": "usage", "description": "Token usage summaries for billing and dashboards."},
     {
+        "name": "health-data",
+        "description": "Daily health totals a phone shares so the user's Chief can check in, "
+        "and the proactive messages the phone turns into notifications.",
+    },
+    {
         "name": "skill-packages",
         "description": "Instance-global skill package catalog and package skill content.",
     },

@@ -225,3 +225,51 @@ and `"tool_choice":"auto"`, and a system line `"Now: <local ISO time> (<IANA zon
 `{"error":"The user declined."}`), then request again; at most 6 rounds per turn. Writes pause the
 loop for the same card before they run. If the gateway answers 400 to a body with `tools`, retry
 once without them. Only the user's text and the final answer are saved to the web-chat session.
+
+## D. Health check-ins (server mode)
+
+Chief can check in on the user's health on its own: the phone copies daily health totals to the
+server, and the server's proactive care (`infra/proactive/`) gives them to Chief when it writes a
+check-in. Only the user's Chief does this; other Bots never see the uploaded data.
+
+**Settings.** Under Settings → *Device connectors*, while Health is on and the app is signed in to a
+server (cloud or self-hosted), a second switch: *Chief checks in on my health* (off by default).
+Turning it on first shows a consent sheet: the daily totals of the last 14 days (steps, active
+energy, exercise minutes, sleep hours, average and resting heart rate, weight) are stored on that
+server, Chief's AI model reads them when it writes a check-in, nothing else is uploaded, and turning
+the switch off deletes them. Agree → switch on and upload at once; Cancel → stays off. Turning it
+off, turning Health off, or signing out calls `DELETE /api/me/health/days` (best effort) and stops
+syncing. The switch is remembered per account.
+
+**Upload.** `PUT /api/me/health/days`
+
+```json
+{"timezone": "Asia/Shanghai", "source": "ios",
+ "days": [{"date": "2026-12-01", "steps": 8123, "active_energy": 420.5, "exercise_minutes": 35,
+           "sleep_hours": 6.8, "heart_rate": 72, "resting_heart_rate": 58, "weight": 63.2}]}
+```
+
+- `days`: up to 31 entries, each a local calendar day (`YYYY-MM-DD`) with the same metric keys and
+  units as `device_health_summary` (count, kcal, min, h, bpm, bpm, kg). A missing key = no data that
+  day; days without any value are left out. The phone sends the last 14 days, today included.
+- `source`: `ios` or `android`. `timezone`: the phone's IANA zone.
+- The server keeps at most the last 31 days per user (by date), replaces a day it already has, drops
+  dates older than that or later than tomorrow, and drops values outside sane ranges.
+- `200 {"stored": <days stored>}`. `429` when the user uploads more than 30 times an hour.
+
+`GET /api/me/health/days` → `{"days": [...same shape, oldest first], "updated_at": <unix seconds or null>}`.
+`DELETE /api/me/health/days` → `204`, removes all of the user's health days.
+
+**When to sync.** When the app becomes active (at most once every 2 hours) and from background work:
+iOS `BGAppRefreshTask` `cn.lynxce.octopbot.health-sync` (earliest begin 4 hours, rescheduled every
+run); Android a WorkManager periodic job (6 hours, needs network). Android reads Health Connect in
+the background only with `android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND`; ask for it with
+the switch when Health Connect offers the feature, otherwise sync only while the app is open.
+
+**Check-in notifications.** `GET /api/me/care-messages?after=<unix seconds>` →
+`{"messages": [{"agent_id", "thread_id", "message_id", "text", "pushed_at"}]}`: the user's proactive
+messages from any Bot pushed after `after`, oldest first, at most 20. After each sync the phone fetches
+those after the last `pushed_at` it has seen (kept per account; on the first run it starts from now
+so old ones never notify) and posts one local notification each — title the Bot's name (from the
+cached Bot list, else "Octop Bot"), body the text; tapping opens that Bot's chat. The message itself
+is already in the Bot's conversation history.

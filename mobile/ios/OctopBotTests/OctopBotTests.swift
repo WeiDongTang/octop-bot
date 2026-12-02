@@ -1,4 +1,5 @@
 import CryptoKit
+import HealthKit
 import StoreKit
 import StoreKitTest
 import SwiftUI
@@ -1701,14 +1702,76 @@ final class DeviceConnectorTests: XCTestCase {
     }
     #endif
 
-    /// 1.0.1 ships without HealthKit (no entitlement on the App Store profile): no Health switch, no
-    /// health tool offered to the Bot, and no Health purpose string in Info.plist.
-    func testHealthIsLeftOutOfThisBuild() {
-        XCTAssertFalse(DeviceConnectors.healthAvailable)
-        XCTAssertEqual(DeviceConnectors.shared.isAvailable[.health], false)
-        XCTAssertFalse(DeviceConnectors.shared.isOn(.health))
-        XCTAssertFalse(DeviceConnectors.shared.offeredTools.contains("device_health_summary"))
-        XCTAssertNil(Bundle.main.object(forInfoDictionaryKey: "NSHealthShareUsageDescription"))
+    /// Health is built in again (with Chief's check-ins): the purpose string, background refresh and its
+    /// task identifier are declared, and the health tool is offered only once the switch is on.
+    func testHealthIsBuiltWithCheckIns() {
+        XCTAssertEqual(DeviceConnectors.shared.isAvailable[.health], HKHealthStore.isHealthDataAvailable())
+        XCTAssertNotNil(DeviceConnectors.shared.spec("device_health_summary"))
+        if !DeviceConnectors.shared.isOn(.health) {
+            XCTAssertFalse(DeviceConnectors.shared.offeredTools.contains("device_health_summary"))
+        }
+        XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSHealthShareUsageDescription"))
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String], ["fetch"])
+        XCTAssertEqual(
+            Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String],
+            [HealthSync.taskIdentifier]
+        )
+        XCTAssertEqual(HealthSync.taskIdentifier, "cn.lynxce.octopbot.health-sync")
+    }
+
+    func testHealthUploadKeepsDaysWithValuesOldestFirst() throws {
+        let rows: [[String: Any]] = [
+            ["date": "2026-12-02", "steps": 3021.0],
+            ["date": "2026-11-30", "steps": 8123.0, "sleep_hours": 6.8, "resting_heart_rate": 58.0],
+            ["date": "2026-12-01"],
+            ["steps": 10.0],
+        ]
+        let body = try XCTUnwrap(HealthSync.payload(rows: rows, timezone: "Asia/Shanghai"))
+        XCTAssertEqual(body["timezone"] as? String, "Asia/Shanghai")
+        XCTAssertEqual(body["source"] as? String, "ios")
+        let days = try XCTUnwrap(body["days"] as? [[String: Any]])
+        XCTAssertEqual(days.compactMap { $0["date"] as? String }, ["2026-11-30", "2026-12-02"])
+        XCTAssertEqual(days[0]["sleep_hours"] as? Double, 6.8)
+        let json = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]), encoding: .utf8))
+        XCTAssertTrue(json.contains(#""steps":8123"#), json)
+
+        XCTAssertNil(HealthSync.payload(rows: [["date": "2026-12-01"]], timezone: "UTC"))
+        let many = (1...40).map { ["date": String(format: "2026-10-%02d", $0), "steps": Double($0)] as [String: Any] }
+        let capped = try XCTUnwrap(HealthSync.payload(rows: many, timezone: "UTC")?["days"] as? [[String: Any]])
+        XCTAssertEqual(capped.count, 31)
+        XCTAssertEqual(capped.first?["date"] as? String, "2026-10-10")
+    }
+
+    func testCareMessagesParseAndNotifyOnlyNewOnes() {
+        let json: [String: Any] = ["messages": [
+            ["agent_id": "chief", "thread_id": "t1", "message_id": "m2", "text": "睡得怎么样？", "pushed_at": 1_800_000_200.5],
+            ["agent_id": "chief", "thread_id": "t1", "message_id": "m1", "text": "Walk a bit today?", "pushed_at": 1_800_000_100],
+            ["agent_id": "chief", "thread_id": "t1", "message_id": "m0", "text": "", "pushed_at": 1_800_000_300],
+            ["thread_id": "t1", "message_id": "m3", "text": "no agent", "pushed_at": 1_800_000_400],
+        ]]
+        let messages = HealthSync.CareMessage.parse(json)
+        XCTAssertEqual(messages.map(\.messageId), ["m2", "m1"])
+        XCTAssertEqual(messages[1].pushedAt, 1_800_000_100)
+        XCTAssertTrue(HealthSync.CareMessage.parse(["messages": NSNull()]).isEmpty)
+
+        // The query rounds down, so the last one seen comes back and is skipped here.
+        let first = HealthSync.unseen(messages, after: 1_800_000_000)
+        XCTAssertEqual(first.messages.map(\.messageId), ["m1", "m2"])
+        XCTAssertEqual(first.seen, 1_800_000_200.5)
+        XCTAssertEqual(HealthSync.afterQuery(first.seen), "1800000200")
+        let again = HealthSync.unseen(messages, after: first.seen)
+        XCTAssertTrue(again.messages.isEmpty)
+        XCTAssertEqual(again.seen, first.seen)
+    }
+
+    func testHealthSyncThrottle() {
+        let now: TimeInterval = 1_800_000_000
+        XCTAssertTrue(HealthSync.isDue(last: nil, now: now, interval: HealthSync.activeInterval))
+        XCTAssertFalse(HealthSync.isDue(last: now - 3600, now: now, interval: HealthSync.activeInterval))
+        XCTAssertTrue(HealthSync.isDue(last: now - 2 * 3600, now: now, interval: HealthSync.activeInterval))
+        XCTAssertTrue(HealthSync.isDue(last: now + 600, now: now, interval: HealthSync.activeInterval))
+        XCTAssertEqual(HealthSync.activeInterval, 2 * 3600)
+        XCTAssertEqual(HealthSync.backgroundInterval, 4 * 3600)
     }
 }
 
