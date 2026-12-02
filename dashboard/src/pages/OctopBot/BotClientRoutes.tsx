@@ -236,6 +236,10 @@ export default function BotClientRoutes() {
             />
             <Route path="/octop-bot/groups/:groupId" element={<Workspace />} />
             <Route
+              path="/octop-bot/friends/:friendView?/:friendId?"
+              element={<Workspace />}
+            />
+            <Route
               path={BOT_SETTINGS + "/:section?/:tab?"}
               element={<Settings />}
             />

@@ -158,6 +158,10 @@ export const routeConfigs: RouteConfig[] = [
   { path: "/octop-bot", element: <OctopBotPage /> },
   { path: "/octop-bot/bots/:agentId/:threadId?", element: <OctopBotPage /> },
   { path: "/octop-bot/groups/:groupId", element: <OctopBotPage /> },
+  {
+    path: "/octop-bot/friends/:friendView?/:friendId?",
+    element: <OctopBotPage />,
+  },
 
   // Common
   { path: "/experts", element: <ExpertsPage /> },
