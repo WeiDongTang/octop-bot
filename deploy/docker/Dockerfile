@@ -28,6 +28,12 @@
 #     --build-arg APT_MIRROR=mirrors.cloud.tencent.com \
 #     -t octop:latest .
 #
+# 基础镜像默认从 Docker Hub 和 ghcr.io 拉取。共享构建机匿名拉 Docker Hub 会被限流
+# （429 Too Many Requests），可以先把基础镜像同步到自己的仓库，再用 build-arg 指过去:
+#   --build-arg BASE_REGISTRY=<registry>/<namespace>   # 替换 docker.io/library
+#   --build-arg UV_IMAGE=<registry>/<namespace>/uv:0.7  # 替换 ghcr.io/astral-sh/uv:0.7
+# 同步后的镜像内容不变，镜像名不进层缓存的键，已有缓存照常命中。
+#
 # 内存不足 4GB 的构建机可以追加 --build-arg NODE_MAX_OLD_SPACE_SIZE=1024
 # （默认 4096，只是上限，不会预占）。
 #
@@ -41,10 +47,17 @@
 # Laya 不打进镜像：CPU 版 PyTorch 加多语言检查点大约要 4 GB 磁盘、约 2 GB 内存。
 # =============================================================================
 
+# 基础镜像来源。默认值与原来的 node:20-slim / python:3.12-slim / ghcr uv 等价。
+ARG BASE_REGISTRY=docker.io/library
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.7
+
+# COPY --from 不展开 ARG，uv 先作为一个具名阶段引入。
+FROM ${UV_IMAGE} AS uv
+
 # ---------------------------------------------------------------------------
 # 阶段 1 — 前端构建
 # ---------------------------------------------------------------------------
-FROM node:20-slim AS frontend-builder
+FROM ${BASE_REGISTRY}/node:20-slim AS frontend-builder
 
 ARG NPM_REGISTRY=
 # Vite 生产打包在 rendering chunks 时峰值接近 2GB。2048 会在 GC 压力下以
@@ -75,7 +88,7 @@ RUN NODE_ENV=production NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_
 # 依赖清单：把 Octop 自己的版本号固定为 0.0.0。
 # 发版只改版本号时，下面几 GB 的依赖层仍然命中缓存。
 # ---------------------------------------------------------------------------
-FROM python:3.12-slim AS dependency-manifest
+FROM ${BASE_REGISTRY}/python:3.12-slim AS dependency-manifest
 WORKDIR /manifest
 COPY pyproject.toml uv.lock ./
 RUN sed -i '0,/^version = /s/^version = ".*"/version = "0.0.0"/' pyproject.toml \
@@ -87,7 +100,7 @@ RUN sed -i '0,/^version = /s/^version = ".*"/version = "0.0.0"/' pyproject.toml 
 # ---------------------------------------------------------------------------
 # 阶段 2 — Python 运行时
 # ---------------------------------------------------------------------------
-FROM python:3.12-slim AS runtime
+FROM ${BASE_REGISTRY}/python:3.12-slim AS runtime
 
 LABEL maintainer="OrcaKit Team"
 LABEL org.opencontainers.image.title="Octop"
@@ -138,7 +151,7 @@ RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
     && node --version && npm --version && npx --version
 
-COPY --from=ghcr.io/astral-sh/uv:0.7 /uv /uvx /bin/
+COPY --from=uv /uv /uvx /bin/
 
 WORKDIR /app
 
