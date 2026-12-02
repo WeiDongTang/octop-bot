@@ -72,6 +72,19 @@ RUN NODE_ENV=production NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_
 
 
 # ---------------------------------------------------------------------------
+# 依赖清单：把 Octop 自己的版本号固定为 0.0.0。
+# 发版只改版本号时，下面几 GB 的依赖层仍然命中缓存。
+# ---------------------------------------------------------------------------
+FROM python:3.12-slim AS dependency-manifest
+WORKDIR /manifest
+COPY pyproject.toml uv.lock ./
+RUN sed -i '0,/^version = /s/^version = ".*"/version = "0.0.0"/' pyproject.toml \
+    && sed -i '/^name = "octop"$/{n;s/^version = ".*"/version = "0.0.0"/}' uv.lock \
+    && grep -qx 'version = "0.0.0"' pyproject.toml \
+    && grep -A1 -x 'name = "octop"' uv.lock | grep -qx 'version = "0.0.0"'
+
+
+# ---------------------------------------------------------------------------
 # 阶段 2 — Python 运行时
 # ---------------------------------------------------------------------------
 FROM python:3.12-slim AS runtime
@@ -129,19 +142,38 @@ COPY --from=ghcr.io/astral-sh/uv:0.7 /uv /uvx /bin/
 
 WORKDIR /app
 
-# 先安装锁定依赖，仅改源码时可复用此层缓存。
-# full：桌面、本地向量、OCR。lite：只留运行所需的 browser extra。
+# 层顺序按变化频率排：桌面和字体最少变，其次是锁定依赖，源码和前端每次都变。
+# 发版通常只重建最后几十 MB，构建、推送和生产机拉取都更快。
+
+# full 只装桌面包，不启动 Xvnc。lite 写明未捆绑桌面和浏览器。
+# 桌面安装脚本要读同目录的图片和 resize.sh，所以先单独拷这一个目录。
 ARG OCTOP_IMAGE_VARIANT=full
-COPY pyproject.toml uv.lock README.md LICENSE ./
+COPY deploy/docker/bake-desktop.sh /usr/local/bin/bake-desktop.sh
+COPY src/octop/infra/control/desktop/scripts/linux/v1.0/ ./src/octop/infra/control/desktop/scripts/linux/v1.0/
+RUN case "$OCTOP_IMAGE_VARIANT" in \
+      full|lite) ;; \
+      *) echo "OCTOP_IMAGE_VARIANT must be full or lite" >&2; exit 1 ;; \
+    esac \
+    && chmod +x /usr/local/bin/bake-desktop.sh \
+    && if [ "$OCTOP_IMAGE_VARIANT" = "lite" ]; then \
+      mkdir -p /etc/octop \
+      && printf '%s\n' '{"desktop": false, "browser": false, "laya": false}' \
+        > /etc/octop/bundled-components.json; \
+    else \
+      apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk \
+      && bash /usr/local/bin/bake-desktop.sh; \
+    fi \
+    && rm -rf /var/lib/apt/lists/* /tmp/*
+
+# 锁定依赖只看去掉版本号的 pyproject.toml 和 uv.lock（见 dependency-manifest）。
+# 改 README、发版改版本号都不会让这几 GB 重装。
+# full：桌面、本地向量、OCR。lite：只留运行所需的 browser extra。
+COPY --from=dependency-manifest /manifest/pyproject.toml /manifest/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     if [ -n "$PIP_INDEX_URL" ]; then \
         export UV_INDEX_URL="$PIP_INDEX_URL"; \
         if [ -n "$PIP_TRUSTED_HOST" ]; then export UV_INSECURE_HOST="$PIP_TRUSTED_HOST"; fi; \
     fi \
-    && case "$OCTOP_IMAGE_VARIANT" in \
-         full|lite) ;; \
-         *) echo "OCTOP_IMAGE_VARIANT must be full or lite" >&2; exit 1 ;; \
-       esac \
     && apt-get update && apt-get install -y --no-install-recommends build-essential \
     && if [ "$OCTOP_IMAGE_VARIANT" = "lite" ]; then \
          uv sync --frozen --no-install-project --no-dev --extra browser; \
@@ -155,16 +187,15 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 ENV PATH="/app/.venv/bin:$PATH" \
     PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright
 
+COPY .env.example ./
+COPY deploy/docker/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src/ ./src/
 COPY --from=frontend-builder /build/src/octop/dashboard/ ./src/octop/dashboard/
 
-COPY .env.example ./
-COPY deploy/docker/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-COPY deploy/docker/bake-desktop.sh /usr/local/bin/bake-desktop.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh /usr/local/bin/bake-desktop.sh
-
-# pynput 在 import 时会连接 X。full 的无头构建只确认包已安装，不加载后端。
-ARG OCTOP_IMAGE_VARIANT=full
+# 这里只装 Octop 本身。pynput 在 import 时会连接 X。full 的无头构建只确认包已安装，不加载后端。
 RUN --mount=type=cache,target=/root/.cache/uv \
     if [ -n "$PIP_INDEX_URL" ]; then \
         export UV_INDEX_URL="$PIP_INDEX_URL"; \
@@ -176,24 +207,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
        else \
          uv sync --frozen --no-dev \
            --extra browser --extra desktop --extra local-embedding --extra knowledge-ocr \
-         && .venv/bin/python -c "import cv2, fastembed, huggingface_hub, mss, rapidocr, onnxruntime, pymupdf; import importlib.util; assert importlib.util.find_spec('pynput')" \
-         && apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk; \
+         && .venv/bin/python -c "import cv2, fastembed, huggingface_hub, mss, rapidocr, onnxruntime, pymupdf; import importlib.util; assert importlib.util.find_spec('pynput')"; \
        fi \
     && if dpkg -s build-essential >/dev/null 2>&1; then \
          # 依赖层已卸掉编译器。lite 没有 apt 列表，未安装就跳过。
          apt-get purge -y --auto-remove build-essential; \
        fi \
     && rm -rf /var/lib/apt/lists/* /tmp/*
-
-# full 只装桌面包，不启动 Xvnc。lite 写明未捆绑桌面和浏览器。
-ARG OCTOP_IMAGE_VARIANT=full
-RUN if [ "$OCTOP_IMAGE_VARIANT" = "lite" ]; then \
-      mkdir -p /etc/octop \
-      && printf '%s\n' '{"desktop": false, "browser": false, "laya": false}' \
-        > /etc/octop/bundled-components.json; \
-    else \
-      bash /usr/local/bin/bake-desktop.sh; \
-    fi
 
 RUN mkdir -p /data/.octop
 

@@ -1,7 +1,8 @@
 """ProactiveCareService — proactive care push service.
 
 Procedural flow (bypasses the LangGraph ReAct loop):
-1. Read the last N days of episodes from Memory.
+1. Read the last N days of episodes from Memory and, for the user's Chief, the
+   phone's daily health totals (``infra/health/daily.py``, once per data day).
 2. Query push records and filter out already-pushed episodes.
 3. Use EpisodePicker to select the Top-3 most care-worthy episodes.
 4. Read the agent's SOUL.md and embed it into the LLM system prompt.
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
     from octop.infra.db.repos.sessions import SessionRow
     from octop.infra.db.repos.thread_messages import ThreadMessageRepo
     from octop.infra.gateway.gateway import Gateway
+    from octop.infra.health.daily import HealthCheckIn
 
 logger = logging.getLogger(__name__)
 
@@ -119,8 +121,10 @@ class ProactiveCareService:
         agent_manager: AgentManager,
         thread_message_repo: ThreadMessageRepo | None = None,
         timezone: str = "Asia/Shanghai",
+        health_check_in: Callable[[str, datetime], HealthCheckIn | None] | None = None,
     ) -> None:
         self._gateway = gateway
+        self._health_check_in = health_check_in
         self._care_push_repo = care_push_repo
         self._agent_manager = agent_manager
         self._thread_message_repo = thread_message_repo
@@ -140,6 +144,19 @@ class ProactiveCareService:
         self._care_push_repo = care_push_repo
         if thread_message_repo is not None:
             self._thread_message_repo = thread_message_repo
+
+    def _health_for(self, agent_id: str, now: datetime) -> HealthCheckIn | None:
+        if self._health_check_in is None:
+            return None
+        try:
+            return self._health_check_in(agent_id, now)
+        except Exception:
+            logger.warning(
+                "ProactiveCareService: health check-in lookup failed agent=%s",
+                agent_id,
+                exc_info=True,
+            )
+            return None
 
     async def _bind_latest_thread(self, session_key: str) -> None:
         """Point *session_key* at its latest active conversation, skipping blank threads."""
@@ -256,42 +273,19 @@ class ProactiveCareService:
             "ProactiveCareService: starting push agent=%s session=%s", agent_id, session_key
         )
 
-        # 1. Get the Memory instance
+        # 1. Get the agent and its Memory instance (Memory may be off: Chief can still
+        #    send a health check-in)
         try:
             agent = self._agent_manager.get_agent(agent_id)
             memory = agent.memory
-            if memory is None:
-                logger.info(
-                    "ProactiveCareService: memory not enabled, skipping push agent=%s", agent_id
-                )
-                return
         except Exception as exc:
             logger.warning(
                 "ProactiveCareService: failed to get agent memory agent=%s: %s", agent_id, exc
             )
             return
 
-        # 2. Read all episodes from the last fallback_days days (picker filters by window internally)
+        # 2. Query pushed records (episodes and health days already used)
         now = datetime.now(UTC)
-        after = now - timedelta(days=_FALLBACK_WINDOW_DAYS)
-        try:
-            episodes = memory.list_episodes(after=after, limit=200)
-        except Exception as exc:
-            logger.warning("ProactiveCareService: list_episodes failed agent=%s: %s", agent_id, exc)
-            return
-
-        logger.info(
-            "ProactiveCareService: read %d episodes agent=%s",
-            len(episodes),
-            agent_id,
-        )
-        if not episodes:
-            logger.info(
-                "ProactiveCareService: no recent episodes, skipping push agent=%s", agent_id
-            )
-            return
-
-        # 3. Query pushed records
         try:
             pushed_ids = self._care_push_repo.list_pushed_episode_ids(
                 agent_id, after_days=_FALLBACK_WINDOW_DAYS
@@ -302,23 +296,39 @@ class ProactiveCareService:
             )
             pushed_ids = set()
 
-        logger.info(
-            "ProactiveCareService: found %d existing push records agent=%s",
-            len(pushed_ids),
-            agent_id,
-        )
+        # 3. The day's health check-in, for the user's Chief only, once per data day
+        health = self._health_for(agent_id, now)
+        if health is not None and health.key in pushed_ids:
+            health = None
 
-        # 4. Pick the Top-K episodes
-        pick_result = self._picker.pick(episodes, pushed_ids=pushed_ids, now=now)
-        if not pick_result.episodes:
+        # 4. Pick the Top-K episodes from the last fallback_days days
+        picked: list[Any] = []
+        window_days = 0
+        if memory is not None:
+            try:
+                episodes = memory.list_episodes(
+                    after=now - timedelta(days=_FALLBACK_WINDOW_DAYS), limit=200
+                )
+            except Exception as exc:
+                logger.warning(
+                    "ProactiveCareService: list_episodes failed agent=%s: %s", agent_id, exc
+                )
+                episodes = []
+            if episodes:
+                pick_result = self._picker.pick(episodes, pushed_ids=pushed_ids, now=now)
+                picked = list(pick_result.episodes)
+                window_days = pick_result.window_days
+        if not picked and health is None:
             logger.info(
-                "ProactiveCareService: no new episodes to push, skipping agent=%s", agent_id
+                "ProactiveCareService: no new episodes or health check-in, skipping push agent=%s",
+                agent_id,
             )
             return
         logger.info(
-            "ProactiveCareService: picker selected %d episodes (window_days=%d) agent=%s",
-            len(pick_result.episodes),
-            pick_result.window_days,
+            "ProactiveCareService: picked %d episodes (window_days=%d), health=%s agent=%s",
+            len(picked),
+            window_days,
+            health.key if health is not None else "none",
             agent_id,
         )
 
@@ -357,12 +367,18 @@ class ProactiveCareService:
             )
 
         # 6. Call the LLM to generate the care message
-        episode_context = _format_episodes_for_prompt(pick_result.episodes)
+        context: list[str] = []
+        if picked:
+            context.append(f"User's recent life events:\n\n{_format_episodes_for_prompt(picked)}")
+        if health is not None:
+            context.append(
+                health.context + "\n\n" + i18n_tr("proactive_care.health_guidance", locale)
+            )
         try:
             llm = agent.model_factory.get(agent.config.pick_default_model_ref())
             messages = [
                 SystemMessage(content=system_prompt),
-                HumanMessage(content=f"User's recent life events:\n\n{episode_context}"),
+                HumanMessage(content="\n\n---\n\n".join(context)),
             ]
             care_text = await ainvoke_text(llm, messages, timeout=30.0)
             # Truncate to the max length
@@ -405,7 +421,9 @@ class ProactiveCareService:
             return
 
         # 8. Write dedup + reply-tracking records (only after a successful push)
-        episode_ids = [ep.id for ep in pick_result.episodes]
+        episode_ids = [ep.id for ep in picked]
+        if health is not None:
+            episode_ids.append(health.key)
         try:
             self._care_push_repo.insert(
                 agent_id=agent_id,
@@ -427,5 +445,5 @@ class ProactiveCareService:
             session_key,
             delivered.thread_id,
             len(episode_ids),
-            pick_result.window_days,
+            window_days,
         )

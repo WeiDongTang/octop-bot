@@ -1,4 +1,5 @@
 import CryptoKit
+import HealthKit
 import StoreKit
 import StoreKitTest
 import SwiftUI
@@ -1701,14 +1702,76 @@ final class DeviceConnectorTests: XCTestCase {
     }
     #endif
 
-    /// 1.0.1 ships without HealthKit (no entitlement on the App Store profile): no Health switch, no
-    /// health tool offered to the Bot, and no Health purpose string in Info.plist.
-    func testHealthIsLeftOutOfThisBuild() {
-        XCTAssertFalse(DeviceConnectors.healthAvailable)
-        XCTAssertEqual(DeviceConnectors.shared.isAvailable[.health], false)
-        XCTAssertFalse(DeviceConnectors.shared.isOn(.health))
-        XCTAssertFalse(DeviceConnectors.shared.offeredTools.contains("device_health_summary"))
-        XCTAssertNil(Bundle.main.object(forInfoDictionaryKey: "NSHealthShareUsageDescription"))
+    /// Health is built in again (with Chief's check-ins): the purpose string, background refresh and its
+    /// task identifier are declared, and the health tool is offered only once the switch is on.
+    func testHealthIsBuiltWithCheckIns() {
+        XCTAssertEqual(DeviceConnectors.shared.isAvailable[.health], HKHealthStore.isHealthDataAvailable())
+        XCTAssertNotNil(DeviceConnectors.shared.spec("device_health_summary"))
+        if !DeviceConnectors.shared.isOn(.health) {
+            XCTAssertFalse(DeviceConnectors.shared.offeredTools.contains("device_health_summary"))
+        }
+        XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSHealthShareUsageDescription"))
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String], ["fetch"])
+        XCTAssertEqual(
+            Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String],
+            [HealthSync.taskIdentifier]
+        )
+        XCTAssertEqual(HealthSync.taskIdentifier, "cn.lynxce.octopbot.health-sync")
+    }
+
+    func testHealthUploadKeepsDaysWithValuesOldestFirst() throws {
+        let rows: [[String: Any]] = [
+            ["date": "2026-12-02", "steps": 3021.0],
+            ["date": "2026-11-30", "steps": 8123.0, "sleep_hours": 6.8, "resting_heart_rate": 58.0],
+            ["date": "2026-12-01"],
+            ["steps": 10.0],
+        ]
+        let body = try XCTUnwrap(HealthSync.payload(rows: rows, timezone: "Asia/Shanghai"))
+        XCTAssertEqual(body["timezone"] as? String, "Asia/Shanghai")
+        XCTAssertEqual(body["source"] as? String, "ios")
+        let days = try XCTUnwrap(body["days"] as? [[String: Any]])
+        XCTAssertEqual(days.compactMap { $0["date"] as? String }, ["2026-11-30", "2026-12-02"])
+        XCTAssertEqual(days[0]["sleep_hours"] as? Double, 6.8)
+        let json = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]), encoding: .utf8))
+        XCTAssertTrue(json.contains(#""steps":8123"#), json)
+
+        XCTAssertNil(HealthSync.payload(rows: [["date": "2026-12-01"]], timezone: "UTC"))
+        let many = (1...40).map { ["date": String(format: "2026-10-%02d", $0), "steps": Double($0)] as [String: Any] }
+        let capped = try XCTUnwrap(HealthSync.payload(rows: many, timezone: "UTC")?["days"] as? [[String: Any]])
+        XCTAssertEqual(capped.count, 31)
+        XCTAssertEqual(capped.first?["date"] as? String, "2026-10-10")
+    }
+
+    func testCareMessagesParseAndNotifyOnlyNewOnes() {
+        let json: [String: Any] = ["messages": [
+            ["agent_id": "chief", "thread_id": "t1", "message_id": "m2", "text": "睡得怎么样？", "pushed_at": 1_800_000_200.5],
+            ["agent_id": "chief", "thread_id": "t1", "message_id": "m1", "text": "Walk a bit today?", "pushed_at": 1_800_000_100],
+            ["agent_id": "chief", "thread_id": "t1", "message_id": "m0", "text": "", "pushed_at": 1_800_000_300],
+            ["thread_id": "t1", "message_id": "m3", "text": "no agent", "pushed_at": 1_800_000_400],
+        ]]
+        let messages = HealthSync.CareMessage.parse(json)
+        XCTAssertEqual(messages.map(\.messageId), ["m2", "m1"])
+        XCTAssertEqual(messages[1].pushedAt, 1_800_000_100)
+        XCTAssertTrue(HealthSync.CareMessage.parse(["messages": NSNull()]).isEmpty)
+
+        // The query rounds down, so the last one seen comes back and is skipped here.
+        let first = HealthSync.unseen(messages, after: 1_800_000_000)
+        XCTAssertEqual(first.messages.map(\.messageId), ["m1", "m2"])
+        XCTAssertEqual(first.seen, 1_800_000_200.5)
+        XCTAssertEqual(HealthSync.afterQuery(first.seen), "1800000200")
+        let again = HealthSync.unseen(messages, after: first.seen)
+        XCTAssertTrue(again.messages.isEmpty)
+        XCTAssertEqual(again.seen, first.seen)
+    }
+
+    func testHealthSyncThrottle() {
+        let now: TimeInterval = 1_800_000_000
+        XCTAssertTrue(HealthSync.isDue(last: nil, now: now, interval: HealthSync.activeInterval))
+        XCTAssertFalse(HealthSync.isDue(last: now - 3600, now: now, interval: HealthSync.activeInterval))
+        XCTAssertTrue(HealthSync.isDue(last: now - 2 * 3600, now: now, interval: HealthSync.activeInterval))
+        XCTAssertTrue(HealthSync.isDue(last: now + 600, now: now, interval: HealthSync.activeInterval))
+        XCTAssertEqual(HealthSync.activeInterval, 2 * 3600)
+        XCTAssertEqual(HealthSync.backgroundInterval, 4 * 3600)
     }
 }
 
@@ -2273,5 +2336,130 @@ final class AttachmentSessionTests: XCTestCase {
         let size = await store.size(of: file)
         XCTAssertNil(image)
         XCTAssertNil(size)
+    }
+}
+
+@MainActor
+final class ConnectorTests: XCTestCase {
+    private func entry(_ kind: String, auth: String, mode: String = "remote", category: String = "office",
+                       phase: String = "available", oauthReady: Bool = false, fields: [[String: Any]] = []) -> [String: Any] {
+        ["kind": kind, "name": kind.uppercased(), "description": "d", "auth_kind": auth, "color": "#07c160", "phase": phase,
+         "mcp_mode": mode, "category": category, "guide_url": "https://example.invalid/guide", "auth_hint": "",
+         "oauth_ready": oauthReady, "credential_fields": fields]
+    }
+
+    func testSetupDecidesWhatThePhoneCanAdd() {
+        let catalog = ConnectorCatalogEntry.parse([
+            entry("notion", auth: "oauth2", oauthReady: true),
+            entry("dida365", auth: "oauth2"),
+            entry("feishu-cli", auth: "api_key", mode: "gateway"),
+            entry("yuque-mcp", auth: "personal_token", mode: "stdio"),
+            entry("wechat-work", auth: "auth_code"),
+            entry("tencent-cloud", auth: "api_credentials"),
+            entry("github", auth: "personal_token"),
+            entry("tencent-ima", auth: "api_key", mode: "gateway"),
+            entry("fliggy", auth: "api_key", mode: "gateway"),
+            entry("qq-mail", auth: "imap_app_password", mode: "gateway"),
+            ["name": "no kind"],
+        ])
+        let setups = Dictionary(uniqueKeysWithValues: catalog.map { ($0.kind, $0.setup) })
+        XCTAssertEqual(catalog.count, 10)
+        XCTAssertEqual(setups["notion"], .oauth)
+        for kind in ["dida365", "feishu-cli", "yuque-mcp", "wechat-work", "tencent-cloud"] {
+            XCTAssertEqual(setups[kind], .web, kind)
+        }
+        func fields(_ kind: String) -> [ConnectorField] {
+            guard case .form(let fields) = setups[kind] else { XCTFail(kind); return [] }
+            return fields
+        }
+        XCTAssertEqual(fields("github").map(\.key), ["token"])
+        XCTAssertEqual(fields("github")[0].kind, .secret)
+        XCTAssertEqual(fields("tencent-ima").map(\.key), ["api_key", "client_id"])
+        XCTAssertFalse(fields("tencent-ima")[1].required)
+        XCTAssertEqual(fields("fliggy").map(\.key), ["api_key"])
+        XCTAssertEqual(fields("qq-mail").map(\.key), ["email", "password"])
+        XCTAssertEqual(fields("qq-mail").map(\.kind), [.email, .secret])
+        XCTAssertNil(catalog.first { $0.kind == "notion" }?.authHint)
+    }
+
+    func testCustomFieldsKeepTheirTypes() {
+        let catalog = ConnectorCatalogEntry.parse([entry("ragflow", auth: "custom_fields", mode: "gateway", fields: [
+            ["key": "base_url", "label": "Service URL", "field_type": "url", "required": true, "placeholder": "http://127.0.0.1:9380", "secret": false],
+            ["key": "api_key", "label": "API Key", "field_type": "password", "required": true, "secret": true],
+            ["key": "dataset_ids", "label": "Datasets", "field_type": "tags", "required": false, "help": "Comma-separated", "secret": false],
+            ["key": "tenant", "label": "Tenant", "field_type": "text", "required": false, "secret": false],
+        ])])
+        guard case .form(let fields) = catalog[0].setup else { return XCTFail("form expected") }
+        XCTAssertEqual(fields.map(\.kind), [.url, .secret, .tags, .text])
+        XCTAssertEqual(fields.map(\.required), [true, true, false, false])
+        XCTAssertEqual(fields[0].placeholder, "http://127.0.0.1:9380")
+        XCTAssertEqual(fields[2].help, "Comma-separated")
+    }
+
+    func testCredentialsAreTrimmedAndTagsBecomeArrays() {
+        let fields = [
+            ConnectorField(key: "base_url", label: "URL", kind: .url),
+            ConnectorField(key: "api_key", label: "Key", kind: .secret),
+            ConnectorField(key: "dataset_ids", label: "IDs", kind: .tags, required: false),
+            ConnectorField(key: "tenant", label: "Tenant", required: false),
+        ]
+        var values = ["base_url": "  https://rag.example.invalid ", "api_key": "\tsk-1\n", "dataset_ids": " a, b ,,c，d ", "tenant": "   "]
+        let credentials = ConnectorCredentials.build(fields, values: values)
+        XCTAssertEqual(credentials["base_url"] as? String, "https://rag.example.invalid")
+        XCTAssertEqual(credentials["api_key"] as? String, "sk-1")
+        XCTAssertEqual(credentials["dataset_ids"] as? [String], ["a", "b", "c", "d"])
+        XCTAssertNil(credentials["tenant"])
+        XCTAssertTrue(ConnectorCredentials.isComplete(fields, values: values))
+        values["dataset_ids"] = " , "
+        XCTAssertNil(ConnectorCredentials.build(fields, values: values)["dataset_ids"])
+        values["api_key"] = "   "
+        XCTAssertFalse(ConnectorCredentials.isComplete(fields, values: values))
+    }
+
+    func testOAuthTokensBecomeCredentials() {
+        let credentials = ConnectorCredentials.fromOAuth([
+            "access_token": "at", "refresh_token": "rt", "expires_at": 1_900_000_000, "oauth_client_id": "",
+            "oauth_client_secret": NSNull(), "openid": "oid", "token_type": "bearer",
+        ])
+        XCTAssertEqual(Set(credentials.keys), ["access_token", "refresh_token", "expires_at", "openid"])
+        XCTAssertEqual(credentials["expires_at"] as? Int, 1_900_000_000)
+        let ok = ConnectorCredentials.outcome(["status": "ok", "tokens": ["access_token": "at"]])
+        XCTAssertTrue(ok.ok)
+        XCTAssertEqual(ok.credentials["access_token"] as? String, "at")
+        let failed = ConnectorCredentials.outcome(["status": "error", "message": "denied", "tokens": [:]])
+        XCTAssertFalse(failed.ok)
+        XCTAssertEqual(failed.message, "denied")
+    }
+
+    func testConnectedListAndAddGroups() {
+        let instances = ConnectorInstance.parse([
+            ["instance_id": "i1", "kind": "github", "display_name": "GitHub", "status": "active", "default_open": true, "can_manage": true],
+            ["instance_id": "i2", "kind": "notion", "display_name": "Notion", "status": "active", "default_open": false, "can_manage": true],
+            ["instance_id": "i3", "kind": "qq-mail", "display_name": "Mail", "status": "error", "default_open": true, "can_manage": true],
+            ["instance_id": "i4", "kind": "fliggy", "display_name": "Shared", "status": "active", "can_manage": false],
+            ["instance_id": "custom:abc", "kind": "custom_mcp", "display_name": "Mine", "status": "active", "can_manage": true],
+        ])
+        XCTAssertEqual(instances.map(\.id), ["i1", "i2", "i3"])
+        XCTAssertEqual(instances.map(\.state), [.on, .off, .attention])
+
+        let catalog = ConnectorCatalogEntry.parse([
+            entry("github", auth: "personal_token", category: "professional"),
+            entry("tencent-docs", auth: "personal_token", category: "office"),
+            entry("fliggy", auth: "api_key", category: "travel"),
+            entry("later", auth: "api_key", category: "travel", phase: "coming_soon"),
+            entry("tencent-meeting", auth: "personal_token", category: "office"),
+            entry("notion", auth: "oauth2", category: "knowledge"),
+        ])
+        let groups = ConnectorCatalogEntry.addable(catalog, connected: instances)
+        XCTAssertEqual(groups.map(\.0), ["office", "travel"])
+        XCTAssertEqual(groups[0].1.map(\.kind), ["tencent-docs", "tencent-meeting"])
+        XCTAssertEqual(groups[1].1.map(\.kind), ["fliggy"])
+        // Connecting a category's first kind keeps the category where the catalog puts it.
+        let docs = ConnectorInstance.parse([["instance_id": "d1", "kind": "tencent-docs", "display_name": "Docs", "status": "active", "can_manage": true]])
+        XCTAssertEqual(ConnectorCatalogEntry.addable(catalog, connected: docs).map(\.0), ["professional", "office", "travel", "knowledge"])
+        XCTAssertNotNil(ConnectorBadge.logo("tencent-docs"))
+        XCTAssertNil(ConnectorBadge.logo("not-a-connector"))
+        XCTAssertEqual(ConnectorsView.categoryTitle("self_hosted").isEmpty, false)
+        XCTAssertEqual(ConnectorsView.categoryTitle("brand_new"), "Brand New")
     }
 }

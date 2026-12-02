@@ -173,6 +173,11 @@ OPENAPI_TAGS: list[dict[str, str]] = [
         "60 per minute per token.",
     },
     {
+        "name": "health-data",
+        "description": "Daily health totals a phone shares so the user's Chief can check in, "
+        "and the proactive messages the phone turns into notifications.",
+    },
+    {
         "name": "skill-packages",
         "description": "Instance-global skill package catalog and package skill content.",
     },

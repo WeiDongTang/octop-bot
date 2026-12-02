@@ -298,6 +298,7 @@ struct SettingsView: View {
     @State private var notifications: UNAuthorizationStatus = .notDetermined
     @State private var stars = GitHubStars.shared
     @State private var showCredits = false
+    @State private var healthConsent = false
 
     /// Design screenshots only (`-demoAccount YES`); release builds never show the sample card.
     private static var demoAccount: Bool {
@@ -385,7 +386,19 @@ struct SettingsView: View {
                     Text(LocalizedStringKey(model.server.map { !$0.isCloud } == true ? "models.footerServer" : "models.footer"))
                 }
 
-                DeviceConnectorsSection()
+                // Third-party accounts live on the server, so phone-only and Lynxce use have none.
+                if let server = model.server {
+                    Section {
+                        NavigationLink {
+                            ConnectorsView(server: server)
+                        } label: { row("connectors.title", "puzzlepiece.extension", .indigo) }
+                        .accessibilityIdentifier("connectors")
+                    } footer: {
+                        Text("connectors.settingsFooter")
+                    }
+                }
+
+                DeviceConnectorsSection(consent: $healthConsent)
 
                 Section {
                     Toggle(isOn: $model.notifyOnReply) { row("settings.notify", "bell.badge", .red) }
@@ -529,6 +542,7 @@ struct SettingsView: View {
             .id(preferences.language)
             .navigationTitle("settings.title")
             .navigationDestination(isPresented: $showCredits) { CreditsView() }
+            .sheet(isPresented: $healthConsent) { DeviceConnectorsSection.consentSheet { healthConsent = false } }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("common.done") { dismiss() } } }
             .confirmationDialog("settings.signOut.confirm", isPresented: $confirmSignOut, titleVisibility: .visible) {

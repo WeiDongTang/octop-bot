@@ -16,4 +16,4 @@ CREATE TABLE IF NOT EXISTS api_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id);
 
-UPDATE _schema_version SET version = 31;
+UPDATE _schema_version SET version = 32;

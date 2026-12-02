@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        HealthSync.registerBackgroundTask()
         return true
     }
 
@@ -54,9 +55,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Task { await model?.backend?.registerPush(token: token) }
     }
 
+    /// Reply notifications stay quiet while the app is open; Chief's check-ins (`care.*`) still show,
+    /// since they arrive unasked and the user may be in another chat.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions { [] }
+    ) async -> UNNotificationPresentationOptions {
+        notification.request.identifier.hasPrefix("care.") ? [.banner, .list, .sound] : []
+    }
 }
 
 struct RootView: View {

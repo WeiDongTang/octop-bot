@@ -21,6 +21,22 @@
         }
       }
     },
+    "NSHealthShareUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Octop Bot reads daily health totals so your Bots can answer questions about them and, if you agree, Chief can check in on you. It never writes to Health."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Octop Bot 读取每日健康汇总，让 Bot 能回答你关于这些数据的问题；如果你同意，Chief 还会据此主动关心你。不会写入健康数据。"
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription": {
       "localizations": {
         "en": {

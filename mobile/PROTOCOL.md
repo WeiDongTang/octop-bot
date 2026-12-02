@@ -225,3 +225,97 @@ and `"tool_choice":"auto"`, and a system line `"Now: <local ISO time> (<IANA zon
 `{"error":"The user declined."}`), then request again; at most 6 rounds per turn. Writes pause the
 loop for the same card before they run. If the gateway answers 400 to a body with `tools`, retry
 once without them. Only the user's text and the final answer are saved to the web-chat session.
+
+## D. Health check-ins (server mode)
+
+Chief can check in on the user's health on its own: the phone copies daily health totals to the
+server, and the server's proactive care (`infra/proactive/`) gives them to Chief when it writes a
+check-in. Only the user's Chief does this; other Bots never see the uploaded data.
+
+**Settings.** Under Settings → *Device connectors*, while Health is on and the app is signed in to a
+server (cloud or self-hosted), a second switch: *Chief checks in on my health* (off by default).
+Turning it on first shows a consent sheet: the daily totals of the last 14 days (steps, active
+energy, exercise minutes, sleep hours, average and resting heart rate, weight) are stored on that
+server, Chief's AI model reads them when it writes a check-in, nothing else is uploaded, and turning
+the switch off deletes them. Agree → switch on and upload at once; Cancel → stays off. Turning it
+off, turning Health off, or signing out calls `DELETE /api/me/health/days` (best effort) and stops
+syncing. The switch is remembered per account.
+
+**Upload.** `PUT /api/me/health/days`
+
+```json
+{"timezone": "Asia/Shanghai", "source": "ios",
+ "days": [{"date": "2026-12-01", "steps": 8123, "active_energy": 420.5, "exercise_minutes": 35,
+           "sleep_hours": 6.8, "heart_rate": 72, "resting_heart_rate": 58, "weight": 63.2}]}
+```
+
+- `days`: up to 31 entries, each a local calendar day (`YYYY-MM-DD`) with the same metric keys and
+  units as `device_health_summary` (count, kcal, min, h, bpm, bpm, kg). A missing key = no data that
+  day; days without any value are left out. The phone sends the last 14 days, today included.
+- `source`: `ios` or `android`. `timezone`: the phone's IANA zone.
+- The server keeps at most the last 31 days per user (by date), replaces a day it already has, drops
+  dates older than that or later than tomorrow, and drops values outside sane ranges.
+- `200 {"stored": <days stored>}`. `429` when the user uploads more than 30 times an hour.
+
+`GET /api/me/health/days` → `{"days": [...same shape, oldest first], "updated_at": <unix seconds or null>}`.
+`DELETE /api/me/health/days` → `204`, removes all of the user's health days.
+
+**When to sync.** When the app becomes active (at most once every 2 hours) and from background work:
+iOS `BGAppRefreshTask` `cn.lynxce.octopbot.health-sync` (earliest begin 4 hours, rescheduled every
+run); Android a WorkManager periodic job (6 hours, needs network). Android reads Health Connect in
+the background only with `android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND`; ask for it with
+the switch when Health Connect offers the feature, otherwise sync only while the app is open.
+
+**Check-in notifications.** `GET /api/me/care-messages?after=<unix seconds>` →
+`{"messages": [{"agent_id", "thread_id", "message_id", "text", "pushed_at"}]}`: the user's proactive
+messages from any Bot pushed after `after`, oldest first, at most 20. After each sync the phone fetches
+those after the last `pushed_at` it has seen (kept per account; on the first run it starts from now
+so old ones never notify) and posts one local notification each — title the Bot's name (from the
+cached Bot list, else "Octop Bot"), body the text; tapping opens that Bot's chat. The message itself
+is already in the Bot's conversation history.
+
+## E. Connectors (server mode)
+
+Settings gets a *Connections* row (server mode only) that opens the user's connectors: the same
+third-party accounts the web app manages under Connectors (`src/octop/api/routers/connectors.py`,
+catalog `src/octop/infra/connectors/catalog.json`). Connectors belong to the account, not to one
+Bot: a connector whose `default_open` is true is offered to every Bot in every chat (a phone
+`user_turn` sends no `mcp_servers`, so the server applies the account's `default_open` set).
+
+**Screen.** Two sections.
+- *Connected*: `GET /api/connector-instances`, rows whose `can_manage` is true and whose
+  `instance_id` does not start with `custom:` (custom MCP servers are managed on the web). Each row:
+  a rounded square in the catalog `color` with the name's first character, `display_name`, and a
+  line for the state (`status` `active` → "Available in chats" when `default_open`, else "Off in
+  chats"; any other status → "Needs attention", in the warning color). Tapping opens a sheet:
+  *Use in chats* switch (`PATCH /api/connector-instances/{id}` `{"default_open": bool}`),
+  *Test* (`POST /api/connector-instances/{id}/test` → `{"ok": bool, "error"?: str}`; show success or the error), *Reconnect* (runs
+  the add flow below and finishes with `PATCH {credentials}` instead of POST), *Disconnect*
+  (confirmed; `DELETE /api/connector-instances/{id}`).
+- *Add*: `GET /api/connectors/catalog`, entries with `phase == "available"` not connected yet,
+  grouped by `category` (the catalog order), each with name and `description`.
+
+**Adding** (the first `display_name` is the catalog `name`; `default_open: true` so the Bots can
+use it straight away):
+- `oauth2` with `oauth_ready` true: `POST /api/connectors/oauth/start`
+  `{"target": {"type": "catalog", "kind": <kind>}}` → `{authorize_url, state_id}`. Open
+  `authorize_url` in the system browser sheet (iOS `ASWebAuthenticationSession` with no callback
+  scheme, or `SFSafariViewController`; Android Custom Tabs). Poll
+  `GET /api/connectors/oauth/pending/{state_id}` every 1.5 s (404 = not yet) for at most 5 minutes
+  or until the user closes the sheet; on `status == "ok"` build `credentials` from
+  `tokens` (`access_token`, `refresh_token`, `expires_at`, `oauth_client_id`,
+  `oauth_client_secret`, `openid`, only those present) and
+  `POST /api/connector-instances {kind, display_name, credentials, default_open: true}`.
+  Any other status shows `message`.
+- A form for: `personal_token` → `token` (secret); `api_key` → `api_key` (secret), plus optional
+  `client_id` for `tencent-ima` and `tencent-lexiang`; `imap_app_password` → `email` and
+  `password` (secret); `custom_fields` → the entry's `credential_fields` (`text`, `url`,
+  `password` = secret, `tags` = comma-separated text sent as a string array; required ones must be
+  filled). Trim values and leave out empty ones. The form shows `auth_hint` and a "How to get it"
+  link to `guide_url` (opened in the browser). Save → `POST /api/connector-instances`.
+- Everything else is set up on the web or desktop app: `oauth2` without `oauth_ready`,
+  `auth_code`, `api_credentials`, kinds ending in `-cli`, and `mcp_mode == "stdio"`. Those rows
+  show "Set up on the web" and open `guide_url` (or the server's `/connectors` page) in the browser.
+
+Errors use the usual envelope (`message` is localized by `Accept-Language`); show it under the form
+or in a toast. A cloud tenant's server refuses private-network URLs in credentials.

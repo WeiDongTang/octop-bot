@@ -26,6 +26,7 @@ from octop.infra.db.repos.connectors import ConnectorRepo
 from octop.infra.db.repos.control_files import ControlFileRepo
 from octop.infra.db.repos.cron import CronJobRepo
 from octop.infra.db.repos.handoffs import HandoffRepo
+from octop.infra.db.repos.health_days import HealthDayRepo
 from octop.infra.db.repos.invites import InviteRepo
 from octop.infra.db.repos.knowledge import KnowledgeRepo
 from octop.infra.db.repos.proactive_care_config import ProactiveCareConfigRepo
@@ -85,6 +86,7 @@ class RepoBundle:
     knowledge_repo: KnowledgeRepo
     voice_provider_repo: SealedVoiceProviderRepo
     care_push_repo: CarePushRepo
+    health_day_repo: HealthDayRepo
     proactive_care_config_repo: ProactiveCareConfigRepo
     sso_repo: SsoRepo
     user_group_repo: UserGroupRepo
@@ -130,6 +132,7 @@ class RepoBundle:
             knowledge_repo=KnowledgeRepo(db),
             voice_provider_repo=SealedVoiceProviderRepo(VoiceProviderRepo(db), secret_repo),
             care_push_repo=CarePushRepo(db),
+            health_day_repo=HealthDayRepo(db),
             proactive_care_config_repo=ProactiveCareConfigRepo(db),
             sso_repo=SsoRepo(db),
             user_group_repo=UserGroupRepo(db),
@@ -254,6 +257,10 @@ class SharedServices:
     @property
     def care_push_repo(self) -> CarePushRepo:
         return self.repos.care_push_repo
+
+    @property
+    def health_day_repo(self) -> HealthDayRepo:
+        return self.repos.health_day_repo
 
     @property
     def proactive_care_config_repo(self) -> ProactiveCareConfigRepo:

@@ -22,9 +22,11 @@ import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.FormatSize
@@ -105,6 +107,7 @@ import io.github.alisonxx.octopbot.app.AppLocale
 import io.github.alisonxx.octopbot.app.AppViewModel
 import io.github.alisonxx.octopbot.app.BalanceState
 import io.github.alisonxx.octopbot.app.SessionState
+import io.github.alisonxx.octopbot.device.HealthConnector
 import io.github.alisonxx.octopbot.model.ModelOption
 import io.github.alisonxx.octopbot.net.DeviceBackend
 import io.github.alisonxx.octopbot.net.ServerBackend
@@ -156,9 +159,13 @@ data class SettingsState(
     val deviceHealth: Boolean = false,
     val deviceCalendar: Boolean = false,
     val deviceNotice: DeviceNotice? = null,
+    /** "Chief checks in on my health": null hides it (Health off, or not signed in to a server). */
+    val healthCheckins: Boolean? = null,
     /** Settings → Models is offered (phone Bots or Octop Bot cloud); [modelSummary] is the model in use. */
     val showModels: Boolean = lynxce,
     val modelSummary: String? = null,
+    /** Settings → Connections: the account's connectors (server mode only). */
+    val showConnections: Boolean = false,
     /** The card-style Lynxce account (tier, balance split) when there is a Lynxce wallet. */
     val account: AccountSummary? = null,
     val avatarImage: Any? = null,
@@ -197,12 +204,15 @@ class SettingsActions(
     val onReceiveBeta: (Boolean) -> Unit = {},
     val onDeviceHealth: (Boolean) -> Unit = {},
     val onDeviceCalendar: (Boolean) -> Unit = {},
+    /** Called with true only after the consent sheet was agreed to. */
+    val onHealthCheckins: (Boolean) -> Unit = {},
     /** Opens where the [DeviceNotice] can be fixed: app permissions, Health Connect, or the store. */
     val onFixDevice: () -> Unit = {},
+    val onConnections: () -> Unit = {},
 )
 
 @Composable
-fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit, onCredits: () -> Unit) {
+fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit, onCredits: () -> Unit, onConnections: () -> Unit) {
     val session by model.session.collectAsStateWithLifecycle()
     val backend = (session as? SessionState.Ready)?.backend ?: return
     val balance by model.balance.collectAsStateWithLifecycle()
@@ -260,6 +270,9 @@ fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit
         if (healthPermitted) model.setDeviceHealth(true)
         deviceNotice = if (healthPermitted) null else DeviceNotice.HealthDenied
     }
+    val checkins by model.healthCheckins.collectAsStateWithLifecycle()
+    // Health check-ins: background reading is optional; without it the app syncs only while open.
+    val askBackground = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {}
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         blocked = !notificationsAllowed(context)
     }
@@ -283,8 +296,10 @@ fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit
             deviceHealth = settings.deviceHealth && healthPermitted,
             deviceCalendar = settings.deviceCalendar && calendarPermitted,
             deviceNotice = deviceNotice,
+            healthCheckins = (backend as? ServerBackend)?.takeIf { settings.deviceHealth && healthPermitted }?.let { it.accountKey in checkins },
             showModels = true,
             modelSummary = modelSummary,
+            showConnections = backend is ServerBackend,
             phoneOnly = backend is DeviceBackend,
         ),
         actions = SettingsActions(
@@ -342,7 +357,18 @@ fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit
                     else -> askCalendar.launch(device.calendar.permissions)
                 }
             },
+            onHealthCheckins = { on ->
+                model.setHealthCheckins(on)
+                if (on) {
+                    scope.launch {
+                        if (device.health.backgroundReadAvailable() && !device.health.backgroundReadPermitted()) {
+                            askBackground.launch(setOf(HealthConnector.BACKGROUND_PERMISSION))
+                        }
+                    }
+                }
+            },
             onFixDevice = { deviceNotice?.let { openDeviceFix(context, it) } },
+            onConnections = onConnections,
         ),
     )
 }
@@ -372,6 +398,7 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
+    var confirmCheckins by rememberSaveable { mutableStateOf(false) }
     val languages = listOf(
         AppLocale.SYSTEM to stringResource(R.string.settings_follow_system),
         AppLocale.CHINESE to "简体中文",
@@ -451,6 +478,16 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                         )
                     }
                 }
+                if (state.showConnections) {
+                    row {
+                        Item(
+                            stringResource(R.string.settings_connections),
+                            RowIcon(Icons.Rounded.Hub, Color(0xFF5856D6)),
+                            chevron = true,
+                            onClick = actions.onConnections,
+                        )
+                    }
+                }
                 row { Toggle(stringResource(R.string.settings_expand_reasoning), state.settings.expandReasoning, RowIcon(Icons.Rounded.AutoAwesome, Color(0xFFFF9500)), actions.onExpandReasoning) }
                 row { Toggle(stringResource(R.string.settings_read_aloud), state.settings.readAloud, RowIcon(Icons.AutoMirrored.Rounded.VolumeUp, Color(0xFF34C759)), actions.onReadAloud) }
                 row {
@@ -511,6 +548,13 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                 },
             ) {
                 row { Toggle(stringResource(R.string.settings_device_health), state.deviceHealth, RowIcon(Icons.Rounded.Favorite, Color(0xFFFF2D55)), actions.onDeviceHealth) }
+                state.healthCheckins?.let { on ->
+                    row {
+                        Toggle(stringResource(R.string.settings_health_checkins), on, RowIcon(Icons.Rounded.MonitorHeart, Color(0xFFAF52DE))) { next ->
+                            if (next) confirmCheckins = true else actions.onHealthCheckins(false)
+                        }
+                    }
+                }
                 row { Toggle(stringResource(R.string.settings_device_calendar), state.deviceCalendar, RowIcon(Icons.Rounded.CalendarMonth, Color(0xFFFF9500)), actions.onDeviceCalendar) }
             }
 
@@ -606,6 +650,19 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
             confirm = stringResource(R.string.settings_delete_account),
             onConfirm = actions.onDeleteAccount,
             onDismiss = { confirmDelete = false },
+        )
+    }
+    if (confirmCheckins) {
+        AlertDialog(
+            onDismissRequest = { confirmCheckins = false },
+            title = { Text(stringResource(R.string.settings_health_checkins_title), style = MaterialTheme.typography.titleMedium) },
+            text = { Text(stringResource(R.string.settings_health_checkins_consent)) },
+            confirmButton = {
+                TextButton(onClick = { confirmCheckins = false; actions.onHealthCheckins(true) }) {
+                    Text(stringResource(R.string.settings_health_checkins_agree))
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmCheckins = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
     if (confirmSignOut) {
