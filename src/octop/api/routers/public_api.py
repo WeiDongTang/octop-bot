@@ -74,6 +74,13 @@ def _bot_row(server: Any, caller: ApiCaller, agent_id: str) -> Any:
     return row
 
 
+def _thread_not_found(exc: OctopError, thread_id: str | None) -> OctopError:
+    """Someone else's conversation reads as missing, like another account's Bot."""
+    if exc.code == ErrorCode.FORBIDDEN:
+        return OctopError(ErrorCode.AGENT_NOT_FOUND, f"thread {thread_id!r} not found")
+    return exc
+
+
 class ApiBot(BaseModel):
     agent_id: str
     name: str
@@ -199,7 +206,20 @@ async def send_message(
             f"{agent_id}:{ThreadRegistry.CHANNEL_DASHBOARD}:{user.id}:api-{caller.token.token_id}"
         ),
     )
-    prepared = await prepare_dashboard_turn(server, agent_id=agent_id, user=user, turn=turn)
+    try:
+        prepared = await prepare_dashboard_turn(server, agent_id=agent_id, user=user, turn=turn)
+    except OctopError as exc:
+        raise _thread_not_found(exc, body.thread_id) from exc
+    gateway = server.app_runtime.gateway
+    # Same rule as the chat socket: wait while another member's turn runs here.
+    thread_row = gateway.thread_registry.get_thread(prepared.thread_id)
+    if bool(getattr(thread_row, "contributed", False)) and gateway.steer.blocks_other_sender(
+        prepared.thread_id, user.id
+    ):
+        raise OctopError(
+            ErrorCode.AGENT_BUSY,
+            "another reply is running in this conversation; try again shortly",
+        )
     inbound = build_dashboard_inbound(
         agent_id=agent_id,
         user_id=user.id,
@@ -209,7 +229,7 @@ async def send_message(
         ws_connection_id=f"api-{uuid.uuid4().hex}",
         user_is_admin=bool(getattr(user, "is_admin", False)),
     )
-    server.app_runtime.gateway.channel_manager.enqueue(WS_CHANNEL_ID, inbound)
+    gateway.channel_manager.enqueue(WS_CHANNEL_ID, inbound)
     server.services.audit_repo.write(
         actor=f"api_token:{caller.token.token_id}",
         action="api.message",
@@ -261,16 +281,19 @@ async def read_thread(
 
     require_scope(caller.token, "read")
     await asyncio.to_thread(_bot_row, server, caller, agent_id)
-    history = await get_thread_history(
-        agent_id,
-        thread_id,
-        limit=limit,
-        offset=0,
-        cursor=None,
-        as_user=None,
-        user=caller.user,
-        server=server,
-    )
+    try:
+        history = await get_thread_history(
+            agent_id,
+            thread_id,
+            limit=limit,
+            offset=0,
+            cursor=None,
+            as_user=None,
+            user=caller.user,
+            server=server,
+        )
+    except OctopError as exc:
+        raise _thread_not_found(exc, thread_id) from exc
     messages = [
         {"role": m.get("role"), "text": _plain_text(m), "created_at": m.get("created_at")}
         for m in history.get("messages", [])

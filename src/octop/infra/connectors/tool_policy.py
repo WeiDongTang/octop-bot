@@ -36,11 +36,14 @@ def read_read_only_tools(config: dict[str, Any] | None) -> list[str] | None:
     return [str(item) for item in raw if isinstance(item, str) and item]
 
 
-def tool_policy_fields(config: dict[str, Any] | None) -> dict[str, Any]:
-    """API fields for an instance: Bots it is off for, and read-only mode."""
+def tool_policy_fields(config: dict[str, Any] | None, *, owner: bool = True) -> dict[str, Any]:
+    """API fields for an instance: Bots it is off for, and read-only mode.
+
+    ``owner`` False hides the owner's Bot ids from people it is shared with.
+    """
     read_only = read_read_only_tools(config)
     return {
-        "off_for_agents": read_off_for_agents(config),
+        "off_for_agents": read_off_for_agents(config) if owner else [],
         "read_only": read_only is not None,
         "read_only_tool_count": len(read_only) if read_only is not None else None,
     }

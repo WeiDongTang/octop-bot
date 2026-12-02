@@ -9896,7 +9896,7 @@
     },
     "api": {
       "title": "用 API 调用你的 Bot",
-      "intro": "脚本、自动化工具或其他应用可以用令牌以你的身份调用 Bot：列出 Bot、发消息、读回复、查用量。令牌只能做你勾选的事，只能用你选定的 Bot。",
+      "intro": "脚本、自动化工具或其他应用可以用令牌以你的身份调用 Bot：列出 Bot、发消息、读回复、查用量。令牌只能做你勾选的事，只能用你选定的 Bot。修改密码、更改两步验证或退出所有设备后，全部令牌会自动作废。",
       "baseUrl": "接口地址",
       "example": "示例",
       "endpoints": "接口：GET /bots · POST /bots/{id}/messages · GET /bots/{id}/threads/{thread_id} · GET /usage。发消息后轮询会话，直到 replying 为 false。每个令牌每分钟最多 60 次。",

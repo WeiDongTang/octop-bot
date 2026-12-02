@@ -49,3 +49,12 @@ def test_read_only_tool_names_strip_the_server_prefix() -> None:
         SimpleNamespace(name="docs_create", metadata=None),
     ]
     assert read_only_tool_names(tools, "docs") == ["search"]
+
+
+def test_people_it_is_shared_with_do_not_see_the_owners_bots() -> None:
+    config = apply_tool_policy({}, off_for_agents=["owner-bot"], read_only_tools=["search"])
+    assert tool_policy_fields(config, owner=False) == {
+        "off_for_agents": [],
+        "read_only": True,
+        "read_only_tool_count": 1,
+    }

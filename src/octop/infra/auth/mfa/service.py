@@ -22,6 +22,7 @@ from octop.infra.auth.tokens import (
 from octop.infra.db.repos.auth_challenges import KIND_MFA, KIND_WEBAUTHN_ASSERT
 from octop.infra.db.services import SharedServices
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.users.api_tokens import revoke_user_tokens
 from octop.infra.users.identity import User
 
 MfaMethod = Literal["totp", "webauthn", "recovery"]
@@ -34,6 +35,12 @@ MFA_LOCKOUT_SECONDS = 900
 class MfaService:
     def __init__(self, services: SharedServices) -> None:
         self._s = services
+
+    def _bump_mfa_version(self, user_id: int) -> int:
+        """Invalidate sessions after a two-step change; API tokens go with them."""
+        version = self._s.user_repo.bump_mfa_version(user_id)
+        revoke_user_tokens(self._s, user_id, reason="mfa_changed")
+        return version
 
     # --- status / factors -------------------------------------------------
 
@@ -372,7 +379,7 @@ class MfaService:
         codes: list[str] | None = None
         if self._s.user_recovery_code_repo.count_unused(user.id) == 0:
             codes = recovery_mod.issue_codes(self._s.user_recovery_code_repo, user.id)
-        version = self._s.user_repo.bump_mfa_version(user.id)
+        version = self._bump_mfa_version(user.id)
         self._s.audit_repo.write(actor=user.username, action="auth.mfa_enrolled", target="totp")
         token, ttl = self.mint_access_token(user)
         out: dict[str, Any] = {
@@ -392,7 +399,7 @@ class MfaService:
         reauth_mod.burn_reauth_grant(self._s.auth_challenge_repo, jti)
         if not self.has_verified_factor(user.id):
             self._s.user_recovery_code_repo.delete_all_for_user(user.id)
-        version = self._s.user_repo.bump_mfa_version(user.id)
+        version = self._bump_mfa_version(user.id)
         self._s.audit_repo.write(actor=user.username, action="auth.mfa_disabled", target="totp")
         token, ttl = self.mint_access_token(user)
         return {
@@ -439,7 +446,7 @@ class MfaService:
         codes: list[str] | None = None
         if self._s.user_recovery_code_repo.count_unused(user.id) == 0:
             codes = recovery_mod.issue_codes(self._s.user_recovery_code_repo, user.id)
-        version = self._s.user_repo.bump_mfa_version(user.id)
+        version = self._bump_mfa_version(user.id)
         self._s.audit_repo.write(actor=user.username, action="auth.mfa_enrolled", target="passkey")
         token, ttl = self.mint_access_token(user)
         out: dict[str, Any] = {
@@ -462,7 +469,7 @@ class MfaService:
         reauth_mod.burn_reauth_grant(self._s.auth_challenge_repo, jti)
         if not self.has_verified_factor(user.id):
             self._s.user_recovery_code_repo.delete_all_for_user(user.id)
-        version = self._s.user_repo.bump_mfa_version(user.id)
+        version = self._bump_mfa_version(user.id)
         self._s.audit_repo.write(actor=user.username, action="auth.mfa_disabled", target="passkey")
         token, ttl = self.mint_access_token(user)
         return {
@@ -481,7 +488,7 @@ class MfaService:
             )
         codes = recovery_mod.issue_codes(self._s.user_recovery_code_repo, user.id)
         reauth_mod.burn_reauth_grant(self._s.auth_challenge_repo, jti)
-        version = self._s.user_repo.bump_mfa_version(user.id)
+        version = self._bump_mfa_version(user.id)
         token, ttl = self.mint_access_token(user)
         return {
             "access_token": token,
@@ -495,7 +502,7 @@ class MfaService:
         self._s.user_totp_repo.delete(target_user_id)
         self._s.user_webauthn_repo.delete_all_for_user(target_user_id)
         self._s.user_recovery_code_repo.delete_all_for_user(target_user_id)
-        self._s.user_repo.bump_mfa_version(target_user_id)
+        self._bump_mfa_version(target_user_id)
         self._s.audit_repo.write(actor=actor, action="admin.mfa_reset", target=str(target_user_id))
 
     def prune(self) -> None:

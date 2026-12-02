@@ -128,6 +128,15 @@ class ApiTokenRepo:
                 (now_ts(), token_id),
             )
 
+    def revoke_all_for_user(self, user_id: int) -> int:
+        """Revoke every live token of ``user_id``; returns how many were revoked."""
+        with self._db.transaction() as conn:
+            cur = conn.execute(
+                "UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+                (now_ts(), user_id),
+            )
+            return int(cur.rowcount or 0)
+
     def touch(self, token_id: str) -> None:
         with self._db.transaction() as conn:
             conn.execute(

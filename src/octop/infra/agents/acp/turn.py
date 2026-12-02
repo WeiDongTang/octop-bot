@@ -427,7 +427,7 @@ async def managed_mcp_specs(
     loaded: dict[str, Any] = {}
     if user_id is not None and connector_names:
         try:
-            raw = await manager._connector_svc.mcp_configs_for_user(user_id)
+            raw = await manager._connector_svc.mcp_configs_for_user(user_id, agent_id=agent_id)
         except Exception:
             logger.warning("managed ACP MCP specs failed for agent %s", agent_id, exc_info=True)
             raw = {}

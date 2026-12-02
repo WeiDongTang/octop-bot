@@ -9896,7 +9896,7 @@
     },
     "api": {
       "title": "Call your Bots from code",
-      "intro": "Scripts, automation tools and other apps can use a token to call your Bots as you: list Bots, send messages, read replies and check usage. A token can only do what you tick, with the Bots you choose.",
+      "intro": "Scripts, automation tools and other apps can use a token to call your Bots as you: list Bots, send messages, read replies and check usage. A token can only do what you tick, with the Bots you choose. Changing your password or two-step verification, or signing out everywhere, revokes all your tokens.",
       "baseUrl": "Base URL",
       "example": "Example",
       "endpoints": "Endpoints: GET /bots · POST /bots/{id}/messages · GET /bots/{id}/threads/{thread_id} · GET /usage. After sending, poll the thread until replying is false. Up to 60 calls a minute per token.",
