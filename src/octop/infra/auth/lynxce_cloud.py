@@ -8,7 +8,7 @@ import math
 import os
 import re
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, suppress
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Literal
@@ -1082,3 +1082,157 @@ async def forget_session(
             if current is None or current.binding != expected_binding:
                 return
         await _finish(asyncio.to_thread(services.secret_repo.delete, _key(user_id)))
+
+
+# Lynxce friends and its own IM (one-to-one chats with friends), called as the account the
+# user signed in with. Octop keeps no friend data; these are the only operations it forwards.
+_SOCIAL_ID = r"[A-Za-z0-9_-]{1,64}"
+_SOCIAL_CONVERSATION = rf"/api/im/conversations/{_SOCIAL_ID}"
+_SOCIAL_ROUTES: tuple[tuple[str, re.Pattern[str], frozenset[str]], ...] = tuple(
+    (method, re.compile(pattern), frozenset(params))
+    for method, pattern, params in (
+        ("GET", r"/api/friends", ()),
+        ("GET", r"/api/friends/search", ("phone",)),
+        ("GET", r"/api/friends/me/card", ()),
+        ("GET", rf"/api/friends/users/{_SOCIAL_ID}/card", ()),
+        ("GET", r"/api/friends/requests", ("box",)),
+        ("POST", r"/api/friends/requests", ()),
+        ("POST", rf"/api/friends/requests/{_SOCIAL_ID}/(?:accept|reject)", ()),
+        ("DELETE", rf"/api/friends/requests/{_SOCIAL_ID}", ()),
+        ("PATCH", rf"/api/friends/{_SOCIAL_ID}", ()),
+        ("DELETE", rf"/api/friends/{_SOCIAL_ID}", ()),
+        ("GET", r"/api/friends/blocked", ()),
+        ("POST", rf"/api/friends/blocked/{_SOCIAL_ID}", ()),
+        ("DELETE", rf"/api/friends/blocked/{_SOCIAL_ID}", ()),
+        ("POST", r"/api/friends/reports", ()),
+        ("GET", r"/api/im/conversations", ()),
+        ("POST", rf"/api/im/direct/{_SOCIAL_ID}", ()),
+        ("GET", r"/api/im/unread-summary", ()),
+        ("GET", rf"{_SOCIAL_CONVERSATION}/messages", ("limit", "before")),
+        ("POST", rf"{_SOCIAL_CONVERSATION}/messages", ()),
+        ("POST", rf"{_SOCIAL_CONVERSATION}/messages/{_SOCIAL_ID}/recall", ()),
+        ("POST", rf"{_SOCIAL_CONVERSATION}/read", ()),
+        ("POST", rf"{_SOCIAL_CONVERSATION}/attachments", ()),
+        ("GET", rf"{_SOCIAL_CONVERSATION}/attachments/url", ("key",)),
+    )
+)
+SOCIAL_EVENTS_PATH = "/api/im/events"
+
+
+class SocialRejected(Exception):
+    """Lynxce refused a friends / IM operation; ``code`` is Lynxce's own error code."""
+
+    def __init__(self, status: int, code: str | None = None):
+        super().__init__(code or str(status))
+        self.status = status
+        self.code = code
+
+
+def social_allowed(method: str, path: str, params: Mapping[str, str | int]) -> bool:
+    return any(
+        method == allowed_method
+        and pattern.fullmatch(path) is not None
+        and names.issuperset(params)
+        for allowed_method, pattern, names in _SOCIAL_ROUTES
+    )
+
+
+async def _social_grant(services: SharedServices, user_id: int) -> _Grant:
+    grant = await asyncio.to_thread(_load, services, user_id)
+    if not _enabled() or grant is None:
+        raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED)
+    return grant
+
+
+async def _social_renewed(services: SharedServices, user_id: int, stale: _Grant) -> _Grant:
+    """A usable session after Lynxce rejected ``stale``'s access token."""
+    async with _lock(services, user_id):
+        grant = await asyncio.to_thread(_load, services, user_id)
+        if grant is None or grant.binding != stale.binding:
+            raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED)
+        if grant.access_token != stale.access_token:
+            return grant  # another request already rotated it
+        # Keep the lock until rotation has been recorded, even if this view closes.
+        return await _finish(_refresh(services, user_id, grant))
+
+
+async def social_call(
+    services: SharedServices,
+    user_id: int,
+    method: str,
+    path: str,
+    *,
+    json: dict[str, Any] | None = None,
+    params: Mapping[str, str | int] | None = None,
+) -> Any:
+    """One allow-listed Lynxce friends / IM operation, as this user's own Lynxce account."""
+    if not social_allowed(method, path, params or {}) or (method == "GET" and json is not None):
+        raise OctopError.localized(ErrorCode.FORBIDDEN)
+    grant = await _social_grant(services, user_id)
+    for attempt in range(2):
+        try:
+            return await _send(method, path, bearer=grant.access_token, json=json, params=params)
+        except _UpstreamFailure as exc:
+            if exc.status != 401:
+                raise SocialRejected(exc.status, exc.code) from None
+            if attempt:
+                raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED) from None
+        grant = await _social_renewed(services, user_id, grant)
+    raise AssertionError("unreachable")
+
+
+def _stream_client() -> httpx.AsyncClient:
+    # Lynxce sends a heartbeat every 20 s; a quieter stream has dropped.
+    return httpx.AsyncClient(
+        timeout=httpx.Timeout(10, read=75), follow_redirects=False, trust_env=False
+    )
+
+
+class SocialEvents:
+    """This user's Lynxce IM event stream (server-sent events), opened before responding."""
+
+    def __init__(self, client: httpx.AsyncClient, response: httpx.Response):
+        self._client = client
+        self._response = response
+
+    @classmethod
+    async def open(cls, services: SharedServices, user_id: int) -> SocialEvents:
+        grant = await _social_grant(services, user_id)
+        for attempt in range(2):
+            client = _stream_client()
+            headers = {
+                **LYNXCE_APP_HEADERS,
+                "Accept": "text/event-stream",
+                "X-Lynxce-Client": "web",
+                "Authorization": f"Bearer {grant.access_token}",
+            }
+            try:
+                request = client.build_request("GET", _ORIGIN + SOCIAL_EVENTS_PATH, headers=headers)
+                response = await client.send(request, stream=True)
+            except httpx.HTTPError:
+                await client.aclose()
+                raise SocialRejected(502) from None
+            if response.is_success:
+                return cls(client, response)
+            status = response.status_code
+            await response.aclose()
+            await client.aclose()
+            if status != 401:
+                raise SocialRejected(status)
+            if attempt:
+                raise OctopError.localized(ErrorCode.BOT_CLOUD_ACCOUNT_REQUIRED)
+            grant = await _social_renewed(services, user_id, grant)
+        raise AssertionError("unreachable")
+
+    async def lines(self) -> AsyncIterator[str]:
+        try:
+            async for line in self._response.aiter_lines():
+                yield line
+        except httpx.HTTPError:
+            return
+        finally:
+            await self.close()
+
+    async def close(self) -> None:
+        await self._response.aclose()
+        await self._client.aclose()

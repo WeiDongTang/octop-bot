@@ -6,6 +6,7 @@ import {
   Dropdown,
   Empty,
   Popover,
+  Segmented,
   Spin,
   type MenuProps,
 } from "antd";
@@ -39,7 +40,21 @@ import {
   type WorkspaceBot,
 } from "../../api/modules/octopBot";
 import { octopThreadsApi } from "../../api/modules/octopThreads";
-import { BOT_HOME, BOT_MARKET } from "../../utils/botClientRoute";
+import {
+  BOT_HOME,
+  BOT_MARKET,
+  botSettingsPath,
+} from "../../utils/botClientRoute";
+import { useFriends } from "../../hooks/useFriends";
+import FriendsDirectory, { type FriendView } from "./FriendsDirectory";
+import FriendChatRoom from "./FriendChatRoom";
+import {
+  AddFriendDialog,
+  BlockedPanel,
+  FriendProfile,
+  FriendRequestsPanel,
+} from "./FriendPanels";
+import friendStyles from "./friends.module.less";
 import { pickPreferredSession, toSession } from "../Chat/hooks/useSessions";
 import { useAgent } from "../../context/AgentContext";
 import { useBotActivity } from "../../hooks/useBotActivity";
@@ -123,8 +138,17 @@ export default function OctopBotPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { agentId, threadId, groupId } = useParams();
+  const { agentId, threadId, groupId, friendView, friendId } = useParams();
   const standalone = isBotClient();
+  const onFriends =
+    standalone && location.pathname.startsWith(BOT_HOME + "/friends");
+  const [directoryTab, setDirectoryTab] = useState<"bots" | "friends">(
+    onFriends ? "friends" : "bots",
+  );
+  useEffect(() => {
+    if (onFriends) setDirectoryTab("friends");
+  }, [onFriends]);
+  const [addingFriend, setAddingFriend] = useState(false);
   const motion = useBotMotion(threadId);
   // Bots with a question, approval or takeover waiting for me get a dot in the directory.
   const inbox = useBotInbox();
@@ -498,6 +522,13 @@ export default function OctopBotPage() {
     setShowList(false);
     navigate(path);
   };
+  const openFriend = (view: FriendView, userId?: string) =>
+    jump(
+      BOT_HOME +
+        "/friends/" +
+        view +
+        (userId ? "/" + encodeURIComponent(userId) : ""),
+    );
   const onBotCreated = async (id: string) => {
     close();
     const choice = newLook ?? { kind: "reset" as const };
@@ -657,6 +688,7 @@ export default function OctopBotPage() {
   );
   const itemPick = useRef<(item: Item) => void>(() => {});
   const onItemPick = useCallback((item: Item) => itemPick.current(item), []);
+  const friends = useFriends(standalone && workspace !== null);
   if (!workspace)
     return (
       <div className={styles.center}>
@@ -675,7 +707,7 @@ export default function OctopBotPage() {
         )}
       </div>
     );
-  if (!agentId && !groupId && workspace.chief_id) {
+  if (!agentId && !groupId && !onFriends && workspace.chief_id) {
     return (
       <Navigate
         replace
@@ -1256,106 +1288,154 @@ export default function OctopBotPage() {
           />
         </Dropdown>
       </div>
-      <div
-        className={standalone ? directory.contacts : styles.railList}
-        id="octop-bot-contacts"
-        role="group"
-        aria-label={t("botDirectory.teamTab")}
-        tabIndex={0}
-        {...(layoutSaving ? {} : directoryMenu.events(backgroundMenu, true))}
-        {...(layoutSaving ? {} : directoryMenu.touchBackground(backgroundMenu))}
-      >
-        {all.filter((it) => it.key === chiefKey).map(renderItem)}
-        {dragging && sections.length > 0 && (
-          <div
-            className={sectionStyles.drop}
-            data-drop-target={dragTarget === "__ungrouped__" || undefined}
-            onDragOver={(e) => onDragOver(e, "__ungrouped__")}
-            onDragLeave={(e) => onDragLeaveTarget(e, "__ungrouped__")}
-            onDrop={(e) => onDrop(e)}
-          >
-            {t("octopBot.sectionUI.dropUngrouped")}
-          </div>
-        )}
-        {!compactDirectory && (!mobile || showList) && layoutAlert}
+      {standalone && !compactDirectory && (
+        <div className={friendStyles.tabs}>
+          <Segmented
+            size="small"
+            value={directoryTab}
+            onChange={(value) => setDirectoryTab(value as typeof directoryTab)}
+            options={[
+              { value: "bots", label: t("botFriends.tabBots") },
+              {
+                value: "friends",
+                label: (
+                  <span className={friendStyles.tabLabel}>
+                    {t("botFriends.tabFriends")}
+                    {friends.unread + friends.pendingRequests > 0 && (
+                      <span className={friendStyles.count}>
+                        {Math.min(friends.unread + friends.pendingRequests, 99)}
+                      </span>
+                    )}
+                  </span>
+                ),
+              },
+            ]}
+          />
+        </div>
+      )}
+      {standalone && !compactDirectory && directoryTab === "friends" ? (
+        <div
+          className={directory.contacts}
+          id="octop-bot-contacts"
+          role="group"
+          aria-label={t("botFriends.tabFriends")}
+        >
+          <FriendsDirectory
+            state={friends}
+            view={onFriends ? (friendView as FriendView) : undefined}
+            selectedId={friendId}
+            onOpen={openFriend}
+            onAdd={() => setAddingFriend(true)}
+            onSignIn={() => jump(botSettingsPath("account"))}
+          />
+        </div>
+      ) : (
+        <div
+          className={standalone ? directory.contacts : styles.railList}
+          id="octop-bot-contacts"
+          role="group"
+          aria-label={t("botDirectory.teamTab")}
+          tabIndex={0}
+          {...(layoutSaving ? {} : directoryMenu.events(backgroundMenu, true))}
+          {...(layoutSaving
+            ? {}
+            : directoryMenu.touchBackground(backgroundMenu))}
+        >
+          {all.filter((it) => it.key === chiefKey).map(renderItem)}
+          {dragging && sections.length > 0 && (
+            <div
+              className={sectionStyles.drop}
+              data-drop-target={dragTarget === "__ungrouped__" || undefined}
+              onDragOver={(e) => onDragOver(e, "__ungrouped__")}
+              onDragLeave={(e) => onDragLeaveTarget(e, "__ungrouped__")}
+              onDrop={(e) => onDrop(e)}
+            >
+              {t("octopBot.sectionUI.dropUngrouped")}
+            </div>
+          )}
+          {!compactDirectory && (!mobile || showList) && layoutAlert}
 
-        {standalone ? (
-          <>
-            {renderSection(
-              t("octopBot.pinned"),
-              all.filter(
-                (it) =>
-                  it.key !== chiefKey &&
-                  pinned.includes(it.key) &&
-                  !assigned.has(it.key),
-              ),
-            )}
-            {renderSection(
-              t("octopBot.groups"),
-              all.filter(
-                (it) =>
-                  it.group && !pinned.includes(it.key) && !assigned.has(it.key),
-              ),
-            )}
-            {namedSections}
-            {renderSection(
-              t("botDirectory.people"),
-              all.filter(
-                (it) =>
-                  it.bot &&
-                  it.key !== chiefKey &&
-                  !pinned.includes(it.key) &&
-                  !assigned.has(it.key),
-              ),
-            )}
-            {!compactDirectory &&
-              all.length === 1 &&
-              navAllowed(user, "experts") && (
-                <Button
-                  className={directory.firstMember}
-                  type="dashed"
-                  block
-                  icon={<Plus size={15} />}
-                  onClick={() => {
-                    openCreation("bot");
-                  }}
-                >
-                  {t("botDirectory.addFirst")}
-                </Button>
+          {standalone ? (
+            <>
+              {renderSection(
+                t("octopBot.pinned"),
+                all.filter(
+                  (it) =>
+                    it.key !== chiefKey &&
+                    pinned.includes(it.key) &&
+                    !assigned.has(it.key),
+                ),
               )}
-            {!compactDirectory &&
-              all.length === 1 &&
-              navAllowed(user, "experts") && (
-                <Button
-                  className={directory.firstMember}
-                  type="text"
-                  block
-                  icon={<Store size={15} />}
-                  onClick={openMarket}
-                >
-                  {t("botMarket.browse")}
-                </Button>
+              {renderSection(
+                t("octopBot.groups"),
+                all.filter(
+                  (it) =>
+                    it.group &&
+                    !pinned.includes(it.key) &&
+                    !assigned.has(it.key),
+                ),
               )}
-          </>
-        ) : (
-          <>
-            {renderSection(
-              t("octopBot.bots"),
-              all.filter(
-                (it) => it.bot && it.key !== chiefKey && !assigned.has(it.key),
-              ),
-            )}
-            {renderSection(
-              t("octopBot.groups"),
-              all.filter((it) => it.group && !assigned.has(it.key)),
-            )}
-            {namedSections}
-          </>
-        )}
-        {standalone && !compactDirectory && (
-          <MoreUnreads watch={botActivity.unread} />
-        )}
-      </div>
+              {namedSections}
+              {renderSection(
+                t("botDirectory.people"),
+                all.filter(
+                  (it) =>
+                    it.bot &&
+                    it.key !== chiefKey &&
+                    !pinned.includes(it.key) &&
+                    !assigned.has(it.key),
+                ),
+              )}
+              {!compactDirectory &&
+                all.length === 1 &&
+                navAllowed(user, "experts") && (
+                  <Button
+                    className={directory.firstMember}
+                    type="dashed"
+                    block
+                    icon={<Plus size={15} />}
+                    onClick={() => {
+                      openCreation("bot");
+                    }}
+                  >
+                    {t("botDirectory.addFirst")}
+                  </Button>
+                )}
+              {!compactDirectory &&
+                all.length === 1 &&
+                navAllowed(user, "experts") && (
+                  <Button
+                    className={directory.firstMember}
+                    type="text"
+                    block
+                    icon={<Store size={15} />}
+                    onClick={openMarket}
+                  >
+                    {t("botMarket.browse")}
+                  </Button>
+                )}
+            </>
+          ) : (
+            <>
+              {renderSection(
+                t("octopBot.bots"),
+                all.filter(
+                  (it) =>
+                    it.bot && it.key !== chiefKey && !assigned.has(it.key),
+                ),
+              )}
+              {renderSection(
+                t("octopBot.groups"),
+                all.filter((it) => it.group && !assigned.has(it.key)),
+              )}
+              {namedSections}
+            </>
+          )}
+          {standalone && !compactDirectory && (
+            <MoreUnreads watch={botActivity.unread} />
+          )}
+        </div>
+      )}
       {standalone ? (
         <div
           className={
@@ -1481,7 +1561,7 @@ export default function OctopBotPage() {
       )}
       <main className={standalone ? directory.main : styles.main}>
         {((mobile && !showList) || compactDirectory) && layoutAlert}
-        {mobile && standalone && !selectedItem && (
+        {mobile && standalone && !selectedItem && friendView !== "chat" && (
           <Button onClick={listButton}>{t("botDirectory.expand")}</Button>
         )}
         {error && (
@@ -1492,7 +1572,36 @@ export default function OctopBotPage() {
             onClose={() => setError("")}
           />
         )}
-        {selectedBot ? (
+        {onFriends ? (
+          friendView === "chat" && friendId ? (
+            <FriendChatRoom
+              key={friendId}
+              friendId={friendId}
+              state={friends}
+              onProfile={() => openFriend("profile", friendId)}
+              onMenu={listButton}
+            />
+          ) : friendView === "profile" && friendId ? (
+            <FriendProfile
+              key={friendId}
+              userId={friendId}
+              state={friends}
+              onChat={(id) => openFriend("chat", id)}
+              onRequests={() => openFriend("requests")}
+            />
+          ) : friendView === "requests" && friends.available ? (
+            <FriendRequestsPanel
+              state={friends}
+              onProfile={(id) => openFriend("profile", id)}
+            />
+          ) : friendView === "blocked" && friends.available ? (
+            <BlockedPanel state={friends} />
+          ) : (
+            <div className={styles.center}>
+              <Empty description={t("botFriends.pickHint")} />
+            </div>
+          )
+        ) : selectedBot ? (
           <BotChat
             bot={selectedBot}
             motion={motion}
@@ -1583,6 +1692,13 @@ export default function OctopBotPage() {
             onSkip={skipOnboarding}
           />
         )}
+      {addingFriend && (
+        <AddFriendDialog
+          state={friends}
+          onClose={() => setAddingFriend(false)}
+          onOpenProfile={(id) => openFriend("profile", id)}
+        />
+      )}
       {(dialog === "group" || (dialog === "editGroup" && selectedGroup)) && (
         <GroupForm
           bots={bots}
