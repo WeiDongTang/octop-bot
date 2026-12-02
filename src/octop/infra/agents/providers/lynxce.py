@@ -111,7 +111,7 @@ class AccountModel:
         )
 
     def request(self, request: dict[str, Any]) -> dict[str, Any]:
-        return {
+        routed = {
             **request,
             "model": self.ref,
             "configurable": {
@@ -120,6 +120,14 @@ class AccountModel:
                 "octop_auto_route": False,
             },
         }
+        # TokenHub Auto otherwise often routes to a thinking model, which writes hundreds to
+        # thousands of reasoning tokens before every answer and every tool round. Answer
+        # directly in chats and groups alike; an explicit reasoning choice still wins.
+        if self.model_id == "tencent/auto":
+            routed["configurable"].setdefault(
+                "octop_reasoning_overrides", {"extra_body": {"thinking": {"type": "disabled"}}}
+            )
+        return routed
 
 
 # How often a cloud tenant's model key is checked with the gateway, per tenant.
@@ -130,17 +138,6 @@ _key_checked: dict[int, float] = {}
 @dataclass(frozen=True)
 class CloudAccountModel(AccountModel):
     """Cloud mode: the tenant's own Lynxce personal API key, read on every request."""
-
-    def request(self, request: dict[str, Any]) -> dict[str, Any]:
-        routed = super().request(request)
-        # TokenHub Auto otherwise often routes to a thinking model, which writes hundreds to
-        # thousands of reasoning tokens before every answer and every tool round. Answer
-        # directly in chats and groups alike; an explicit reasoning choice still wins.
-        if self.model_id == "tencent/auto":
-            routed["configurable"].setdefault(
-                "octop_reasoning_overrides", {"extra_body": {"thinking": {"type": "disabled"}}}
-            )
-        return routed
 
     def provider(
         self, services: SharedServices | None, bot_id: str | None = None
