@@ -226,22 +226,21 @@ async def test_boot_overlaps_starts_up_to_the_cap(
     for agent_id in ids:
         services.repos.agent_repo.create(agent_id=agent_id, user_id=None, name=agent_id)
     registry = AgentManager(repos=services.repos, paths=services.paths)
-    original = registry._start_agent
     running = 0
     peak = 0
 
-    async def slow_start(row: Any) -> Any:
+    async def slow_start(row: Any) -> None:
         nonlocal running, peak
         running += 1
         peak = max(peak, running)
-        await asyncio.sleep(0.2)
+        await asyncio.sleep(0.3)
         running -= 1
-        return await original(row)
+        services.repos.agent_repo.set_state(row.agent_id, "running", error=None)
 
     monkeypatch.setattr(registry, "_start_agent", slow_start)
     monkeypatch.setattr("octop.infra.agents.manager._AGENT_BOOT_CONCURRENCY", 2)
-    # Each start takes ~0.2 s; queued agents wait ~0.4 s more, past this timeout.
-    monkeypatch.setattr("octop.infra.agents.manager._AGENT_BOOT_START_TIMEOUT", 0.35)
+    # Each start takes 0.3 s; the last agents queue 0.6 s first, past this timeout.
+    monkeypatch.setattr("octop.infra.agents.manager._AGENT_BOOT_START_TIMEOUT", 0.5)
 
     await asyncio.wait_for(registry.boot(), timeout=5)
 
