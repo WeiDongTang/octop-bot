@@ -60,6 +60,7 @@ import io.github.alisonxx.octopbot.ui.group.GroupRoomScreen
 import io.github.alisonxx.octopbot.ui.home.HomeScreen
 import io.github.alisonxx.octopbot.ui.onboarding.OnboardingScreen
 import io.github.alisonxx.octopbot.ui.onboarding.ServerConnectScreen
+import io.github.alisonxx.octopbot.ui.settings.ConnectorsScreen
 import io.github.alisonxx.octopbot.ui.settings.CreditsScreen
 import io.github.alisonxx.octopbot.ui.settings.ModelSetupScreen
 import io.github.alisonxx.octopbot.ui.settings.ModelSourcesScreen
@@ -87,6 +88,7 @@ private object Routes {
     const val SETTINGS = "settings"
     const val MODELS = "settings/model"
     const val CREDITS = "settings/credits"
+    const val CONNECTIONS = "settings/connections"
 
     fun chat(bot: String) = "chat/$bot"
     fun editor(bot: String?) = if (bot == null) "editor" else "editor?bot=$bot"
@@ -258,6 +260,7 @@ private fun SignedInNav(model: AppViewModel, openBot: MutableStateFlow<io.github
                 onBack = { nav.back() },
                 onModels = { nav.navigate(Routes.MODELS) },
                 onCredits = { nav.navigate(Routes.CREDITS) },
+                onConnections = { nav.navigate(Routes.CONNECTIONS) },
             )
         }
         composable(Routes.CREDITS) {
@@ -265,6 +268,9 @@ private fun SignedInNav(model: AppViewModel, openBot: MutableStateFlow<io.github
         }
         composable(Routes.MODELS) {
             ModelSourcesScreen(model, onBack = { nav.back() }, onCredits = { nav.navigate(Routes.CREDITS) })
+        }
+        composable(Routes.CONNECTIONS) {
+            ConnectorsScreen(model, onBack = { nav.back() })
         }
     }
 }

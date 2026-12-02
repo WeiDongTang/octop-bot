@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.FormatSize
@@ -159,6 +160,8 @@ data class SettingsState(
     /** Settings → Models is offered (phone Bots or Octop Bot cloud); [modelSummary] is the model in use. */
     val showModels: Boolean = lynxce,
     val modelSummary: String? = null,
+    /** Settings → Connections: the account's connectors (server mode only). */
+    val showConnections: Boolean = false,
     /** The card-style Lynxce account (tier, balance split) when there is a Lynxce wallet. */
     val account: AccountSummary? = null,
     val avatarImage: Any? = null,
@@ -199,10 +202,11 @@ class SettingsActions(
     val onDeviceCalendar: (Boolean) -> Unit = {},
     /** Opens where the [DeviceNotice] can be fixed: app permissions, Health Connect, or the store. */
     val onFixDevice: () -> Unit = {},
+    val onConnections: () -> Unit = {},
 )
 
 @Composable
-fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit, onCredits: () -> Unit) {
+fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit, onCredits: () -> Unit, onConnections: () -> Unit) {
     val session by model.session.collectAsStateWithLifecycle()
     val backend = (session as? SessionState.Ready)?.backend ?: return
     val balance by model.balance.collectAsStateWithLifecycle()
@@ -285,6 +289,7 @@ fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit
             deviceNotice = deviceNotice,
             showModels = true,
             modelSummary = modelSummary,
+            showConnections = backend is ServerBackend,
             phoneOnly = backend is DeviceBackend,
         ),
         actions = SettingsActions(
@@ -343,6 +348,7 @@ fun SettingsScreen(model: AppViewModel, onBack: () -> Unit, onModels: () -> Unit
                 }
             },
             onFixDevice = { deviceNotice?.let { openDeviceFix(context, it) } },
+            onConnections = onConnections,
         ),
     )
 }
@@ -448,6 +454,16 @@ fun Settings(state: SettingsState, actions: SettingsActions) {
                             value = state.modelSummary,
                             chevron = true,
                             onClick = actions.onModels,
+                        )
+                    }
+                }
+                if (state.showConnections) {
+                    row {
+                        Item(
+                            stringResource(R.string.settings_connections),
+                            RowIcon(Icons.Rounded.Hub, Color(0xFF5856D6)),
+                            chevron = true,
+                            onClick = actions.onConnections,
                         )
                     }
                 }
