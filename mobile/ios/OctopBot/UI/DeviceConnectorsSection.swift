@@ -7,7 +7,9 @@ struct DeviceConnectorsSection: View {
     @State private var connectors = DeviceConnectors.shared
     @State private var asking: DeviceCapability?
     @State private var checkIns = HealthSync.shared
-    @State private var consent = false
+    /// Set to show the consent sheet; Settings presents it from the Form (a sheet attached to a List
+    /// section inside the Settings sheet closes Settings instead of opening).
+    @Binding var consent: Bool
     @State private var switching = false
 
     var body: some View {
@@ -46,19 +48,6 @@ struct DeviceConnectorsSection: View {
                     .tint(.blue)
                 }
             }
-        }
-        .sheet(isPresented: $consent) {
-            HealthCheckInConsent(host: checkIns.host) {
-                consent = false
-                switching = true
-                Task {
-                    await checkIns.setCheckIns(true)
-                    switching = false
-                }
-            } cancel: {
-                consent = false
-            }
-            .presentationDetents([.large])
         }
         .onAppear { connectors.refresh() }
         .onChange(of: scenePhase) { _, phase in
@@ -122,6 +111,19 @@ struct DeviceConnectorsSection: View {
         case .calendar: .red
         case .reminders: .orange
         }
+    }
+}
+
+extension DeviceConnectorsSection {
+    /// The consent sheet for Settings to present when `consent` turns true.
+    static func consentSheet(close: @escaping () -> Void) -> some View {
+        HealthCheckInConsent(host: HealthSync.shared.host) {
+            close()
+            Task { await HealthSync.shared.setCheckIns(true) }
+        } cancel: {
+            close()
+        }
+        .presentationDetents([.large])
     }
 }
 
