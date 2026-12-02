@@ -378,6 +378,18 @@ reloads running agents so the image and video tools receive the new configuratio
 | `POST` | `/voice/tts` | user | body `{text, voice?, format?}` → audio bytes |
 | `GET`/`POST`/`PATCH`/`DELETE` | `/admin/voice/providers` | admin | admin voice provider CRUD |
 
+## Health check-ins (phone)
+
+| Method | Path | Auth | Notes |
+|--------|------|------|-------|
+| `PUT`    | `/me/health/days` | user | body `{timezone, source: ios\|android, days: [{date, steps?, active_energy?, exercise_minutes?, sleep_hours?, heart_rate?, resting_heart_rate?, weight?}]}` (≤ 31) → `{stored}`; last 31 days kept; 30 uploads/hour (429) |
+| `GET`    | `/me/health/days` | user | `{days, updated_at}` — the caller's own days only |
+| `DELETE` | `/me/health/days` | user | 204, removes all of the caller's days |
+| `GET`    | `/me/care-messages?after=` | user | proactive messages from the caller's Bots pushed after `after` (unix s), oldest first, ≤ 20 |
+
+Only the user's Chief reads the shared days, in its proactive care push (at most one health
+check-in per data day). Wire contract for the apps: `mobile/PROTOCOL.md` §D.
+
 ## MBTI & personas
 
 | Method | Path | Auth | Notes |

@@ -139,10 +139,16 @@ Grok-style: dark-first, chat-first, one big character.
   - *Device connectors*: Health (read only), Calendar and Reminders (iOS; Android has Health and
     Calendar), each off until switched on, which asks for the system permission. Bots then read these
     on request and write only after a preview card is confirmed ([PROTOCOL.md](PROTOCOL.md) §C).
-    iOS builds leave Health out for now: its code compiles only with the `HEALTH_CONNECTOR` Swift flag,
-    and the entitlement and `NSHealthShareUsageDescription` were removed (the App Store profile has no
-    HealthKit). To bring it back, add the flag, the HealthKit entitlement and purpose string, and a
-    profile with HealthKit, and update the privacy policy.
+    iOS builds Health in again: `project.yml` sets the `HEALTH_CONNECTOR` Swift flag, the app has the
+    HealthKit entitlement and `NSHealthShareUsageDescription`, so archiving needs a profile with
+    HealthKit and the privacy policy must cover health data.
+  - *Chief checks in on my health* (under Health, server mode only, off by default, remembered per
+    account): after a consent sheet, the phone uploads the last 14 days' daily totals to the server
+    and shows Chief's check-ins as notifications that open the Bot's chat. It syncs when the app
+    becomes active (at most every 2 hours) and in the background: iOS `BGAppRefreshTask`
+    `cn.lynxce.octopbot.health-sync`; Android a 6-hour WorkManager job that reads Health Connect only
+    with the background-read permission (asked for with the switch when offered). Turning it or
+    Health off, or signing out, deletes the server's copy ([PROTOCOL.md](PROTOCOL.md) §D).
   - *Notifications*: notify when a reply finishes. If the system permission is denied, the footer
     says so and offers "Open system settings".
   - *Storage*: "Clear local cache" (reply previews, unread marks, temporary voice and image files;

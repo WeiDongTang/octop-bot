@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>cn.lynxce.octopbot.health-sync</string>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
@@ -36,6 +40,8 @@
 	</dict>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Octop Bot checks your calendar and, after you confirm, adds or changes events your Bots plan for you.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Octop Bot reads daily health totals so your Bots can answer questions about them and, if you agree, Chief can check in on you. It never writes to Health.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Octop Bot connects to your own Octop server on this network.</string>
 	<key>NSMicrophoneUsageDescription</key>
@@ -44,6 +50,10 @@
 	<string>Octop Bot checks your reminders and, after you confirm, adds the to-dos your Bots find for you.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Octop Bot turns what you say into text when your account has no speech service.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

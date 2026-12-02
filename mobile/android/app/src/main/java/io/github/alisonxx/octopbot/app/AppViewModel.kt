@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
 
@@ -142,6 +143,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
             refreshAccountPhoto()
             refreshBalance()
             if (shouldPollBots(_bots.value)) refreshDirectory()
+            server?.let { viewModelScope.launch { app.healthSync.appActive(it) } }
         }
         if (event == Lifecycle.Event.ON_STOP) { pollJob?.cancel(); pollJob = null }
     }
@@ -341,6 +343,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         _groups.value = cached?.groups.orEmpty()
         _lastBotId.value = store.lastBot()
         _session.value = SessionState.Ready(backend)
+        if (backend is ServerBackend) viewModelScope.launch { app.healthSync.appActive(backend) }
         refreshAccountPhoto()
         recoverLegacyHistory()
         (backend as? CreditAccount)?.let { account ->
@@ -400,6 +403,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
                 store.setLastServer(backend.baseUrl)
             }
             store.selectBackend(SavedBackend.SignedOut)
+            // Health check-ins: delete the uploaded days while the token still works (best effort).
+            if (backend is ServerBackend) withTimeoutOrNull(5_000) { app.healthSync.signedOut(backend) }
             backend.signOut()
             store.clearCaches()
             _session.value = SessionState.SignedOut(notice, reopenServer = reopen)
@@ -787,7 +792,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         }
     }
     fun setNotifications(value: Boolean) = viewModelScope.launch { store.setNotifications(value) }
-    fun setDeviceHealth(value: Boolean) = viewModelScope.launch { store.setDeviceHealth(value) }
+    fun setDeviceHealth(value: Boolean) = viewModelScope.launch {
+        // Turning Health off also stops health check-ins and deletes the uploaded days.
+        if (!value) server?.let { app.healthSync.disable(it) }
+        store.setDeviceHealth(value)
+    }
+
+    /** Accounts whose "Chief checks in on my health" switch is on (see [ServerBackend.accountKey]). */
+    val healthCheckins: StateFlow<Set<String>> get() = app.healthSync.accounts
+
+    /** Settings → Device connectors → the check-in switch, after the consent sheet when turning it on. */
+    fun setHealthCheckins(on: Boolean) {
+        val server = server ?: return
+        viewModelScope.launch { if (on) app.healthSync.enable(server) else app.healthSync.disable(server) }
+    }
     fun setDeviceCalendar(value: Boolean) = viewModelScope.launch { store.setDeviceCalendar(value) }
 
     // Updates

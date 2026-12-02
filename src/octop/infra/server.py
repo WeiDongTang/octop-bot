@@ -31,6 +31,7 @@ from octop.infra.db.factory import open_database, should_defer_control_plane_db
 from octop.infra.db.migrate import run_migrations, verify_activated_handoff
 from octop.infra.db.services import SharedServices, build_shared_services
 from octop.infra.gateway.gateway import Gateway
+from octop.infra.health.daily import check_in_source
 from octop.infra.proactive.scheduler import ProactiveCareScheduler
 from octop.infra.proactive.service import ProactiveCareService
 from octop.infra.setup import password_file as _wizard_pw
@@ -633,6 +634,7 @@ class OctopServer:
             agent_manager=registry,
             thread_message_repo=self.services.repos.thread_message_repo,
             timezone=config.default_timezone,
+            health_check_in=check_in_source(lambda: self.services),
         )
         if bot_cloud_enabled():
             from octop.i18n import tr  # noqa: PLC0415

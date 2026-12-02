@@ -326,6 +326,10 @@
     <string name="settings_device_health_unavailable">Health Connect isn\'t available on this phone, so Health stays off.</string>
     <string name="settings_device_health_update">Health needs Health Connect. Install or update it from the Play Store, then try again.</string>
     <string name="settings_device_health_install">Get Health Connect</string>
+    <string name="settings_health_checkins">Chief checks in on my health</string>
+    <string name="settings_health_checkins_title">Let Chief check in on your health?</string>
+    <string name="settings_health_checkins_consent">Octop Bot will copy your daily totals from the last 14 days (steps, active energy, exercise minutes, sleep hours, average and resting heart rate, weight) to this server and keep them up to date. Chief\'s AI model reads them when it writes you a check-in. Nothing else is uploaded. Turning this off deletes them from the server.</string>
+    <string name="settings_health_checkins_agree">Agree</string>
     <string name="device_tool_health_summary">Read health data</string>
     <string name="device_tool_calendar_events">Read calendar</string>
     <string name="device_tool_calendar_create">Add calendar event</string>
@@ -339,7 +343,7 @@
     <string name="device_add">Add</string>
     <string name="device_save">Save</string>
     <string name="health_rationale_title">How Octop Bot uses your health data</string>
-    <string name="health_rationale_text">When you turn on Settings → Device connectors → Health, Octop Bot reads daily totals and averages (steps, active energy, exercise minutes, sleep, heart rate, resting heart rate and weight) from Health Connect, only when a Bot asks for them in a chat. The values are sent with that chat to the model that answers you, and are not stored anywhere else by Octop Bot. Octop Bot never writes health data. Turn the switch off, or revoke access in Health Connect, at any time.</string>
+    <string name="health_rationale_text">When you turn on Settings → Device connectors → Health, Octop Bot reads daily totals and averages (steps, active energy, exercise minutes, sleep, heart rate, resting heart rate and weight) from Health Connect, only when a Bot asks for them in a chat. The values are sent with that chat to the model that answers you, and are not stored anywhere else by Octop Bot. If you also turn on \"Chief checks in on my health\", the daily totals of the last 14 days are copied to your Octop Bot server, read by Chief\'s AI model when it writes you a check-in, and deleted when you turn that switch off. Octop Bot never writes health data. Turn the switch off, or revoke access in Health Connect, at any time.</string>
     <string name="profile_entry">Activity and library</string>
     <string name="profile_activity">Activity</string>
     <string name="profile_library">Library</string>

@@ -301,6 +301,15 @@ final class AppModel {
 
     private static let backendSelectionKey = "session.selectedBackend"
 
+    /// The server the app is signed in to, for background work that runs before (or without) the UI.
+    static func savedServer() -> ServerBackend? {
+        let server = ServerBackend.restore()
+        let selected = Keychain.codable(SavedBackend.self, for: backendSelectionKey)
+        let hasLegacy = LynxceBackend.restore() != nil
+        let saved = SavedBackend.restore(selected, hasLegacy: hasLegacy, hasServer: server != nil, official: server?.isOfficialCloud == true)
+        return saved == .server ? server : nil
+    }
+
     func start() async {
         let selected = Keychain.codable(SavedBackend.self, for: Self.backendSelectionKey)
         let legacy = LynxceBackend.restore()
@@ -459,6 +468,7 @@ final class AppModel {
             bots = loaded.filter(\.isChief) + loaded.filter { !$0.isChief }
             for bot in bots { sessions[bot.id]?.bot = bot }
             loadError = nil
+            Task { [server, bots] in await HealthSync.shared.appActive(server, bots: bots) }
         } catch let error as APIError where error.kind == .unauthorized {
             guard self.backend === backend else { return }
             await signOut()
@@ -636,6 +646,7 @@ final class AppModel {
         UserDefaults.standard.removeObject(forKey: "chat.unread")
         lastBotId = nil
         phase = .signedOut
+        await HealthSync.shared.signOut()
         await leaving?.signOut()
     }
 }
