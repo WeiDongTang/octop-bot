@@ -5,10 +5,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { octopBotApi } from "../../api/modules/octopBot";
 import { octopThreadsApi } from "../../api/modules/octopThreads";
+import { message } from "@/utils/antdMessage";
 import BotChat from "./BotChat";
 
 // A stable t, like i18next's, so effects keyed on it do not refetch per render.
@@ -35,8 +36,9 @@ vi.mock("../../components/Markdown/LazyMarkdown", () => ({
   default: ({ content }: { content: string }) => <p>{content}</p>,
 }));
 vi.mock("../../api/modules/octopThreads", () => ({
-  octopThreadsApi: { list: vi.fn() },
+  octopThreadsApi: { list: vi.fn(), delete: vi.fn() },
 }));
+vi.mock("@/utils/antdMessage", () => ({ message: { error: vi.fn() } }));
 vi.mock("../../api/modules/octopBot", () => ({
   octopBotApi: { side: vi.fn() },
 }));
@@ -72,6 +74,8 @@ describe("BotChat panels", () => {
   });
   beforeEach(() => {
     vi.mocked(octopThreadsApi.list).mockReset();
+    vi.mocked(octopThreadsApi.delete).mockReset();
+    vi.mocked(message.error).mockReset();
     vi.mocked(octopBotApi.side).mockReset();
   });
 
@@ -251,5 +255,105 @@ describe("BotChat panels", () => {
     await screen.findByText("Done");
     fireEvent.click(screen.getByRole("button", { name: "octopBot.sideClear" }));
     expect(screen.queryByText("Done")).toBeNull();
+  });
+
+  describe("deleting a conversation from history", () => {
+    const rows = [
+      { thread_id: "t1", title: "Open chat" },
+      { thread_id: "t2", title: "Old chat" },
+    ];
+    function Where() {
+      return <output data-testid="where">{useLocation().pathname}</output>;
+    }
+    function openChat(path: string, threadId: string) {
+      return render(
+        <MemoryRouter initialEntries={[path]}>
+          <BotChat
+            bot={bot}
+            roster={[bot]}
+            threadId={threadId}
+            title="Writer"
+            inGroup={false}
+            onChanged={() => {}}
+            onDelete={() => {}}
+          />
+          <Where />
+        </MemoryRouter>,
+      );
+    }
+    async function confirmDelete(index: number) {
+      fireEvent.click(screen.getByRole("button", { name: "octopBot.history" }));
+      await screen.findByText("Old chat");
+      fireEvent.click(
+        screen.getAllByRole("button", {
+          name: "botDirectory.deleteThreadNamed",
+        })[index],
+      );
+      expect(
+        await screen.findByText("botDirectory.deleteThreadConfirm"),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", { name: "botDirectory.deleteThread" }),
+      );
+    }
+
+    it("deletes a past conversation only after confirming and drops its row", async () => {
+      vi.mocked(octopThreadsApi.list).mockResolvedValue(rows as never);
+      vi.mocked(octopThreadsApi.delete).mockResolvedValue({} as never);
+      openChat("/octop-bot/bots/writer/t1", "t1");
+      fireEvent.click(screen.getByRole("button", { name: "octopBot.history" }));
+      await screen.findByText("Old chat");
+      fireEvent.click(
+        screen.getAllByRole("button", {
+          name: "botDirectory.deleteThreadNamed",
+        })[1],
+      );
+      expect(octopThreadsApi.delete).not.toHaveBeenCalled();
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "botDirectory.deleteThread",
+        }),
+      );
+      await waitFor(() => expect(screen.queryByText("Old chat")).toBeNull());
+      expect(octopThreadsApi.delete).toHaveBeenCalledWith(
+        "writer",
+        "t2",
+        false,
+      );
+      expect(screen.getByText("Open chat")).toBeInTheDocument();
+      expect(screen.getByTestId("where")).toHaveTextContent(
+        "/octop-bot/bots/writer/t1",
+      );
+    });
+
+    it("leaves the deleted conversation when it was the open one", async () => {
+      vi.mocked(octopThreadsApi.list).mockResolvedValue(rows as never);
+      vi.mocked(octopThreadsApi.delete).mockResolvedValue({} as never);
+      openChat("/octop-bot/bots/writer/t1", "t1");
+      await confirmDelete(0);
+      await waitFor(() =>
+        expect(screen.getByTestId("where")).toHaveTextContent(
+          /^\/octop-bot\/bots\/writer$/,
+        ),
+      );
+      expect(octopThreadsApi.delete).toHaveBeenCalledWith(
+        "writer",
+        "t1",
+        false,
+      );
+    });
+
+    it("keeps the row and shows the server error when deletion fails", async () => {
+      vi.mocked(octopThreadsApi.list).mockResolvedValue(rows as never);
+      vi.mocked(octopThreadsApi.delete).mockRejectedValue(
+        new Error("reply in progress"),
+      );
+      openChat("/octop-bot/bots/writer/t1", "t1");
+      await confirmDelete(1);
+      await waitFor(() =>
+        expect(message.error).toHaveBeenCalledWith("reply in progress"),
+      );
+      expect(screen.getByText("Old chat")).toBeInTheDocument();
+    });
   });
 });

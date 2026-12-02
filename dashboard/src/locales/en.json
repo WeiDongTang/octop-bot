@@ -209,7 +209,10 @@
     "filterHistory": "Filter conversations",
     "currentThread": "Current",
     "noHistory": "No past conversations yet",
-    "noFilteredHistory": "No matching conversations"
+    "noFilteredHistory": "No matching conversations",
+    "deleteThread": "Delete",
+    "deleteThreadNamed": "Delete conversation “{{title}}”",
+    "deleteThreadConfirm": "Delete this conversation? Its messages are removed and cannot be restored."
   },
   "botGuide": {
     "title": "Getting started",

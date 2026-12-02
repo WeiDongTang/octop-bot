@@ -8,6 +8,7 @@ import {
   Empty,
   Input,
   List,
+  Popconfirm,
   Space,
   Spin,
   Switch,
@@ -43,6 +44,7 @@ import { canAccessPath } from "../../utils/permissions";
 import LazyMarkdown from "../../components/Markdown/LazyMarkdown";
 import { CopyButton } from "../Chat/components/MessageTextActions";
 import { apiErrorMessage } from "../../utils/apiError";
+import { message } from "@/utils/antdMessage";
 import EditAgentDrawer from "../Experts/components/EditAgentDrawer";
 import ChatPage from "../Chat";
 import { ChatRouteContext } from "../Chat/ChatRouteContext";
@@ -89,7 +91,34 @@ function ThreadHistory({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const listPending = useRef(false);
+  const deleteThread = async (row: OctopThread) => {
+    setDeleting(row.thread_id);
+    try {
+      await octopThreadsApi.delete(agentId, row.thread_id, false);
+    } catch (e) {
+      void message.error(apiErrorMessage(e, t("octopBot.failed"), t));
+      return;
+    } finally {
+      setDeleting(null);
+    }
+    const keep = (list: OctopThread[]) =>
+      list.filter((item) => item.thread_id !== row.thread_id);
+    setRows(keep);
+    if (loaded.current) {
+      loaded.current = {
+        ...loaded.current,
+        rows: keep(loaded.current.rows),
+      };
+    }
+    if (row.thread_id === currentThreadId) {
+      onClose();
+      navigate(BOT_HOME + "/bots/" + encodeURIComponent(agentId), {
+        replace: true,
+      });
+    }
+  };
   useEffect(() => {
     let current = true;
     listPending.current = true;
@@ -246,37 +275,58 @@ function ThreadHistory({
               : "";
           return (
             <List.Item className={styles.historyRow}>
-              <Button
-                className={styles.historyItem}
-                data-current={isCurrent || undefined}
-                aria-current={isCurrent ? "page" : undefined}
-                type="text"
-                block
-                onClick={() => {
-                  navigate(
-                    BOT_HOME +
-                      "/bots/" +
-                      encodeURIComponent(agentId) +
-                      "/" +
-                      encodeURIComponent(row.thread_id),
-                  );
-                  onClose();
-                }}
-              >
-                <span className={styles.historyMeta}>
-                  <span className={styles.historyTitle}>
-                    {row.title || t("chatWelcome.newChat")}
-                  </span>
-                  {isCurrent && (
-                    <span className={styles.historyCurrent}>
-                      {t("botDirectory.currentThread")}
+              <div className={styles.historyLine}>
+                <Button
+                  className={styles.historyItem}
+                  data-current={isCurrent || undefined}
+                  aria-current={isCurrent ? "page" : undefined}
+                  type="text"
+                  block
+                  onClick={() => {
+                    navigate(
+                      BOT_HOME +
+                        "/bots/" +
+                        encodeURIComponent(agentId) +
+                        "/" +
+                        encodeURIComponent(row.thread_id),
+                    );
+                    onClose();
+                  }}
+                >
+                  <span className={styles.historyMeta}>
+                    <span className={styles.historyTitle}>
+                      {row.title || t("chatWelcome.newChat")}
                     </span>
+                    {isCurrent && (
+                      <span className={styles.historyCurrent}>
+                        {t("botDirectory.currentThread")}
+                      </span>
+                    )}
+                  </span>
+                  {timeText && (
+                    <small className={styles.historyTime}>{timeText}</small>
                   )}
-                </span>
-                {timeText && (
-                  <small className={styles.historyTime}>{timeText}</small>
-                )}
-              </Button>
+                </Button>
+                <Popconfirm
+                  title={t("botDirectory.deleteThreadConfirm")}
+                  okText={t("botDirectory.deleteThread")}
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => deleteThread(row)}
+                >
+                  <Button
+                    className={styles.historyDelete}
+                    type="text"
+                    size="small"
+                    loading={deleting === row.thread_id}
+                    disabled={deleting !== null && deleting !== row.thread_id}
+                    icon={<Trash2 size={14} />}
+                    title={t("botDirectory.deleteThread")}
+                    aria-label={t("botDirectory.deleteThreadNamed", {
+                      title: row.title || t("chatWelcome.newChat"),
+                    })}
+                  />
+                </Popconfirm>
+              </div>
             </List.Item>
           );
         }}
