@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import {
+  legacySection,
+  tabCapability,
+  visibleSections,
+  visibleTabs,
+} from "./settingsModel";
+
+const admin = { role: "admin", permissions: [] };
+
+describe("settings centre model", () => {
+  it("shows every tab to an admin, but no ACP to a cloud tenant", () => {
+    expect(visibleTabs("tools", { user: admin, cloudTenant: false })).toEqual([
+      "skills",
+      "skill-packages",
+      "plugins",
+      "acp",
+    ]);
+    expect(visibleTabs("tools", { user: admin, cloudTenant: true })).toEqual([
+      "skills",
+      "skill-packages",
+      "plugins",
+    ]);
+  });
+
+  it("drops sections whose tabs the account may not open", () => {
+    const member = { role: "user", permissions: ["memory"] };
+    const sections = visibleSections({ user: member, cloudTenant: false });
+    expect(sections).toContain("knowledge");
+    expect(sections).toContain("connect"); // the phone tab needs no permission
+    expect(sections).not.toContain("tools");
+    expect(
+      visibleTabs("knowledge", { user: member, cloudTenant: false }),
+    ).toEqual(["memory"]);
+  });
+
+  it("maps the old settings tabs and capability tabs", () => {
+    expect(legacySection("notifications")).toBe("general");
+    expect(legacySection("privacy")).toBe("general");
+    expect(legacySection("models")).toBe("models");
+    expect(legacySection("bogus")).toBeNull();
+    expect(tabCapability("tasks")).toBe("tasks");
+    expect(tabCapability("phone")).toBeNull();
+  });
+});

@@ -16,7 +16,11 @@ import {
   renewDesktopSession,
 } from "../../api/desktopSession";
 import { getAuthToken, setAuthToken } from "../../api/request";
-import { BOT_GUIDE, BOT_HOME, BOT_SETTINGS } from "../../utils/botClientRoute";
+import {
+  BOT_GUIDE,
+  BOT_HOME,
+  botSettingsPath,
+} from "../../utils/botClientRoute";
 import { apiErrorMessage } from "../../utils/apiError";
 import { getDesktopBridge, isDesktopShell } from "../../utils/desktopBridge";
 import {
@@ -241,7 +245,7 @@ export default function BotClientSetup() {
       const fresh = current.setup_required || !current.local_account;
       if ((await enterLocal(current)) === false) return;
       // A fresh install picks its models first (local or its own API keys), then meets the team.
-      navigate(fresh ? BOT_SETTINGS : BOT_HOME, {
+      navigate(fresh ? botSettingsPath("models") : BOT_HOME, {
         replace: true,
         state: fresh ? { from: BOT_GUIDE } : undefined,
       });
@@ -319,7 +323,7 @@ export default function BotClientSetup() {
       wizardSession.clearAll();
       // Lynxce's model authorization needs the desktop client; on the web
       // build the owner connects a model provider next.
-      navigate(BOT_SETTINGS, {
+      navigate(botSettingsPath("models"), {
         replace: true,
         state: { source: "other", from: BOT_GUIDE },
       });
@@ -338,7 +342,7 @@ export default function BotClientSetup() {
     setError("");
     try {
       await createLocalOwner(status);
-      navigate(BOT_SETTINGS, {
+      navigate(botSettingsPath("models"), {
         replace: true,
         state: { source: "other", from: BOT_GUIDE },
       });

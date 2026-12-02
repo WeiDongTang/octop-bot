@@ -1,25 +1,6 @@
 {
   "botCapabilities": {
-    "title": "Capabilities",
-    "empty": "Your account has no capabilities to manage here.",
-    "profileEntry": "Skills & connectors",
-    "groups": {
-      "extend": "Skills & connectors",
-      "know": "Knowledge & memory",
-      "reach": "Channels & plugins",
-      "automate": "Agents & automation"
-    },
-    "sections": {
-      "connectors": "Connectors (MCP)",
-      "skills": "Skills",
-      "skill-packages": "Skill packages",
-      "knowledge": "Knowledge bases",
-      "memory": "Memory",
-      "channels": "IM channels",
-      "plugins": "Plugins",
-      "acp": "External agents",
-      "tasks": "Scheduled tasks"
-    }
+    "profileEntry": "Skills & connectors"
   },
   "botWallet": {
     "balance": "Credit balance",
@@ -503,26 +484,20 @@
     "planLabel": "Explore an idea",
     "menu": {
       "settings": "Settings",
-      "settingsHint": "Models, appearance, language, notifications",
-      "capabilitiesHint": "Skills, connectors, knowledge and more",
       "lynxceSignIn": "Sign in to Lynxce",
       "lynxceSignOut": "Sign out of Lynxce",
       "credits": "credits",
       "usage": "Usage",
       "localHint": "Data stays on this computer. Sign in to Lynxce to sync devices and use Lynxce models and cloud computers.",
-      "accountCenter": "Account center",
-      "accountCenterHint": "Plans, orders and invoices"
+      "accountCenter": "Account center"
     },
     "nav": {
-      "general": "General",
       "models": "Models",
       "account": "Account & credits",
-      "appearance": "Appearance",
       "floatingButton": "Floating button",
       "floatingButtonHint": "A small Octop on your desktop for quick chats.",
       "manage": "Manage",
       "language": "Language",
-      "lookAndLanguage": "Appearance and language",
       "desktopAndPrivacy": "Desktop and privacy",
       "retainedFoldersHint": "Work folders kept when a Bot was deleted; open or clear them here"
     },
@@ -575,15 +550,9 @@
       "beta": "Receive beta versions",
       "betaHint": "Try new features early; may be less stable"
     },
-    "settingsGroups": {
-      "account": "Account",
-      "ai": "AI",
-      "other": "Other"
-    },
     "settingsDescriptions": {
       "account": "Manage your account, credits and usage.",
       "models": "Choose and manage models for conversations.",
-      "general": "Adjust the appearance and language.",
       "notifications": "Choose how to receive notifications and sounds.",
       "privacy": "Manage desktop features, privacy and local import.",
       "about": "View version, updates and server information.",
@@ -9672,5 +9641,119 @@
     "acceptRevision": "Accept change",
     "rejectRevision": "Reject",
     "revisionTitle": "The administrator proposes replacing the unfinished stages with these"
+  },
+  "surfaceMode": {
+    "backToBot": "Back to Octop Bot",
+    "classic": "Classic Agent mode",
+    "classicHint": "Switch to the native Octop interface",
+    "label": "Interface mode",
+    "hint": "Classic Agent mode shows the full Octop console. You can return to Octop Bot from its sidebar at any time.",
+    "bot": "Octop Bot",
+    "classicShort": "Classic Agent"
+  },
+  "botSettings": {
+    "sections": {
+      "overview": "Overview",
+      "account": "Account",
+      "general": "General",
+      "appearance": "Appearance",
+      "models": "Models",
+      "team": "Team",
+      "connect": "Connections",
+      "tools": "Tools",
+      "knowledge": "Knowledge",
+      "usage": "Usage",
+      "about": "About Octop Bot"
+    },
+    "tabs": {
+      "members": "Members",
+      "tasks": "Scheduled tasks",
+      "connectors": "Connectors",
+      "channels": "IM channels",
+      "phone": "Phone",
+      "skills": "Skills",
+      "skill-packages": "Skill packages",
+      "plugins": "Plugins",
+      "acp": "ACP",
+      "knowledge": "Knowledge bases",
+      "memory": "Memory"
+    },
+    "needsAttention": "Needs attention",
+    "searchPlaceholder": "Search settings",
+    "searchHint": "Search settings, Bots and groups",
+    "noResults": "Nothing found",
+    "close": "Close settings",
+    "localAdmin": "This computer",
+    "searchGroups": {
+      "settings": "Settings",
+      "bots": "Bots and groups",
+      "actions": "Actions"
+    },
+    "search": {
+      "language": "Interface language",
+      "colorMode": "Color mode",
+      "ownKeys": "My API keys",
+      "bot": "Bot",
+      "group": "Group",
+      "useLight": "Switch to light",
+      "useDark": "Switch to dark"
+    },
+    "overview": {
+      "noModel": "No chat model is set up, so Bots can't reply yet",
+      "connectModel": "Connect a model",
+      "connectorExpired": "{{name}} needs to be authorized again before Bots can use it",
+      "reauthorize": "Authorize again",
+      "lowCredits": "Only {{credits}} credits left",
+      "theme": {
+        "system": "Match system",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "noModelShort": "No model yet",
+      "connectHint": "Connectors, IM channels and phone",
+      "connectExpired": "{{count}} connected, {{expired}} need authorizing again",
+      "connectCount": "{{count}} connected",
+      "toolsHint": "Skills, skill packages and plugins",
+      "knowledgeHint": "Knowledge bases and memory",
+      "tasksHint": "Have Bots work on a schedule",
+      "phoneHint": "Get the app and sign in with the same account",
+      "balance": "{{credits}} credits left",
+      "usageHint": "Tokens and calls",
+      "attention": "Needs attention · {{count}}",
+      "manageTeam": "Manage members",
+      "newBot": "New",
+      "teamSummary": "{{bots}} Bots · {{groups}} groups",
+      "usageTitle": "Last 7 days",
+      "viewUsage": "View usage",
+      "calls": "Calls",
+      "sparkLabel": "Tokens used each day over the last 7 days"
+    },
+    "team": {
+      "loadFailed": "Couldn't load your team. Try again in a moment.",
+      "bots": "Bots",
+      "chief": "Chief: hires Bots and hands out work",
+      "noDescription": "No description yet",
+      "open": "Open",
+      "groups": "Groups",
+      "noGroups": "No groups yet. Use + in the list on the left to start one.",
+      "groupMembers": "{{count}} members"
+    },
+    "phone": {
+      "title": "Use Octop Bot on your phone",
+      "body": "Get the iPhone or Android app and sign in with the same account. Your team, chats and settings sync automatically.",
+      "download": "Open the download page",
+      "note": "A local account (not signed in to Lynxce) can't be used on a phone."
+    },
+    "appearance": {
+      "description": "The interface color mode. Themes, accent colors, fonts and density are coming next.",
+      "colorMode": "Color mode",
+      "more": "More appearance options (themes, accent color, text size, density, message layout, motion) are on the way."
+    },
+    "usage": {
+      "description": "Your credit balance and the last 30 days of usage by Bot and by model."
+    },
+    "general": {
+      "description": "Language, interface mode, notifications and privacy on this computer."
+    }
   }
 }

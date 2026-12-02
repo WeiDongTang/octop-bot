@@ -597,6 +597,10 @@ export default function OctopBotPage() {
       startGroupWithMembers(group);
     } else if (shortcut === "newChat" && target) {
       startPrivateChat(target, true);
+    } else if (shortcut === "newBot") {
+      // The settings overview's "New Bot" opens the same dialog as the sidebar.
+      navigate(location.pathname, { replace: true, state: null });
+      setDialog("bot");
     } else {
       navigate(location.pathname, { replace: true, state: null });
       setSearchOpen(shortcut === "search");

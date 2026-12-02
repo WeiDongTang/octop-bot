@@ -1,7 +1,11 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BOT_GUIDE, BOT_HOME, BOT_SETTINGS } from "../../utils/botClientRoute";
+import {
+  BOT_GUIDE,
+  BOT_HOME,
+  botSettingsPath,
+} from "../../utils/botClientRoute";
 import BotGettingStarted from "./BotGettingStarted";
 
 const change = vi.hoisted(() => vi.fn(() => Promise.resolve({})));
@@ -45,7 +49,7 @@ describe("Bot getting started (model step)", () => {
       screen.getByRole("button", { name: "botClient.connectModel" }),
     );
     expect(destination()).toEqual({
-      pathname: BOT_SETTINGS,
+      pathname: botSettingsPath("models"),
       state: {
         source: "lynxce",
         from: BOT_GUIDE,

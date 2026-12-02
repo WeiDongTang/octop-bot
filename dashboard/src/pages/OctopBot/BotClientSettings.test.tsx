@@ -116,18 +116,21 @@ function Chat() {
     </output>
   );
 }
-function openSettings(from?: string) {
+function openSettings(from?: string, pathname = "/octop-bot/settings/models") {
   render(
     <MemoryRouter
       initialEntries={[
         {
-          pathname: "/octop-bot/settings",
+          pathname,
           state: from ? { from, prefillInput: "Write the outline" } : null,
         },
       ]}
     >
       <Routes>
-        <Route path="/octop-bot/settings" element={<BotClientSettings />} />
+        <Route
+          path="/octop-bot/settings/:section?/:tab?"
+          element={<BotClientSettings />}
+        />
         <Route path="/admin/users" element={<BotClientSettings />} />
         <Route path="*" element={<Chat />} />
       </Routes>
@@ -196,31 +199,41 @@ describe("settings navigation", () => {
       ).toBeNull();
     },
   );
-  it("groups navigation and shows only the selected section", () => {
-    openSettings();
+  it("lists the sections and shows only the selected one", () => {
+    openSettings(undefined, "/octop-bot/settings");
     const nav = screen.getByRole("navigation", {
       name: "botClient.menu.settings",
     });
+    for (const section of [
+      "overview",
+      "account",
+      "general",
+      "appearance",
+      "usage",
+      "about",
+    ])
+      expect(
+        within(nav).getByText("botSettings.sections." + section),
+      ).toBeInTheDocument();
     expect(
-      within(nav).getByText("botClient.settingsGroups.account"),
-    ).toBeInTheDocument();
-    expect(
-      within(nav).getByText("botClient.settingsGroups.ai"),
-    ).toBeInTheDocument();
-    expect(
-      within(nav).getByText("botClient.settingsGroups.other"),
+      within(nav).getByRole("button", {
+        name: "botSettings.sections.overview",
+        current: "page",
+      }),
     ).toBeInTheDocument();
     fireEvent.click(
-      within(nav).getByRole("button", { name: "botNotify.settingsTitle" }),
+      within(nav).getByRole("button", { name: "botSettings.sections.general" }),
     );
     expect(screen.getByText("botNotify.systemLabel")).toBeVisible();
-    expect(screen.queryByText("octopBot.retainedFolders")).toBeNull();
+    expect(screen.getByText("octopBot.retainedFolders")).toBeVisible();
+    expect(screen.queryByText("botClient.nav.account")).toBeNull();
   });
   it.each([
-    ["general", "botClient.nav.lookAndLanguage"],
-    ["account", "botClient.nav.account"],
-    ["models", "botClient.nav.models"],
-    ["about", "botAbout.title"],
+    ["general", "botSettings.sections.general"],
+    ["notifications", "botSettings.sections.general"],
+    ["account", "botSettings.sections.account"],
+    ["models", "botSettings.sections.models"],
+    ["about", "botSettings.sections.about"],
   ])("supports the legacy %s tab", (tab, label) => {
     render(
       <MemoryRouter
@@ -236,36 +249,26 @@ describe("settings navigation", () => {
 });
 
 describe("standalone chat model settings", () => {
-  it("opens the capabilities area and remembers which chat to return to", async () => {
-    function Probe() {
-      const loc = useLocation();
-      return <output>{loc.pathname + " from " + loc.state?.from}</output>;
-    }
-    render(
-      <MemoryRouter
-        initialEntries={[
-          { pathname: "/octop-bot/settings", state: { from: thread } },
-        ]}
-      >
-        <Routes>
-          <Route path="/octop-bot/settings" element={<BotClientSettings />} />
-          <Route path="*" element={<Probe />} />
-        </Routes>
-      </MemoryRouter>,
-    );
+  it("moves between sections and still closes back to the chat it came from", async () => {
+    openSettings(thread);
     fireEvent.click(
-      screen.getByRole("button", { name: "botCapabilities.title" }),
+      screen.getByRole("button", { name: "botSettings.sections.about" }),
     );
     expect(
-      await screen.findByText("/octop-bot/capabilities from " + thread),
+      screen.getByRole("button", {
+        name: "botSettings.sections.about",
+        current: "page",
+      }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "botSettings.close" }));
+    expect(
+      await screen.findByText(thread + " Write the outline"),
     ).toBeInTheDocument();
   });
-  it("keeps a pending draft focused on its model instead of capabilities", async () => {
+  it("keeps a pending draft focused on its model", async () => {
     openSettings(thread);
     await screen.findByText("Draft v2");
-    expect(
-      screen.queryByRole("button", { name: "botCapabilities.title" }),
-    ).toBeNull();
+    expect(screen.getByText("botClient.draftKept")).toBeVisible();
   });
   it("opens protected folders from settings after the private expert is gone", async () => {
     vi.spyOn(octopBotApi, "retainedFolders").mockResolvedValue([
@@ -273,7 +276,7 @@ describe("standalone chat model settings", () => {
     ]);
     openSettings();
     fireEvent.click(
-      screen.getByRole("button", { name: "botClient.nav.desktopAndPrivacy" }),
+      screen.getByRole("button", { name: "botSettings.sections.general" }),
     );
     fireEvent.click(
       screen.getByRole("button", { name: "botClient.nav.manage" }),
@@ -291,7 +294,7 @@ describe("standalone chat model settings", () => {
         await screen.findByRole("heading", { name: "Catalog" }),
       ).toBeVisible();
       fireEvent.click(
-        screen.getByRole("button", { name: "botClient.nav.desktopAndPrivacy" }),
+        screen.getByRole("button", { name: "botSettings.sections.general" }),
       );
       expect(screen.getByText("octopBot.retainedFolders")).toBeVisible();
       expect(lynxceBotApi.status).not.toHaveBeenCalled();

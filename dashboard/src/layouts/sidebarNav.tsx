@@ -151,8 +151,13 @@ export function isGroupedNavKey(key: string): boolean {
 
 export function buildNavSections(
   user: OctopUser | null,
-  opts?: { mobileEnabled?: boolean },
+  opts?: {
+    mobileEnabled?: boolean;
+    /** Octop Bot cloud tenant: the server closes host-level pages to them. */
+    cloudTenant?: boolean;
+  },
 ): NavSection[] {
+  const host = !opts?.cloudTenant;
   const topItems: NavItem[] = [
     {
       key: "chat",
@@ -234,7 +239,7 @@ export function buildNavSections(
       labelKey: "nav.knowledgeBases",
     });
   }
-  if (navAllowed(user, "bridge")) {
+  if (host && navAllowed(user, "bridge")) {
     settingsItems.push({
       key: "bridge",
       path: "/bridge",
@@ -251,7 +256,7 @@ export function buildNavSections(
   }
 
   const controlItems: NavItem[] = [];
-  if (navAllowed(user, "workbench")) {
+  if (host && navAllowed(user, "workbench")) {
     controlItems.push({
       key: "workbench",
       path: "/workbench",
@@ -261,8 +266,9 @@ export function buildNavSections(
   }
   // Server desktop + phone share one nav entry; phone tab also needs host capability.
   if (
-    userCan(user, "desktop") ||
-    (opts?.mobileEnabled && userCan(user, "mobile"))
+    host &&
+    (userCan(user, "desktop") ||
+      (opts?.mobileEnabled && userCan(user, "mobile")))
   ) {
     controlItems.push({
       key: "remote-desktop",
@@ -272,7 +278,7 @@ export function buildNavSections(
     });
   }
   // ACP: no module key this round — admin role only.
-  if (navAllowed(user, "acp")) {
+  if (host && navAllowed(user, "acp")) {
     controlItems.push({
       key: "acp",
       path: "/acp",

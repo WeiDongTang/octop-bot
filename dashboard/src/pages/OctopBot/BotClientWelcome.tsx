@@ -8,7 +8,7 @@ import type { OctopAgent } from "../../context/AgentContext";
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 import { apiErrorMessage } from "../../utils/apiError";
 import { isBotWebClient } from "../../utils/desktopBridge";
-import { BOT_SETTINGS } from "../../utils/botClientRoute";
+import { botSettingsPath } from "../../utils/botClientRoute";
 import {
   formatServerHourMinute,
   formatServerYmd,
@@ -108,7 +108,7 @@ export default function BotClientWelcome({
     }
   };
   const configure = (prefillInput?: string) => {
-    navigate(BOT_SETTINGS, {
+    navigate(botSettingsPath("models"), {
       state: { from: location.pathname, prefillInput },
     });
   };

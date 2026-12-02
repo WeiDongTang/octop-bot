@@ -1,25 +1,6 @@
 {
   "botCapabilities": {
-    "title": "能力",
-    "empty": "当前账号没有可在这里管理的能力。",
-    "profileEntry": "技能与连接器",
-    "groups": {
-      "extend": "技能与连接器",
-      "know": "知识与记忆",
-      "reach": "通道与插件",
-      "automate": "智能体与自动化"
-    },
-    "sections": {
-      "connectors": "连接器（MCP）",
-      "skills": "技能",
-      "skill-packages": "技能包",
-      "knowledge": "知识库",
-      "memory": "记忆",
-      "channels": "IM 通道",
-      "plugins": "插件",
-      "acp": "外部智能体",
-      "tasks": "定时任务"
-    }
+    "profileEntry": "技能与连接器"
   },
   "botWallet": {
     "balance": "积分余额",
@@ -503,26 +484,20 @@
     "planLabel": "梳理一个想法",
     "menu": {
       "settings": "设置",
-      "settingsHint": "模型、外观、语言和通知",
-      "capabilitiesHint": "技能、连接器、知识库等",
       "lynxceSignIn": "登录灵策智算",
       "lynxceSignOut": "退出灵策智算账号",
       "credits": "积分",
       "usage": "用量明细",
       "localHint": "数据只在这台电脑，不上云。登录灵策智算后可以多端同步，用灵策模型和云电脑。",
-      "accountCenter": "个人中心",
-      "accountCenterHint": "会员、订单和发票"
+      "accountCenter": "个人中心"
     },
     "nav": {
-      "general": "通用",
       "models": "模型",
       "account": "账号与积分",
-      "appearance": "外观",
       "floatingButton": "悬浮球",
       "floatingButtonHint": "桌面上的小章鱼，随时快速对话。",
       "manage": "管理",
       "language": "语言",
-      "lookAndLanguage": "外观与语言",
       "desktopAndPrivacy": "桌面与隐私",
       "retainedFoldersHint": "删除 Bot 时保留下来的工作文件夹，可以在这里打开或清理"
     },
@@ -575,15 +550,9 @@
       "beta": "接收测试版",
       "betaHint": "提前体验新功能，可能不太稳定"
     },
-    "settingsGroups": {
-      "account": "账号",
-      "ai": "AI",
-      "other": "其他"
-    },
     "settingsDescriptions": {
       "account": "管理账号、积分和用量。",
       "models": "选择和管理用于对话的模型。",
-      "general": "调整界面外观和语言。",
       "notifications": "选择接收通知和提示音的方式。",
       "privacy": "管理桌面功能、隐私和本机导入。",
       "about": "查看版本、更新和服务信息。",
@@ -9672,5 +9641,119 @@
     "acceptRevision": "同意修改",
     "rejectRevision": "不同意",
     "revisionTitle": "管理员建议把未完成的阶段改成下面这样"
+  },
+  "surfaceMode": {
+    "backToBot": "回到 Octop Bot",
+    "classic": "经典 Agent 模式",
+    "classicHint": "切到原生 Octop 界面",
+    "label": "界面模式",
+    "hint": "经典 Agent 模式显示完整的 Octop 控制台，可随时从侧边栏回到 Octop Bot。",
+    "bot": "Octop Bot",
+    "classicShort": "经典 Agent"
+  },
+  "botSettings": {
+    "sections": {
+      "overview": "概览",
+      "account": "账户",
+      "general": "通用",
+      "appearance": "外观",
+      "models": "模型",
+      "team": "团队",
+      "connect": "连接",
+      "tools": "工具",
+      "knowledge": "知识",
+      "usage": "用量",
+      "about": "关于 Octop Bot"
+    },
+    "tabs": {
+      "members": "成员",
+      "tasks": "定时任务",
+      "connectors": "连接器",
+      "channels": "IM 渠道",
+      "phone": "手机",
+      "skills": "技能",
+      "skill-packages": "技能包",
+      "plugins": "插件",
+      "acp": "ACP",
+      "knowledge": "知识库",
+      "memory": "记忆"
+    },
+    "needsAttention": "需要处理",
+    "searchPlaceholder": "搜索设置",
+    "searchHint": "搜索设置、Bot 和群聊",
+    "noResults": "没有找到相关内容",
+    "close": "关闭设置",
+    "localAdmin": "本机管理",
+    "searchGroups": {
+      "settings": "设置",
+      "bots": "Bot 与群聊",
+      "actions": "操作"
+    },
+    "search": {
+      "language": "界面语言",
+      "colorMode": "颜色模式",
+      "ownKeys": "我的 API Key",
+      "bot": "Bot",
+      "group": "群聊",
+      "useLight": "切换到浅色",
+      "useDark": "切换到深色"
+    },
+    "overview": {
+      "noModel": "还没有可用的聊天模型，Bot 暂时回不了消息",
+      "connectModel": "去连接模型",
+      "connectorExpired": "{{name}} 的授权已失效，Bot 暂时用不了它",
+      "reauthorize": "重新授权",
+      "lowCredits": "积分余额只剩 {{credits}}",
+      "theme": {
+        "system": "跟随系统",
+        "light": "浅色",
+        "dark": "深色"
+      },
+      "noModelShort": "还没有可用模型",
+      "connectHint": "连接器、IM 渠道和手机",
+      "connectExpired": "已连接 {{count}} 个，{{expired}} 个需要重新授权",
+      "connectCount": "已连接 {{count}} 个",
+      "toolsHint": "技能、技能包和插件",
+      "knowledgeHint": "知识库和记忆",
+      "tasksHint": "让 Bot 按时自动干活",
+      "phoneHint": "下载 App，用同一个账号登录",
+      "balance": "余额 {{credits}} 积分",
+      "usageHint": "Token 和调用次数",
+      "attention": "需要处理 · {{count}} 项",
+      "manageTeam": "管理成员",
+      "newBot": "新建",
+      "teamSummary": "{{bots}} 个 Bot · {{groups}} 个群聊",
+      "usageTitle": "近 7 天用量",
+      "viewUsage": "查看用量",
+      "calls": "调用次数",
+      "sparkLabel": "近 7 天每天的 Token 用量"
+    },
+    "team": {
+      "loadFailed": "没读到团队成员，请稍后再试",
+      "bots": "Bot",
+      "chief": "总管，负责招人和分配工作",
+      "noDescription": "还没有简介",
+      "open": "打开",
+      "groups": "群聊",
+      "noGroups": "还没有群聊。在左侧列表点 + 新建一个。",
+      "groupMembers": "{{count}} 位成员"
+    },
+    "phone": {
+      "title": "在手机上用 Octop Bot",
+      "body": "下载 iPhone 或 Android App，用同一个账号登录，团队、聊天记录和设置会自动同步。",
+      "download": "打开下载页",
+      "note": "本机账号（未登录灵策智算）不能在手机上使用。"
+    },
+    "appearance": {
+      "description": "界面的颜色模式。主题、强调色、字体和疏密等更多选项随后推出。",
+      "colorMode": "颜色模式",
+      "more": "更多外观选项（主题、强调色、字号、疏密、消息布局、动效）正在开发中。"
+    },
+    "usage": {
+      "description": "积分余额和最近 30 天各 Bot、各模型的用量。"
+    },
+    "general": {
+      "description": "语言、界面模式、通知和这台电脑上的隐私设置。"
+    }
   }
 }

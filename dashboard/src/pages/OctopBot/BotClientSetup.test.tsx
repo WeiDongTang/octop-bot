@@ -57,7 +57,7 @@ function openSetup(path = "/setup") {
         <Route path="/setup/local" element={<h1>Local setup wizard</h1>} />
         <Route path="/setup" element={<BotClientSetup />} />
         <Route path="/login/workspaces" element={<BotClientSetup />} />
-        <Route path="/octop-bot/settings" element={<Source />} />
+        <Route path="/octop-bot/settings/models" element={<Source />} />
         <Route path="/octop-bot/guide" element={<h1>Team guide</h1>} />
         <Route path="/octop-bot" element={<h1>Chat</h1>} />
       </Routes>

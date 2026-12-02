@@ -6,49 +6,21 @@ import {
   useMemo,
   type ReactNode,
 } from "react";
-import { Button, Empty, Spin } from "antd";
+import { Spin } from "antd";
 import {
-  ArrowLeft,
-  Bot,
-  CalendarClock,
-  Library,
-  Notebook,
-  Package,
-  Plug,
-  Puzzle,
-  Sparkles,
-  Waypoints,
-  type LucideIcon,
-} from "lucide-react";
-import { useTranslation } from "react-i18next";
-import {
-  Navigate,
   parsePath,
   UNSAFE_NavigationContext,
   useLocation,
-  useNavigate,
-  useParams,
   useSearchParams,
   type Navigator,
 } from "react-router-dom";
 import { octopBotApi } from "../../api/modules/octopBot";
 import { useAgent } from "../../context/AgentContext";
-import { useCurrentUser } from "../../hooks/useCurrentUser";
-import { canAccessPath } from "../../utils/permissions";
 import {
-  BOT_CAPABILITIES,
-  BOT_CAPABILITY_SECTIONS,
-  BOT_CAPABILITY_UPSTREAM,
-  BOT_HOME,
   BOT_SETTINGS,
   botCapabilityLink,
-  botCapabilityPath,
-  botClientDestination,
   type BotCapabilitySection,
 } from "../../utils/botClientRoute";
-import styles from "./BotCapabilities.module.less";
-import home from "./index.module.less";
-import capabilitiesArt from "../../assets/bot/capabilities.webp";
 
 const ConnectorsPage = lazy(() => import("../Agent/Connectors"));
 const SkillPackagesPage = lazy(() => import("../SkillPackages"));
@@ -57,28 +29,6 @@ const AdminPluginsPage = lazy(() => import("../Admin/Plugins"));
 const ACPPage = lazy(() => import("../Agent/ACP"));
 const CronJobsPage = lazy(() => import("../Control/CronJobs"));
 const AgentPanel = lazy(() => import("./BotCapabilityPanels"));
-
-const GROUPS = [
-  ["extend", ["connectors", "skills", "skill-packages"]],
-  ["know", ["knowledge", "memory"]],
-  ["reach", ["channels", "plugins"]],
-  ["automate", ["acp", "tasks"]],
-] as const satisfies readonly (readonly [
-  string,
-  readonly BotCapabilitySection[],
-])[];
-
-const ICONS: Record<BotCapabilitySection, LucideIcon> = {
-  connectors: Plug,
-  skills: Sparkles,
-  "skill-packages": Package,
-  knowledge: Library,
-  memory: Notebook,
-  channels: Waypoints,
-  plugins: Puzzle,
-  acp: Bot,
-  tasks: CalendarClock,
-};
 
 function page(section: BotCapabilitySection): ReactNode {
   switch (section) {
@@ -126,9 +76,11 @@ function BotLinks({ children }: { children: ReactNode }) {
           {
             ...path,
             pathname: prefix + target,
-            search: target.startsWith(BOT_CAPABILITIES) ? path.search : "",
+            search: target.startsWith(BOT_SETTINGS) ? path.search : "",
           },
-          target === BOT_SETTINGS ? { ...state, from: here } : state,
+          target.startsWith(BOT_SETTINGS)
+            ? { ...(state as object), from: here }
+            : state,
           opts,
         );
       };
@@ -146,7 +98,7 @@ function BotLinks({ children }: { children: ReactNode }) {
 }
 
 /** Point the agent pickers at the Bot the user came from, else the Chief. */
-function useInitialBot(from: string | undefined) {
+export function useInitialBot(from: string | undefined) {
   const [params] = useSearchParams();
   const { setActiveAgent } = useAgent();
   const visited = /^\/octop-bot\/bots\/([^/]+)/.exec(from ?? "")?.[1];
@@ -172,99 +124,16 @@ function useInitialBot(from: string | undefined) {
   }, []);
 }
 
-export default function BotCapabilities() {
-  const { t } = useTranslation();
-  const user = useCurrentUser();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { section } = useParams<{ section?: string }>();
-  const from: string | undefined = location.state?.from;
-  useInitialBot(from);
-  const back =
-    !from || from.startsWith(BOT_CAPABILITIES)
-      ? BOT_HOME
-      : botClientDestination(from);
-  const allowed = BOT_CAPABILITY_SECTIONS.filter((s) =>
-    canAccessPath(user, BOT_CAPABILITY_UPSTREAM[s]),
-  );
-  const current = allowed.find((s) => s === section);
-  if (user && !current && allowed.length > 0)
-    return (
-      <Navigate
-        replace
-        to={botCapabilityPath(allowed[0]) + location.search}
-        state={location.state}
-      />
-    );
-  const open = (next: BotCapabilitySection) => {
-    if (next !== current)
-      navigate(botCapabilityPath(next), { state: { from } });
-  };
+/**
+ * A former capability page, embedded in the settings centre. Its own links to
+ * dashboard paths land on their Bot client equivalents.
+ */
+export function CapabilityPage({ section }: { section: BotCapabilitySection }) {
   return (
-    <section className={styles.root} data-bot-capabilities>
-      <header
-        className={`${styles.header} octop-desktop-drag`}
-        data-octop-chrome-end-pad
-      >
-        <Button
-          type="text"
-          icon={<ArrowLeft size={17} />}
-          onClick={() => navigate(back, { replace: true })}
-        >
-          {t("common.backToChat")}
-        </Button>
-        <h1>{t("botCapabilities.title")}</h1>
-        {current && (
-          <span className={styles.crumb}>
-            {t(`botCapabilities.sections.${current}`)}
-          </span>
-        )}
-      </header>
-      <div className={styles.body}>
-        {allowed.length > 0 && (
-          <nav className={styles.nav} aria-label={t("botCapabilities.title")}>
-            {GROUPS.map(([group, sections]) => {
-              const visible = sections.filter((s) => allowed.includes(s));
-              if (!visible.length) return null;
-              return (
-                <div className={styles.group} key={group}>
-                  <h2>{t(`botCapabilities.groups.${group}`)}</h2>
-                  {visible.map((s) => {
-                    const Icon = ICONS[s];
-                    return (
-                      <button
-                        key={s}
-                        type="button"
-                        className={styles.item}
-                        aria-current={s === current ? "page" : undefined}
-                        onClick={() => open(s)}
-                      >
-                        <Icon size={16} />
-                        <span>{t(`botCapabilities.sections.${s}`)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </nav>
-        )}
-        <main className={styles.page}>
-          {!user ? (
-            <Spin className={styles.center} />
-          ) : !current ? (
-            <Empty
-              className={`${styles.center} ${home.illustratedEmpty}`}
-              image={<img src={capabilitiesArt} alt="" />}
-              description={t("botCapabilities.empty")}
-            />
-          ) : (
-            <Suspense fallback={<Spin className={styles.center} />}>
-              <BotLinks>{page(current)}</BotLinks>
-            </Suspense>
-          )}
-        </main>
-      </div>
-    </section>
+    <Suspense
+      fallback={<Spin style={{ margin: "48px auto", display: "block" }} />}
+    >
+      <BotLinks>{page(section)}</BotLinks>
+    </Suspense>
   );
 }

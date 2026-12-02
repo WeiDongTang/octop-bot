@@ -4,7 +4,16 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import AvatarDropdown from "../components/AvatarDropdown";
 import CurrentVersionBadge from "../components/CurrentVersionBadge";
-import { ArrowLeftRight, ChevronDown, PanelLeftClose, X } from "lucide-react";
+import {
+  ArrowLeftRight,
+  Bot,
+  ChevronDown,
+  PanelLeftClose,
+  X,
+} from "lucide-react";
+import { isBotEdition } from "../utils/desktopBridge";
+import { switchSurface } from "../utils/surfaceMode";
+import { useBotServerInfo } from "../pages/OctopBot/useBotServerInfo";
 import cx from "classnames";
 import { useTheme } from "../context/ThemeContext";
 import { useLayoutMode } from "../context/LayoutModeContext";
@@ -432,9 +441,13 @@ export default function Sidebar({
   const [chatSidebarOpen, setChatSidebarOpen] = useChatSidebarOpen();
   const showChatRailToggle = !isMinimal;
   const chatRailOpen = showChatRailToggle && onChatPath && chatSidebarOpen;
+  const botEdition = isBotEdition();
+  const edition = useBotServerInfo(botEdition)?.edition;
+  // Octop Bot cloud in classic Agent mode: tenants get no host-level pages.
+  const cloudTenant = edition === "cloud" && user?.role !== "admin";
   const catalog = useMemo(
-    () => buildNavSections(user, { mobileEnabled }),
-    [user, mobileEnabled],
+    () => buildNavSections(user, { mobileEnabled, cloudTenant }),
+    [user, mobileEnabled, cloudTenant],
   );
   const [savedLayout, setSavedLayout] = useState<SidebarNavLayout | null>(null);
   const [customizerOpen, setCustomizerOpen] = useState(false);
@@ -552,9 +565,25 @@ export default function Sidebar({
           ? `10px 0 calc((max(${COLLAPSED_WIDTH}px, var(--window-controls-inset-start, 0px)) - 32px) / 2)`
           : "10px 12px",
         display: "flex",
-        justifyContent: isRailCollapsed ? "center" : "stretch",
+        flexDirection: "column",
+        alignItems: isRailCollapsed ? "center" : "stretch",
+        gap: 6,
       }}
     >
+      {/* Octop Bot editions: classic Agent mode leads back to the Bot client. */}
+      {botEdition && (
+        <button
+          type="button"
+          className={styles.botSurfaceButton}
+          data-compact={isRailCollapsed || undefined}
+          title={isRailCollapsed ? t("surfaceMode.backToBot") : undefined}
+          aria-label={t("surfaceMode.backToBot")}
+          onClick={() => switchSurface("bot", "/octop-bot")}
+        >
+          <Bot size={16} aria-hidden="true" />
+          {!isRailCollapsed && <span>{t("surfaceMode.backToBot")}</span>}
+        </button>
+      )}
       <AvatarDropdown
         user={user}
         onUserChange={setUser}

@@ -1,14 +1,17 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button, Dropdown, type MenuProps } from "antd";
 import {
+  ArrowLeftRight,
   ArrowRight,
-  Blocks,
-  Coins,
+  CalendarClock,
+  Cpu,
   ExternalLink,
+  Gauge,
   IdCard,
   LockKeyhole,
   LogOut,
   Settings2,
+  Unplug,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -24,7 +27,13 @@ import { holdDesktopLocalAutoLogin } from "../../api/desktopSession";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { applyGuestLocale, applyUserLocale } from "../../utils/locale";
 import { isBotOnlyDesktop } from "../../utils/desktopBridge";
-import { BOT_CAPABILITIES, BOT_SETTINGS } from "../../utils/botClientRoute";
+import { switchSurface } from "../../utils/surfaceMode";
+import {
+  BOT_CAPABILITY_UPSTREAM,
+  BOT_SETTINGS,
+  botSettingsPath,
+} from "../../utils/botClientRoute";
+import { canAccessPath } from "../../utils/permissions";
 import { LynxceAccountAvatar } from "../../components/LynxceAccountAvatar";
 import { useLynxceAccount } from "../../context/LynxceAccountContext";
 import { botCloudApi } from "../../api/modules/botCloud";
@@ -159,54 +168,72 @@ export default function AccountMenu({
       message.error(apiErrorMessage(error, t("octopBot.failed"), t));
     }
   };
-  const billed = credits.status !== "none" && credits.status !== "idle";
-  const entry = (label: string, hint: string) => (
-    <span className={styles.entry}>
-      {label}
-      <small>{hint}</small>
-    </span>
-  );
-  // Appearance, language, the floating orb and private folders live in
-  // Settings > General; the menu only points at the main places.
+  const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+  const go = (path: string) => navigate(path, from);
+  const plain = (
+    key: string,
+    icon: ReactNode,
+    label: string,
+    path: string,
+    extra?: ReactNode,
+  ) => ({ key, icon, label, extra, onClick: () => go(path) });
+  // Straight to the places people open most; everything else is in Settings.
   const items: MenuProps["items"] = [
-    {
-      key: "settings",
-      icon: <Settings2 size={16} />,
-      label: entry(
-        t("botClient.menu.settings"),
-        t("botClient.menu.settingsHint"),
-      ),
-      onClick: () => navigate(BOT_SETTINGS, from),
-    },
-    {
-      key: "capabilities",
-      icon: <Blocks size={16} />,
-      label: entry(
-        t("botCapabilities.title"),
-        t("botClient.menu.capabilitiesHint"),
-      ),
-      onClick: () => navigate(BOT_CAPABILITIES, from),
-    },
-    ...(billed
+    plain(
+      "usage",
+      <Gauge size={16} />,
+      t("botSettings.sections.usage"),
+      botSettingsPath("usage"),
+    ),
+    plain(
+      "models",
+      <Cpu size={16} />,
+      t("botSettings.sections.models"),
+      botSettingsPath("models"),
+    ),
+    ...(canAccessPath(user, BOT_CAPABILITY_UPSTREAM.connectors)
       ? [
-          {
-            key: "credits",
-            icon: <Coins size={16} />,
-            label: entry(t("botCredits.menu"), t("botCredits.menuHint")),
-            onClick: () => void openWebsite("recharge"),
-          },
+          plain(
+            "connectors",
+            <Unplug size={16} />,
+            t("botSettings.tabs.connectors"),
+            botSettingsPath("connect", "connectors"),
+          ),
         ]
       : []),
+    ...(canAccessPath(user, BOT_CAPABILITY_UPSTREAM.tasks)
+      ? [
+          plain(
+            "tasks",
+            <CalendarClock size={16} />,
+            t("botSettings.tabs.tasks"),
+            botSettingsPath("team", "tasks"),
+          ),
+        ]
+      : []),
+    plain(
+      "settings",
+      <Settings2 size={16} />,
+      t("botClient.menu.settings"),
+      BOT_SETTINGS,
+      <kbd className={styles.shortcut}>{isMac ? "⌘," : "Ctrl+,"}</kbd>,
+    ),
+    { type: "divider" as const },
+    {
+      key: "classic",
+      icon: <ArrowLeftRight size={16} />,
+      label: t("surfaceMode.classic"),
+      onClick: () => switchSurface("classic", "/chat"),
+    },
+    // Desktop without Lynxce has neither an account centre nor a sign-out.
+    ...(lynxce || !desktop ? [{ type: "divider" as const }] : []),
     // Orders, plans and invoices live on the website, opened in the system browser.
     ...(lynxce
       ? [
           {
             key: "account",
             icon: <IdCard size={16} />,
-            label: entry(
-              t("botClient.menu.accountCenter"),
-              t("botClient.menu.accountCenterHint"),
-            ),
+            label: t("botClient.menu.accountCenter"),
             extra: <ExternalLink size={13} aria-hidden="true" />,
             onClick: () => void openWebsite("account"),
           },
@@ -216,7 +243,6 @@ export default function AccountMenu({
     ...(desktop && !lynxce
       ? []
       : [
-          { type: "divider" as const },
           {
             key: "logout",
             danger: true,
@@ -284,8 +310,8 @@ export default function AccountMenu({
           <Button
             onClick={() => {
               setOpen(false);
-              navigate(BOT_SETTINGS, {
-                state: { from: location.pathname, tab: "account" },
+              navigate(botSettingsPath("usage"), {
+                state: { from: location.pathname },
               });
             }}
           >

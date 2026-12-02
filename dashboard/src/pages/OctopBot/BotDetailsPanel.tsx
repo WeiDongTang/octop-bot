@@ -29,8 +29,8 @@ import { canAccessPath, userCan } from "../../utils/permissions";
 import { apiErrorMessage } from "../../utils/apiError";
 import {
   BOT_CAPABILITY_UPSTREAM,
-  BOT_SETTINGS,
   botCapabilityPath,
+  botSettingsPath,
 } from "../../utils/botClientRoute";
 import {
   MODEL_AUTO_VALUE,
@@ -158,7 +158,7 @@ export default function BotDetailsPanel({
     }
   };
   const goToSettings = () =>
-    navigate(BOT_SETTINGS, {
+    navigate(botSettingsPath("models"), {
       state: {
         from: location.pathname,
       },
