@@ -11,7 +11,7 @@ from typing import Any
 
 from octop.infra.history.trajectory.live import TrajectoryLiveBus
 from octop.infra.history.trajectory.metrics import TrajectoryMetrics, aggregate_metrics
-from octop.infra.history.trajectory.projector import project_harness_chunk
+from octop.infra.history.trajectory.projector import TOOL_INDEX_KEY, project_harness_chunk
 from octop.infra.history.trajectory.settings import TRAJECTORY_RETENTION_USER_TURNS
 from octop.infra.history.trajectory.store import TrajectoryStore
 from octop.infra.history.trajectory.types import TrajectoryEvent
@@ -27,6 +27,8 @@ class _ThreadInFlight:
     usage_target: TrajectoryEvent | None = None
     tools: dict[str, TrajectoryEvent] = field(default_factory=dict)
     dirty_tools: set[str] = field(default_factory=set)
+    #: Real call id per (request_seq, index) of streamed tool calls in this turn.
+    tool_ids_by_index: dict[tuple[int | None, int], str] = field(default_factory=dict)
     #: Synthetic ASSISTANT "(tool call only)" already emitted for the current tool burst.
     tool_call_only: bool = False
     #: Active turn id when harness chunks omit ``turn_id``.
@@ -193,6 +195,7 @@ class TrajectoryService:
         state.usage_target = None
         state.tools.clear()
         state.dirty_tools.clear()
+        state.tool_ids_by_index.clear()
         state.tool_call_only = False
         state.last_publish_at.clear()
         self._prune_retention(thread_id)
@@ -231,6 +234,7 @@ class TrajectoryService:
 
     def _observe_tool(self, event: TrajectoryEvent) -> None:
         state = self._inflight.setdefault(event.thread_id, _ThreadInFlight())
+        event = _resolve_streamed_call_id(state, event)
         call_id = str(event.payload.get("call_id") or "")
         current = state.tools.get(call_id)
 
@@ -418,6 +422,21 @@ def _merge_tool(current: TrajectoryEvent, incoming: TrajectoryEvent) -> Trajecto
         ),
         turn_id=incoming.turn_id or current.turn_id,
     )
+
+
+def _resolve_streamed_call_id(state: _ThreadInFlight, event: TrajectoryEvent) -> TrajectoryEvent:
+    """Give index-only streamed tool-call chunks the id their first chunk carried."""
+    if TOOL_INDEX_KEY not in event.payload:
+        return event
+    payload = dict(event.payload)
+    index = payload.pop(TOOL_INDEX_KEY)
+    call_id = str(payload.get("call_id") or "")
+    key = (event.request_seq, index)
+    if call_id != str(index):
+        state.tool_ids_by_index[key] = call_id
+    elif key in state.tool_ids_by_index:
+        payload["call_id"] = state.tool_ids_by_index[key]
+    return replace(event, payload=payload)
 
 
 def _merge_name(left: str, right: str) -> str:

@@ -133,7 +133,10 @@ class CloudAccountModel(AccountModel):
 
     def request(self, request: dict[str, Any]) -> dict[str, Any]:
         routed = super().request(request)
-        if self.model_id == "tencent/auto" and request.get("source") == "octop_bot_group/octop-bot":
+        # TokenHub Auto otherwise often routes to a thinking model, which writes hundreds to
+        # thousands of reasoning tokens before every answer and every tool round. Answer
+        # directly in chats and groups alike; an explicit reasoning choice still wins.
+        if self.model_id == "tencent/auto":
             routed["configurable"].setdefault(
                 "octop_reasoning_overrides", {"extra_body": {"thinking": {"type": "disabled"}}}
             )
