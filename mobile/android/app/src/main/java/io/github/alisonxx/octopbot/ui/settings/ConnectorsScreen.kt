@@ -70,6 +70,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.alisonxx.octopbot.ui.common.dismissKeyboardOnBlankTap
 import io.github.alisonxx.octopbot.R
 import io.github.alisonxx.octopbot.app.AppViewModel
 import io.github.alisonxx.octopbot.app.SessionState
@@ -673,7 +674,7 @@ private fun CredentialsDialog(
     }
 
     Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
+        Column(Modifier.fillMaxSize().dismissKeyboardOnBlankTap().background(MaterialTheme.colorScheme.background).imePadding()) {
             TopBar(
                 leading = { IconButton(onClick = onDismiss, enabled = !busy) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_cancel)) } },
                 trailing = {
