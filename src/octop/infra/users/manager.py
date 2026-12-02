@@ -23,6 +23,7 @@ from octop.infra.db.repos.audit import ACTOR_ADMIN
 from octop.infra.db.repos.users import UserRepo
 from octop.infra.db.services import SharedServices
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.users.api_tokens import revoke_user_tokens
 from octop.infra.users.email import normalize_email, parse_optional_email
 from octop.infra.users.identity import Role, User
 from octop.infra.users.password import hash_password, validate_password_policy, verify_password
@@ -531,9 +532,14 @@ class UserManager:
         self._services.audit_repo.write(actor=row.username, action="auth.login")
         return user
 
-    def revoke_sessions(self, user_id: int) -> None:
-        """Invalidate the user's existing access sessions."""
+    def revoke_sessions(self, user_id: int, *, api_tokens: bool = False) -> None:
+        """Invalidate the user's existing access sessions.
+
+        ``api_tokens`` also revokes their personal API tokens ("sign out everywhere").
+        """
         self._services.user_repo.bump_session_version(user_id)
+        if api_tokens:
+            revoke_user_tokens(self._services, user_id, reason="sign_out_everywhere")
 
     async def change_password(self, username: str, old: str, new: str) -> None:
         row = self._services.user_repo.get_by_username(username)
@@ -551,6 +557,7 @@ class UserManager:
         validate_password_policy(new, old_password=old)
         self._services.user_repo.set_password_hash(row.id, hash_password(new))
         self._services.user_repo.clear_login_lockout(row.id)
+        revoke_user_tokens(self._services, row.id, reason="password_changed")
         self._services.audit_repo.write(
             actor=username, action="user.password_changed", target=username
         )
@@ -563,6 +570,7 @@ class UserManager:
         validate_password_policy(new)
         self._services.user_repo.set_password_hash(row.id, hash_password(new))
         self._services.user_repo.clear_login_lockout(row.id)
+        revoke_user_tokens(self._services, row.id, reason="password_reset")
         self._services.audit_repo.write(
             actor=ACTOR_ADMIN, action="user.password_reset", target=username
         )

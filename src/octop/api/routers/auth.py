@@ -240,8 +240,12 @@ async def login(
 async def logout(
     request: Request, user: Any = Depends(current_user), server: Any = Depends(get_server)
 ) -> Response:
-    """Invalidate all access sessions for the current user."""
-    server.user_manager.revoke_sessions(user.id)
+    """Invalidate all access sessions for the current user.
+
+    "Sign out everywhere" also revokes the user's personal API tokens.
+    """
+    everywhere = request.url.path.rstrip("/").endswith("/logout-all")
+    server.user_manager.revoke_sessions(user.id, api_tokens=everywhere)
     close_login_screens(request, user.id)
     server.services.audit_repo.write(actor=user.username, action="auth.logout")
     return Response(status_code=204)

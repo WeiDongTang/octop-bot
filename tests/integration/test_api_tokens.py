@@ -14,8 +14,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from octop.api.routers import public_api
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.api_tokens import TokenRateLimiter
-from tests.support.auth import create_agent, create_user
+from tests.support.auth import TEST_PASSWORD, auth_header, create_agent, create_user
 
 
 @pytest.fixture
@@ -165,3 +166,46 @@ async def test_calls_are_rate_limited_per_token(env, monkeypatch) -> None:
     assert (await c.get("/api/v1/bots", headers=headers)).status_code == 200
     assert (await c.get("/api/v1/bots", headers=headers)).status_code == 200
     assert (await c.get("/api/v1/bots", headers=headers)).status_code == 429
+
+
+async def test_credential_changes_revoke_tokens_but_plain_logout_does_not(env) -> None:
+    c, _srv, admin_auth, _agent = env
+    bob = await create_user(c, admin_auth, username="bob")
+    token = (await _token(c, bob))["token"]
+
+    # Signing out of one browser keeps scripts working.
+    assert (await c.post("/api/auth/logout", headers=bob)).status_code == 204
+    assert (await c.get("/api/v1/bots", headers=_bearer(token))).status_code == 200
+
+    bob = await auth_header(c, username="bob", password=TEST_PASSWORD)
+    r = await c.post(
+        "/api/auth/change-password",
+        headers=bob,
+        json={"old_password": TEST_PASSWORD, "new_password": "NewPass34x"},
+    )
+    assert r.status_code == 204, r.text
+    assert (await c.get("/api/v1/bots", headers=_bearer(token))).status_code == 401
+
+    bob = await auth_header(c, username="bob", password="NewPass34x")
+    token = (await _token(c, bob))["token"]
+    assert (await c.post("/api/auth/logout-all", headers=bob)).status_code == 204
+    assert (await c.get("/api/v1/bots", headers=_bearer(token))).status_code == 401
+
+
+async def test_another_members_thread_reads_as_missing(env, monkeypatch) -> None:
+    c, _srv, auth, agent_id = env
+    headers = _bearer((await _token(c, auth))["token"])
+
+    async def forbidden(*_a: Any, **_k: Any) -> Any:
+        raise OctopError(ErrorCode.FORBIDDEN, "thread not owned by user")
+
+    monkeypatch.setattr("octop.api.routers.chat.history.get_thread_history", forbidden)
+    monkeypatch.setattr("octop.api.routers.chat.turn.prepare_dashboard_turn", forbidden)
+    r = await c.get(f"/api/v1/bots/{agent_id}/threads/someone-else", headers=headers)
+    assert r.status_code == 404
+    r = await c.post(
+        f"/api/v1/bots/{agent_id}/messages",
+        headers=headers,
+        json={"text": "hi", "thread_id": "someone-else"},
+    )
+    assert r.status_code == 404

@@ -50,7 +50,11 @@ from octop.infra.connectors.gateway.feishu_user_auth import (
 )
 from octop.infra.connectors.oauth import refresh_oauth_credentials
 from octop.infra.connectors.oauth.registry import refresh_custom_mcp_oauth
-from octop.infra.connectors.tool_policy import tool_policy_fields
+from octop.infra.connectors.tool_policy import (
+    read_off_for_agents,
+    read_read_only_tools,
+    tool_policy_fields,
+)
 from octop.infra.db.repos.connectors import ConnectorRepo, ConnectorRow
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.errors import ErrorCode, OctopError
@@ -492,7 +496,8 @@ class ConnectorService:
                     "mcp_server_name": inst.mcp_server_name,
                     "has_credentials": inst.has_credentials,
                     "default_open": read_default_open(config),
-                    **tool_policy_fields(config),
+                    # Only the owner sees which of their Bots it is off for.
+                    **tool_policy_fields(config, owner=inst.user_id == user_id),
                     "shared": inst.shared,
                     "owner_user_id": inst.user_id,
                     "created_at": inst.created_at,
@@ -798,7 +803,14 @@ class ConnectorService:
                     configs[shared_mcp_server_name(parent.instance_id, name)] = built
         return configs
 
-    async def mcp_configs_for_user(self, user_id: int) -> dict[str, Any]:
+    async def mcp_configs_for_user(
+        self, user_id: int, *, agent_id: str | None = None
+    ) -> dict[str, Any]:
+        """MCP specs for a managed (ACP) agent turn.
+
+        ACP cannot filter a server's tools, so a connector in read-only mode is
+        left out entirely, as is one switched off for ``agent_id``.
+        """
         if not self._repo.connector_feature_allows(user_id):
             return {}
         configs: dict[str, Any] = {}
@@ -806,6 +818,11 @@ class ConnectorService:
             if inst.status != "active":
                 continue
             if is_custom_mcp_kind(inst.kind):
+                continue
+            policy = ConnectorRepo.parse_config_json(inst)
+            if read_read_only_tools(policy) is not None:
+                continue
+            if agent_id is not None and agent_id in read_off_for_agents(policy):
                 continue
             entry = get_catalog_entry(inst.kind)
             if entry is None:

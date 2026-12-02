@@ -19,6 +19,7 @@ from octop.infra.cron.task_type import normalize_cron_task
 from octop.infra.cron.trigger import build_trigger
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.threads import ThreadRegistry
+from octop.infra.users.api_tokens import revoke_user_tokens
 from octop.infra.users.password import hash_password
 from octop.infra.utils.ulid import new_cron_id, new_ulid
 
@@ -148,6 +149,7 @@ def set_user_password_offline(username: str, password: str, *, home: Path | None
     with open_cli_services(home) as svc:
         uid = _require_username(svc, username)
         svc.user_repo.set_password_hash(uid, hash_password(password))
+        revoke_user_tokens(svc, uid, reason="password_reset")
 
 
 def reset_user_mfa_offline(username: str, *, home: Path | None = None) -> None:

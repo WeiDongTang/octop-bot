@@ -30,7 +30,9 @@ def test_knowledge_token_is_stable_for_the_same_selection() -> None:
 @pytest.mark.asyncio
 async def test_managed_turn_adds_connector_and_knowledge_specs() -> None:
     class Svc:
-        async def mcp_configs_for_user(self, user_id: int) -> dict[str, object]:
+        async def mcp_configs_for_user(
+            self, user_id: int, *, agent_id: str | None = None
+        ) -> dict[str, object]:
             assert user_id == 7
             return {"notes": {"transport": "http", "url": "http://127.0.0.1:9/mcp"}}
 
@@ -86,7 +88,9 @@ async def test_native_turn_leaves_the_request_alone() -> None:
 @pytest.mark.asyncio
 async def test_ask_mode_does_not_attach_connectors() -> None:
     class Svc:
-        async def mcp_configs_for_user(self, user_id: int) -> dict[str, object]:
+        async def mcp_configs_for_user(
+            self, user_id: int, *, agent_id: str | None = None
+        ) -> dict[str, object]:
             return {
                 "notes": {
                     "transport": "http",

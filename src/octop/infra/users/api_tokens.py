@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import secrets
 import threading
 import time
@@ -82,6 +83,24 @@ def issue_token(
         expires_at=None if expires_in_days is None else int(time.time()) + expires_in_days * _DAY_S,
     )
     return IssuedToken(row=row, plaintext=f"{TOKEN_PREFIX}{token_id}_{secret}")
+
+
+def revoke_user_tokens(services: Any, user_id: int, *, reason: str) -> int:
+    """Revoke all of a user's API tokens when their sign-in credentials change.
+
+    Called on password change or reset, any two-step verification change, and
+    "sign out everywhere", so a token minted from a stolen session does not
+    outlive the user's recovery. Returns how many tokens were revoked.
+    """
+    revoked = int(services.api_token_repo.revoke_all_for_user(user_id))
+    if revoked:
+        services.audit_repo.write(
+            actor=f"user:{user_id}",
+            action="api_token.revoke_all",
+            target=str(user_id),
+            payload=json.dumps({"reason": reason, "count": revoked}),
+        )
+    return revoked
 
 
 def looks_like_api_token(raw: str | None) -> bool:
