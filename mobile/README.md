@@ -243,9 +243,12 @@ Grok-style: dark-first, chat-first, one big character.
     get a "Delete Bot" button at the bottom (confirmed).
   - Text size, reasoning default, haptics and speaking speed from Settings apply everywhere at once.
 - **Notifications.** When a reply finishes while the app is in the background, post a local
-  notification with the Bot's name and the first line. iOS registers its APNs token with Lynxce
-  (`/api/user/push-devices`); remote delivery needs the Lynxce push service configured with this
-  app's credentials. Android uses local notifications only (no Firebase in v1).
+  notification with the Bot's name and the first line. Scheduled-task results and questions reach
+  the phone while the app is closed (PROTOCOL.md §N): iOS through APNs, Android through Umeng
+  U-Push (works in mainland China; no Firebase), both only when the server holds Octop Bot's keys;
+  otherwise the app polls the server in background refreshes. The token is registered with the
+  server and with Lynxce (`/api/user/push-devices`), which pushes friend messages and requests
+  itself once it accepts this app. Tapping opens that Bot's chat.
 
 ### Characters
 

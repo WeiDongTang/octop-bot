@@ -785,6 +785,7 @@ private final class FakeBackend: ChatBackend {
     func transcribe(_ audio: Data) async throws -> String? { nil }
     func speech(for text: String) async throws -> Data? { nil }
     func registerPush(token: String) async {}
+    func unregisterPush(token: String) async {}
     func signOut() async {}
 }
 
@@ -1783,9 +1784,36 @@ final class DeviceConnectorTests: XCTestCase {
         XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String], ["fetch"])
         XCTAssertEqual(
             Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String],
-            [HealthSync.taskIdentifier]
+            [HealthSync.taskIdentifier, NotificationInbox.taskIdentifier]
         )
         XCTAssertEqual(HealthSync.taskIdentifier, "cn.lynxce.octopbot.health-sync")
+    }
+
+    /// Scheduled-task notifications polled from `GET /api/me/notifications` (PROTOCOL.md → N).
+    func testNotificationInboxParsesOldestFirst() {
+        let json: [String: Any] = [
+            "notifications": [
+                ["id": 9, "kind": "cron", "title": "Daily digest", "body": "Two stories", "data": ["agent_id": "a1", "thread_id": "t1"], "created_at": 1],
+                ["id": 7, "kind": "cron", "title": "Chief", "body": "Done", "data": ["agent_id": "a2", "thread_id": "t2"], "created_at": 1],
+                ["id": 8, "kind": "cron", "title": "Chief", "body": "", "data": [:], "created_at": 1],
+            ],
+            "latest_id": 9,
+        ]
+        let (items, latest) = NotificationInbox.parse(json)
+        XCTAssertEqual(latest, 9)
+        XCTAssertEqual(items, [
+            .init(id: 7, title: "Chief", body: "Done", agentId: "a2", threadId: "t2"),
+            .init(id: 9, title: "Daily digest", body: "Two stories", agentId: "a1", threadId: "t1"),
+        ])
+        XCTAssertEqual(NotificationInbox.parse(NSNull()).latest, 0)
+    }
+
+    /// Remote notifications need the push entitlement (Xcode turns it into `production` on App Store export).
+    func testPushEntitlementIsDeclared() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("OctopBot/OctopBot.entitlements")
+        let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any]
+        XCTAssertEqual(plist?["aps-environment"] as? String, "development")
     }
 
     func testHealthUploadKeepsDaysWithValuesOldestFirst() throws {

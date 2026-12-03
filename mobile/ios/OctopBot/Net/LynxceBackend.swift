@@ -585,6 +585,10 @@ final class LynxceBackend: ChatBackend {
         ])
     }
 
+    func unregisterPush(token: String) async {
+        _ = try? await call(.delete, "/api/user/push-devices/" + token)
+    }
+
     func wallet() async throws -> Wallet {
         guard let credits = Self.credits(inQuota: try await call(.get, "/api/user/quota")) else {
             throw APIError(kind: .server, status: 502, message: nil)

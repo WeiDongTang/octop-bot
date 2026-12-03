@@ -34,6 +34,7 @@ from octop.infra.gateway.process.message_keys import COMPOSER_CTX_KEY, build_com
 from octop.infra.gateway.process.usage_record import UsageTracker, record_turn_usage
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.history.projection import TurnHistoryTracker, message_inputs
+from octop.infra.push.service import Notification, push_service
 from octop.infra.utils.llm_text import strip_thinking
 from octop.infra.utils.locale import resolve_user_locale
 from octop.infra.utils.turn_failure import log_failed_tool_results
@@ -666,6 +667,24 @@ class CronDeliveryService:
                 "failed to send cron dashboard notification for thread=%s",
                 session.thread_id,
                 exc_info=True,
+            )
+        try:
+            row = self._agent_manager.get_row(agent_id)
+            name = str(getattr(row, "name", "") or "").strip() or agent_id
+            await push_service().notify(
+                self._repos,
+                session.user_id,
+                Notification(
+                    kind="cron",
+                    title=name,
+                    body=text,
+                    agent_id=agent_id,
+                    thread_id=session.thread_id,
+                ),
+            )
+        except Exception:
+            logger.warning(
+                "failed to notify phones for cron thread=%s", session.thread_id, exc_info=True
             )
 
 

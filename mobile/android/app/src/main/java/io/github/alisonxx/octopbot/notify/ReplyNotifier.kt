@@ -18,7 +18,7 @@ import io.github.alisonxx.octopbot.R
 import io.github.alisonxx.octopbot.app.AppLocale
 import io.github.alisonxx.octopbot.device.CareMessage
 
-/** Posts a local notification when a reply finishes while the app is in the background (no remote push in v1). */
+/** Local notifications: a reply finished in the background, a health check-in, a polled scheduled-task result. */
 class ReplyNotifier(private val context: Context) {
     init {
         updateChannel()
@@ -82,6 +82,27 @@ class ReplyNotifier(private val context: Context) {
             .setAutoCancel(true)
             .build()
         NotificationManagerCompat.from(context).notify(tag, 0, notification)
+    }
+
+    /** A scheduled task's result or question (mobile/PROTOCOL.md §N), polled from the server; tap opens that chat. */
+    fun scheduled(item: ServerNotification) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val open = Intent(context, MainActivity::class.java)
+            .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(MainActivity.EXTRA_BOT, item.agentId)
+            .putExtra(MainActivity.EXTRA_THREAD, item.threadId)
+        val pending = PendingIntent.getActivity(context, item.id.toInt(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(item.title)
+            .setContentText(item.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(item.body))
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(context).notify("octop.n", item.id.toInt(), notification)
     }
 
     private companion object {

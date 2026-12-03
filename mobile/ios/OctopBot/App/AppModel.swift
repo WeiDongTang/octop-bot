@@ -471,6 +471,7 @@ final class AppModel {
             for bot in bots { sessions[bot.id]?.bot = bot }
             loadError = nil
             Task { [server, bots] in await HealthSync.shared.appActive(server, bots: bots) }
+            Task { [server] in await NotificationInbox.shared.appActive(server) }
         } catch let error as APIError where error.kind == .unauthorized {
             guard self.backend === backend else { return }
             await signOut()
@@ -666,6 +667,8 @@ final class AppModel {
         lastBotId = nil
         phase = .signedOut
         await HealthSync.shared.signOut()
+        NotificationInbox.shared.signOut()
+        if let pushToken { await leaving?.unregisterPush(token: pushToken) }
         await leaving?.signOut()
     }
 }

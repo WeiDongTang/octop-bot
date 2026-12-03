@@ -6,3 +6,5 @@ name: "Octop CodeQL"
 paths-ignore:
   - src/octop/infra/connectors/gateway/adapters/fliggy.py
   - src/octop/infra/connectors/gateway/wecom_creds.py
+  # Umeng U-Push mandates an MD5 request signature over the body and master secret.
+  - src/octop/infra/push/umeng_sign.py

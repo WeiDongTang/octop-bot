@@ -69,7 +69,12 @@ interface ChatBackend {
     /** Text → MP3 bytes. Only called when [voiceSupport] reports `tts`. */
     suspend fun speech(text: String): ByteArray
 
-    /** Android v1 has no remote push (no Firebase); finished replies use local notifications. */
-    suspend fun registerPush(token: String) = Unit
+    /**
+     * Give the account this phone's Umeng push token (mobile/PROTOCOL.md §N). True when the backend can
+     * push to it; otherwise scheduled-task notifications are polled.
+     */
+    suspend fun registerPush(token: String): Boolean = false
+    /** Signing out: stop pushes to this phone for the account. */
+    suspend fun unregisterPush(token: String) = Unit
     suspend fun signOut()
 }

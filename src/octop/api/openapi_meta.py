@@ -178,6 +178,11 @@ OPENAPI_TAGS: list[dict[str, str]] = [
         "and the proactive messages the phone turns into notifications.",
     },
     {
+        "name": "push",
+        "description": "Phone push tokens and the notifications phones poll when they cannot "
+        "get pushes (scheduled-task results).",
+    },
+    {
         "name": "skill-packages",
         "description": "Instance-global skill package catalog and package skill content.",
     },

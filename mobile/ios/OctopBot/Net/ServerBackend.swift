@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// A self-hosted Octop Bot server (NAS / Docker web build): its Bots, tools, memory and groups.
 final class ServerBackend: ChatBackend {
@@ -925,7 +926,29 @@ final class ServerBackend: ChatBackend {
         return try await raw(.post, "/api/voice/tts", json: ["text": String(text.prefix(4000))], timeout: 120)
     }
 
-    func registerPush(token: String) async {}
+    /// mobile/PROTOCOL.md → "N. Notifications". The answer says whether the server can push to this
+    /// phone; when it cannot, `NotificationInbox` polls instead.
+    func registerPush(token: String) async {
+        #if DEBUG
+        let environment = "sandbox"
+        #else
+        let environment = "production"
+        #endif
+        let body: [String: Any] = [
+            "platform": "ios",
+            "token": token,
+            "bundle_id": Bundle.main.bundleIdentifier ?? "cn.lynxce.octopbot",
+            "environment": environment,
+            "app_version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0",
+            "device_name": UIDevice.current.model,
+        ]
+        guard let answer = try? await json(.post, "/api/me/push-devices", json: body) as? [String: Any] else { return }
+        await NotificationInbox.shared.pushRegistered(self, push: answer["push"] as? Bool == true)
+    }
+
+    func unregisterPush(token: String) async {
+        _ = try? await raw(.delete, "/api/me/push-devices/" + token, timeout: 15)
+    }
 
     func signOut() async {
         attachments.invalidate()
