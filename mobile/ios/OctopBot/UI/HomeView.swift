@@ -5,10 +5,20 @@ private struct OpenDrawerKey: EnvironmentKey {
     static let defaultValue: (() -> Void)? = nil
 }
 
+/// Unread friend messages or requests: the drawer button shows a dot.
+private struct DrawerBadgeKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     var openDrawer: (() -> Void)? {
         get { self[OpenDrawerKey.self] }
         set { self[OpenDrawerKey.self] = newValue }
+    }
+
+    var drawerBadge: Bool {
+        get { self[DrawerBadgeKey.self] }
+        set { self[DrawerBadgeKey.self] = newValue }
     }
 }
 
@@ -32,11 +42,19 @@ struct HomeView: View {
     @State private var voiceBot: BotProfile?
     @State private var query = ""
     @FocusState private var searchFocused: Bool
+    /// Lynxce friends of the account signed in to the server; nil elsewhere.
+    @State private var friends: FriendsStore?
+    @State private var showFriends = false
+    @State private var friendSheet: FriendSheet?
 
     enum Route: Hashable {
         case bot(String)
         case group(GroupSummary)
+        case friend(String)
+        case friendProfile(String)
     }
+
+    private var friendsShown: Bool { friends?.available == true }
 
     private var shown: Route? { current ?? model.lastBot.map { .bot($0.id) } }
 
@@ -60,6 +78,7 @@ struct HomeView: View {
                     ZStack(alignment: .leading) {
                         main
                             .environment(\.openDrawer, { setDrawer(true) })
+                            .environment(\.drawerBadge, (friends?.badge ?? 0) > 0)
                             .offset(x: (width + offset) * 0.18)
                             .allowsHitTesting(!drawerOpen)
                         Color.black.opacity(0.32 * progress)
@@ -153,6 +172,37 @@ struct HomeView: View {
             )
         }
         .sheet(isPresented: $creatingGroup) { GroupCreator() }
+        .sheet(item: $friendSheet) { sheet in
+            if let friends {
+                switch sheet {
+                case .add: AddFriendSheet(store: friends) { open(.friendProfile($0)) }
+                case .requests: FriendRequestsSheet(store: friends) { open(.friendProfile($0)) }
+                case .blocked: BlockedSheet(store: friends)
+                }
+            }
+        }
+        // Friends live while the app is in front: the server's relayed Lynxce stream, or polling.
+        .task(id: scenePhase == .active ? model.server.map(ObjectIdentifier.init) : nil) {
+            guard scenePhase == .active, let server = model.server else {
+                friends?.stop()
+                if model.server == nil { friends = nil }
+                return
+            }
+            if friends?.server !== server {
+                friends?.stop()
+                friends = FriendsStore(server: server)
+            }
+            friends?.start()
+        }
+        .onDisappear { friends?.stop() }
+        .onChange(of: friendsShown) { _, shown in
+            guard !shown else { return }
+            showFriends = false
+            switch current {
+            case .friend?, .friendProfile?: current = nil
+            default: break
+            }
+        }
         .fullScreenCover(item: $voiceBot) { bot in
             consentGate(close: { voiceBot = nil }) { VoiceModeView(chat: model.session(for: bot)) }
         }
@@ -232,6 +282,9 @@ struct HomeView: View {
                         Menu {
                             Button("bot.new", systemImage: "person.badge.plus") { creating = true }
                             Button("groups.new", systemImage: "person.3") { creatingGroup = true }
+                            if friendsShown {
+                                Button("friends.add", systemImage: "person.badge.plus") { friendSheet = .add }
+                            }
                         } label: { drawerIconLabel("plus") }
                             .accessibilityIdentifier("newMenu")
                     } else {
@@ -261,8 +314,24 @@ struct HomeView: View {
                 .padding(.bottom, 6)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
+            if friendsShown {
+                drawerTabs.padding(.horizontal, 12).padding(.bottom, 6)
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
+                    if showFriends, friendsShown, let friends {
+                        FriendsDirectory(
+                            store: friends, query: query,
+                            selectedChat: { if case .friend(let id)? = current { return id } else { return nil } }(),
+                            selectedProfile: { if case .friendProfile(let id)? = current { return id } else { return nil } }(),
+                            openChat: { open(.friend($0)) },
+                            openProfile: { open(.friendProfile($0)) },
+                            openSheet: { sheet in
+                                setDrawer(false)
+                                friendSheet = sheet
+                            }
+                        )
+                    } else {
                     if let release = AppUpdater.shared.bannerRelease {
                         UpdateBanner(release: release).padding(.bottom, 8)
                     }
@@ -314,17 +383,52 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.top, 24)
                     }
+                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.bottom, 12)
                 .animation(reduceMotion ? nil : .snappy, value: shownBots.map(\.id))
             }
             .scrollDismissesKeyboard(.immediately)
-            .refreshable { await model.refresh() }
+            .refreshable {
+                if showFriends, let friends { await friends.reloadAll() } else { await model.refresh() }
+            }
             Divider().overlay(Palette.hairline)
             accountRow
         }
         .background(Palette.sidebar.ignoresSafeArea())
+    }
+
+    /// "Bot · Friends", with the friends' unread count.
+    private var drawerTabs: some View {
+        HStack(spacing: 2) {
+            tab(false) { Text("friends.tabBots") }
+            tab(true) {
+                HStack(spacing: 5) {
+                    Text("friends.tabFriends")
+                    if let count = friends?.badge, count > 0 { FriendCount(count: count) }
+                }
+            }
+        }
+        .padding(3)
+        .background(Palette.raised, in: Capsule())
+    }
+
+    private func tab<Label: View>(_ isFriends: Bool, @ViewBuilder label: () -> Label) -> some View {
+        Button {
+            Haptics.tap()
+            withAnimation(.snappy(duration: 0.2)) { showFriends = isFriends }
+        } label: {
+            label()
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(showFriends == isFriends ? Palette.text : Palette.secondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 32)
+                .background(showFriends == isFriends ? Palette.segment : .clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(isFriends ? "drawerFriends" : "drawerBots")
     }
 
     /// Who is signed in, with the Lynxce balance; opens Settings.
@@ -374,7 +478,20 @@ struct HomeView: View {
 
     @ViewBuilder
     private func destination(_ route: Route) -> some View {
-        consentGate(close: { setDrawer(true) }) { chatDestination(route) }
+        switch route {
+        // Friend chats go to people, not to an AI service.
+        case .friend(let id):
+            if let friends {
+                FriendChatView(store: friends, friendId: id) { current = .friendProfile(id) }
+            }
+        case .friendProfile(let id):
+            if let friends {
+                FriendProfileView(store: friends, userId: id, onChat: { current = .friend(id) },
+                                  onRequests: { friendSheet = .requests })
+            }
+        default:
+            consentGate(close: { setDrawer(true) }) { chatDestination(route) }
+        }
     }
 
     @ViewBuilder
@@ -397,6 +514,8 @@ struct HomeView: View {
             }
         case .group(let group):
             GroupRoomView(group: group)
+        case .friend, .friendProfile:
+            EmptyView()
         }
     }
 
@@ -652,6 +771,7 @@ private struct AIConsentView: View {
 
 /// The title-bar button that slides the Bot drawer in.
 struct DrawerButton: View {
+    @Environment(\.drawerBadge) private var badge
     var action: () -> Void
 
     var body: some View {
@@ -661,6 +781,12 @@ struct DrawerButton: View {
             Image(systemName: "sidebar.left")
                 .font(.system(size: 18, weight: .regular))
                 .frame(width: 44, height: 44)
+                .overlay(alignment: .topTrailing) {
+                    if badge {
+                        Circle().fill(Color.red).frame(width: 8, height: 8).offset(x: -8, y: 10)
+                            .accessibilityLabel(Text("home.unread"))
+                    }
+                }
                 .contentShape(Rectangle())
         }
         .foregroundStyle(Palette.text)

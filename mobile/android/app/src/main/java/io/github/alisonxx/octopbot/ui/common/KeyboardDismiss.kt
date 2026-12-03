@@ -6,6 +6,8 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 
@@ -32,8 +34,9 @@ fun Modifier.dismissKeyboardOnBlankTap(): Modifier {
  * long press still work; a drag (scrolling) does nothing.
  */
 @Composable
-fun Modifier.dismissKeyboardOnTapInside(): Modifier {
+fun Modifier.dismissKeyboardOnTapInside(onTap: () -> Unit = {}): Modifier {
     val focusManager = LocalFocusManager.current
+    val tapped by rememberUpdatedState(onTap)
     return pointerInput(focusManager) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -42,6 +45,7 @@ fun Modifier.dismissKeyboardOnTapInside(): Modifier {
                 if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
                 if (!change.pressed) {
                     focusManager.clearFocus()
+                    tapped()
                     break
                 }
             }

@@ -95,12 +95,20 @@ import io.github.alisonxx.octopbot.ui.chat.ChatScreen
 import io.github.alisonxx.octopbot.ui.common.AccountAvatar
 import io.github.alisonxx.octopbot.ui.common.BalanceText
 import io.github.alisonxx.octopbot.ui.common.DrawerButton
+import io.github.alisonxx.octopbot.ui.common.LocalDrawerBadge
 import io.github.alisonxx.octopbot.ui.common.LocalOpenDrawer
 import io.github.alisonxx.octopbot.ui.common.SearchField
 import io.github.alisonxx.octopbot.ui.common.accentOf
 import io.github.alisonxx.octopbot.ui.common.accountName
 import io.github.alisonxx.octopbot.ui.common.relativeTime
 import io.github.alisonxx.octopbot.ui.common.rememberHaptics
+import io.github.alisonxx.octopbot.ui.friends.AddFriendSheet
+import io.github.alisonxx.octopbot.ui.friends.BlockedSheet
+import io.github.alisonxx.octopbot.ui.friends.DirectoryTabs
+import io.github.alisonxx.octopbot.ui.friends.FriendChatScreen
+import io.github.alisonxx.octopbot.ui.friends.FriendProfileScreen
+import io.github.alisonxx.octopbot.ui.friends.FriendsDirectory
+import io.github.alisonxx.octopbot.ui.friends.RequestsSheet
 import io.github.alisonxx.octopbot.ui.group.GroupRoomScreen
 import io.github.alisonxx.octopbot.ui.theme.LocalPalette
 import io.github.alisonxx.octopbot.ui.theme.OctopTheme
@@ -160,16 +168,30 @@ fun HomeScreen(
     val dismissedUpdate by model.dismissedUpdate.collectAsStateWithLifecycle()
     val balance by model.balance.collectAsStateWithLifecycle()
     val photo by model.accountPhoto.collectAsStateWithLifecycle()
-    // A deleted Bot or group falls back to the last Bot, then Chief.
+    val friendsApi by model.friends.api.collectAsStateWithLifecycle()
+    val friendList by model.friends.friends.collectAsStateWithLifecycle()
+    val friendChats by model.friends.chats.collectAsStateWithLifecycle()
+    val pendingRequests by model.friends.pendingRequests.collectAsStateWithLifecycle()
+    val friendsLoaded by model.friends.loaded.collectAsStateWithLifecycle()
+    val friendsBadge by model.friends.badge.collectAsStateWithLifecycle()
+    var friendsTab by rememberSaveable { mutableStateOf(false) }
+    var friendSheet by rememberSaveable { mutableStateOf<String?>(null) }
+    val friendsOn = friendsApi != null
+    // A deleted Bot or group falls back to the last Bot, then Chief; friends' pages need friends.
     val shown = current?.takeIf { route ->
         when {
             route.startsWith("bot:") -> bots.any { "bot:" + it.id == route }
             route.startsWith("group:") -> groups.any { "group:" + it.id == route }
+            route.startsWith("friend:") || route.startsWith("profile:") -> friendsOn
             else -> false
         }
     } ?: (lastBot?.takeIf { id -> bots.any { it.id == id } } ?: bots.firstOrNull { it.isChief }?.id ?: bots.firstOrNull()?.id)
         ?.let { "bot:$it" }
     fun closeDrawer() = scope.launch { drawer.close() }
+    fun openFriendPage(route: String) {
+        current = route
+        closeDrawer()
+    }
     BackHandler(drawer.isOpen) { closeDrawer() }
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -196,7 +218,28 @@ fun HomeScreen(
                         selected = shown,
                     ),
                     refreshing = refreshing,
-                    onRefresh = model::refreshDirectory,
+                    onRefresh = {
+                        model.refreshDirectory()
+                        model.friends.refreshAll()
+                    },
+                    friendsBadge = if (friendsOn) friendsBadge else null,
+                    friendsTab = friendsTab && friendsOn,
+                    onFriendsTab = { friendsTab = it },
+                    friendsContent = { query ->
+                        FriendsDirectory(
+                            friends = friendList,
+                            chats = friendChats,
+                            pendingRequests = pendingRequests,
+                            loaded = friendsLoaded,
+                            query = query,
+                            selected = shown,
+                            onChat = { openFriendPage("friend:$it") },
+                            onProfile = { openFriendPage("profile:$it") },
+                            onRequests = { friendSheet = "requests"; closeDrawer() },
+                            onAdd = { friendSheet = "add"; closeDrawer() },
+                            onBlocked = { friendSheet = "blocked"; closeDrawer() },
+                        )
+                    },
                     onOpenBot = {
                         model.noteBotOpened(it)
                         current = "bot:$it"
@@ -221,7 +264,10 @@ fun HomeScreen(
             }
         },
     ) {
-        CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
+        CompositionLocalProvider(
+            LocalOpenDrawer provides { scope.launch { drawer.open() } },
+            LocalDrawerBadge provides (friendsOn && friendsBadge > 0),
+        ) {
             when {
                 shown?.startsWith("bot:") == true -> key(shown) {
                     val id = shown.removePrefix("bot:")
@@ -230,11 +276,28 @@ fun HomeScreen(
                 shown?.startsWith("group:") == true -> key(shown) {
                     GroupRoomScreen(model, shown.removePrefix("group:"), onBack = {})
                 }
+                shown?.startsWith("friend:") == true -> key(shown) {
+                    val id = shown.removePrefix("friend:")
+                    FriendChatScreen(model, id, onProfile = { current = "profile:$id" })
+                }
+                shown?.startsWith("profile:") == true -> key(shown) {
+                    FriendProfileScreen(
+                        model,
+                        shown.removePrefix("profile:"),
+                        onChat = { current = "friend:$it" },
+                        onRequests = { friendSheet = "requests" },
+                    )
+                }
                 else -> Waiting(error, onRetry = model::refreshDirectory)
             }
         }
     }
     if (newGroup) NewGroupSheet(bots, onCreate = model::createGroup, onDismiss = { newGroup = false })
+    when (friendSheet.takeIf { friendsOn }) {
+        "add" -> AddFriendSheet(model, onDismiss = { friendSheet = null }, onOpenProfile = { openFriendPage("profile:$it") })
+        "requests" -> RequestsSheet(model, onDismiss = { friendSheet = null }, onProfile = { openFriendPage("profile:$it") })
+        "blocked" -> BlockedSheet(model, onDismiss = { friendSheet = null })
+    }
 }
 
 /** While the first Bots load (or could not), with the drawer button still there. */
@@ -277,6 +340,12 @@ fun Directory(
     onDismissUpdate: (Int) -> Unit = {},
     onRetryBalance: () -> Unit = {},
     onRetryBot: (BotProfile) -> Unit = {},
+    /** The red count on the 好友 switch; null hides the switch (no friends on this account). */
+    friendsBadge: Int? = null,
+    friendsTab: Boolean = false,
+    onFriendsTab: (Boolean) -> Unit = {},
+    /** The 好友 side, filtered by the search text. */
+    friendsContent: @Composable (query: String) -> Unit = {},
 ) {
     val palette = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -337,10 +406,13 @@ fun Directory(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
+        if (friendsBadge != null) {
+            DirectoryTabs(friendsTab, friendsBadge, onFriendsTab, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        }
         state.update?.let { UpdateBannerRow(it, onUpdate, onCancelUpdate, onDismiss = { onDismissUpdate(it.versionCode) }) }
-        state.error?.let { ErrorBanner(it, onRetry = onRefresh) }
+        state.error?.takeIf { !friendsTab }?.let { ErrorBanner(it, onRetry = onRefresh) }
         PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)) {
+            if (friendsTab) friendsContent(query) else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)) {
                 chief?.let { bot ->
                     item(key = bot.id) {
                         Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {

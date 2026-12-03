@@ -2463,3 +2463,35 @@ final class ConnectorTests: XCTestCase {
         XCTAssertEqual(ConnectorsView.categoryTitle("brand_new"), "Brand New")
     }
 }
+
+@MainActor
+final class FriendsTests: XCTestCase {
+    func testInviteLinksYieldTheUserId() {
+        XCTAssertEqual(FriendsAPI.userId(inLink: "lynxce://friend/cm_me_000001"), "cm_me_000001")
+        XCTAssertEqual(FriendsAPI.userId(inLink: " https://download.lynxce.cn/f/cm_me_000001?n=Alex "), "cm_me_000001")
+        XCTAssertNil(FriendsAPI.userId(inLink: "https://download.lynxce.cn/f/abc"))
+        XCTAssertNil(FriendsAPI.userId(inLink: "https://evil.example/f/cm_me_000001"))
+        XCTAssertNil(FriendsAPI.userId(inLink: "lynxce://friend/cm_me_000001!x"))
+    }
+
+    func testFriendsAreGroupedByInitialWithChineseByPinyin() {
+        func person(_ name: String, remark: String? = nil) -> FriendPerson {
+            FriendPerson(userId: name, displayName: name, remark: remark)
+        }
+        let sections = FriendsAPI.sections([person("赵磊"), person("Amy"), person("Bob 林", remark: "设计"), person("🙂"), person("bella")])
+        XCTAssertEqual(sections.map(\.letter), ["A", "B", "S", "Z", "#"])
+        XCTAssertEqual(sections[1].friends.map(\.displayName), ["bella"])
+        XCTAssertEqual(sections[2].friends.map(\.name), ["设计"])
+    }
+
+    func testMessagesDecodeFromTheServer() throws {
+        let json = #"{"id":"m1","conversation_id":"dm_1","sender_id":"u1","sender_kind":"user","content":"hi","attachments":[{"kind":"image","key":"k","url":"https://x/y.png","width":10,"height":20}],"client_message_id":null,"recalled":false,"created_at":"2026-12-03T10:00:00.123Z"}"#
+        let message = try FriendsAPI.decoder.decode(FriendMessage.self, from: Data(json.utf8))
+        XCTAssertEqual(message.attachments.first?.height, 20)
+        XCTAssertFalse(message.pending)
+        XCTAssertNotEqual(message.date, .distantPast)
+        let event = FriendEvent(json: #"{"type":"message.recalled","conversation_id":"dm_1","message_id":"m1"}"#)
+        XCTAssertEqual(event?.messageId, "m1")
+        XCTAssertNil(try FriendsAPI.decoder.decode(FriendPerson?.self, from: Data("null".utf8)))
+    }
+}

@@ -20,7 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
@@ -41,6 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -75,8 +82,14 @@ fun Composer(
     modifier: Modifier = Modifier,
     allowPhotos: Boolean = true,
     enabled: Boolean = true,
+    /** Friend chats: an emoji panel that takes the keyboard's place; the button swaps between them. */
+    emojiOpen: Boolean = false,
+    onEmojiOpenChange: ((Boolean) -> Unit)? = null,
 ) {
     val palette = LocalPalette.current
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     var attachMenu by remember { mutableStateOf(false) }
     // Text set from outside (a suggestion, a dictation, an @mention) puts the caret at the end.
     var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
@@ -169,8 +182,35 @@ fun Composer(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     maxLines = 6,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp)
+                        .focusRequester(focus)
+                        // Typing again closes the emoji panel.
+                        .onFocusChanged { if (it.isFocused) onEmojiOpenChange?.invoke(false) },
                 )
+            }
+            if (onEmojiOpenChange != null) {
+                IconButton(
+                    enabled = enabled,
+                    onClick = {
+                        if (emojiOpen) {
+                            onEmojiOpenChange(false)
+                            focus.requestFocus()
+                            keyboard?.show()
+                        } else {
+                            focusManager.clearFocus()
+                            keyboard?.hide()
+                            onEmojiOpenChange(true)
+                        }
+                    },
+                ) {
+                    Icon(
+                        if (emojiOpen) Icons.Rounded.Keyboard else Icons.Outlined.EmojiEmotions,
+                        contentDescription = stringResource(if (emojiOpen) R.string.friends_keyboard else R.string.friends_emoji),
+                        tint = if (emojiOpen) palette.accent else palette.text,
+                    )
+                }
             }
             val haptics = rememberHaptics()
             val hasContent = text.isNotBlank() || images.isNotEmpty()

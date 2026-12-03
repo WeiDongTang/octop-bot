@@ -2,6 +2,7 @@ package io.github.alisonxx.octopbot.ui.common
 
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.outlined.ViewSidebar
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
@@ -68,16 +69,30 @@ fun BackButton(onClick: () -> Unit) {
 /** Opens the Bot drawer from a conversation's title bar; null where there is no drawer (a pushed screen). */
 val LocalOpenDrawer = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** True while friend messages or requests wait in the drawer: the drawer button shows a red dot. */
+val LocalDrawerBadge = compositionLocalOf { false }
+
 /** The title-bar button that slides the Bot drawer in, like the web app's sidebar button. */
 @Composable
 fun DrawerButton(onClick: () -> Unit) {
     IconButton(onClick = onClick) {
-        Icon(
-            Icons.Outlined.ViewSidebar,
-            contentDescription = stringResource(R.string.home_bots),
-            // The Material symbol has its panel on the right; the drawer opens from the left.
-            modifier = Modifier.graphicsLayer(scaleX = -1f),
-        )
+        Box {
+            Icon(
+                Icons.Outlined.ViewSidebar,
+                contentDescription = stringResource(R.string.home_bots),
+                // The Material symbol has its panel on the right; the drawer opens from the left.
+                modifier = Modifier.graphicsLayer(scaleX = -1f),
+            )
+            if (LocalDrawerBadge.current) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF3B30)),
+                )
+            }
+        }
     }
 }
 

@@ -108,6 +108,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
     val bots: StateFlow<List<BotProfile>> = _bots
     private val _groups = MutableStateFlow<List<GroupSummary>>(emptyList())
     val groups: StateFlow<List<GroupSummary>> = _groups
+    /** Lynxce friends and friend chats (server mode, when the account has a Lynxce session). */
+    val friends = FriendsStore(viewModelScope)
     private val _replying = MutableStateFlow<Set<String>>(emptySet())
     /** Bots with a reply streaming right now (their directory character works). */
     val replying: StateFlow<Set<String>> = _replying
@@ -144,8 +146,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
             refreshBalance()
             if (shouldPollBots(_bots.value)) refreshDirectory()
             server?.let { viewModelScope.launch { app.healthSync.appActive(it) } }
+            friends.setForeground(true)
         }
-        if (event == Lifecycle.Event.ON_STOP) { pollJob?.cancel(); pollJob = null }
+        if (event == Lifecycle.Event.ON_STOP) {
+            pollJob?.cancel()
+            pollJob = null
+            friends.setForeground(false)
+        }
     }
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing
@@ -344,6 +351,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         _lastBotId.value = store.lastBot()
         _session.value = SessionState.Ready(backend)
         if (backend is ServerBackend) viewModelScope.launch { app.healthSync.appActive(backend) }
+        friends.attach(backend as? ServerBackend, ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         refreshAccountPhoto()
         recoverLegacyHistory()
         (backend as? CreditAccount)?.let { account ->
@@ -391,6 +399,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         voiceInput.cancel()
         detachChats()
         clearWallet()
+        friends.attach(null, false)
         // Leaving phone-only use keeps its keys and chats for next time.
         if (backend is DeviceBackend) app.phoneModels.phoneOnly = false
         // Octop Bot cloud is a Lynxce sign-in, not a server the user typed: it goes back to the sign-in screen.
@@ -770,6 +779,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         app.notifier.updateChannel()
         refreshDirectory()
     }
+
+    /** A failure as one localized sentence, for errors shown in place rather than in the snackbar. */
+    fun describeError(error: Throwable): String = resources.describe(error)
 
     /** Show a one-off message in the snackbar. */
     fun notice(message: String) {
