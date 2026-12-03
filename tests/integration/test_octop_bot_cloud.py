@@ -15,6 +15,7 @@ from octop.infra.agents.providers.lynxce import GATEWAY_URL, CloudAccountModel, 
 from octop.infra.auth import lynxce_cloud as cloud
 from octop.infra.cloud.bot_cloud import accounts
 from octop.infra.cloud.bot_cloud import files as cloud_files
+from octop.infra.errors import ErrorCode, OctopError
 from tests.support.app import octop_client
 
 CODE_LOGIN = "/api/auth/lynxce/code-login"
@@ -573,7 +574,9 @@ async def test_screen_tickets_are_owner_only_and_single_use(
     }.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(computers, "_manager", None)
-    monkeypatch.setattr(computers.ComputerManager, "ensure_running", lambda self, a, u: "ins-1")
+    monkeypatch.setattr(
+        computers.ComputerManager, "ensure_running", lambda self, a, u, **_: "ins-1"
+    )
     async with octop_client(tmp_octop_home) as (client, srv):
         alice = await _sign_in(client, "13800000008")
         bob = await _sign_in(client, "13800000009")
@@ -990,11 +993,16 @@ async def test_only_the_bots_work_or_its_screen_start_a_cloud_computer(
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(computers, "_manager", None)
     started: list[str] = []
-    monkeypatch.setattr(
-        computers.ComputerManager,
-        "ensure_running",
-        lambda self, agent_id, user_id, seed=None: started.append(agent_id) or "ins-1",
-    )
+
+    def ensure_running(
+        self: Any, agent_id: str, user_id: int, seed: Any = None, *, create: bool = True
+    ) -> str:
+        if not create and not self.record(agent_id, user_id).instance_id:
+            raise OctopError.localized(ErrorCode.BOT_COMPUTER_NOT_CREATED)
+        started.append(agent_id)
+        return "ins-1"
+
+    monkeypatch.setattr(computers.ComputerManager, "ensure_running", ensure_running)
     # The object store, as a local folder per Bot.
     monkeypatch.setattr(
         cloud_files.FileStoreConfig, "from_env", classmethod(lambda cls, env=None: object())
@@ -1059,6 +1067,11 @@ async def test_only_the_bots_work_or_its_screen_start_a_cloud_computer(
         assert shot.status_code == 409
         assert shot.json()["error"]["code"] == "BOT_COMPUTER_OFF"
         assert started == []
+        # Opening the screen of a Bot that has no computer yet does not set one up.
+        fresh = await client.post(f"/api/octop-bot/computers/{aid}/screen", headers=auth)
+        assert fresh.status_code == 409
+        assert fresh.json()["error"]["code"] == "BOT_COMPUTER_NOT_CREATED"
+        assert started == []
         # A deliverable the store lacks: not found, unless a paused computer may still hold it
         # (made before deliverables were mirrored); starting the computer brings it back.
         old = {"path": "/generated/old.md"}
@@ -1074,10 +1087,17 @@ async def test_only_the_bots_work_or_its_screen_start_a_cloud_computer(
         assert kept.json()["error"]["code"] == "BOT_COMPUTER_OFF"
         assert started == []
 
-        # The user opening its screen starts it.
+        # The user opening the screen of the computer it already has resumes it.
         screen = await client.post(f"/api/octop-bot/computers/{aid}/screen", headers=auth)
         assert screen.status_code == 200, screen.text
         assert started == [aid]
+        # And the user asking for a new computer sets one up.
+        manager._services.settings_repo.delete(manager._key(aid))
+        made = await client.post(
+            f"/api/octop-bot/computers/{aid}/screen", params={"create": "true"}, headers=auth
+        )
+        assert made.status_code == 200, made.text
+        assert started == [aid, aid]
 
 
 async def test_tenant_config_allowlist(
@@ -2144,7 +2164,7 @@ async def test_signed_in_screen_renewal_keeps_its_original_deadline(
     manager = Manager()
     starts: list[tuple[str, int]] = []
     monkeypatch.setattr(
-        manager, "ensure_running", lambda a, u: starts.append((a, u)), raising=False
+        manager, "ensure_running", lambda a, u, **_: starts.append((a, u)), raising=False
     )
     monkeypatch.setattr(manager, "read_clipboard", lambda a, u: "联调样例", raising=False)
     monkeypatch.setattr(bot_computers, "computer_manager", lambda services: manager)
@@ -2208,7 +2228,7 @@ async def test_scoped_desktop_screen_renewal_keeps_its_original_deadline(
     manager = Manager()
     starts: list[tuple[str, int]] = []
     monkeypatch.setattr(
-        manager, "ensure_running", lambda a, u: starts.append((a, u)), raising=False
+        manager, "ensure_running", lambda a, u, **_: starts.append((a, u)), raising=False
     )
     monkeypatch.setattr(manager, "read_clipboard", lambda a, u: "联调样例", raising=False)
     monkeypatch.setattr(bot_computers, "computer_manager", lambda services: manager)

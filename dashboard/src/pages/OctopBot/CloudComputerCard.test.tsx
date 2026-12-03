@@ -133,4 +133,28 @@ describe("Octop Bot cloud computer card", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("cloudComputer.hint")).toBeInTheDocument();
   });
+
+  it("sets up a computer the Bot does not have only from its own button", async () => {
+    const none = {
+      state: "none" as const,
+      spec: "standard",
+      running_since: null,
+      paid_until: null,
+      takeover: false,
+    };
+    vi.spyOn(botCloudComputerApi, "status").mockResolvedValue(none);
+    const open = vi.spyOn(botCloudComputerApi, "openScreen").mockResolvedValue({
+      ws_path: "/api/octop-bot/computers/bot-1/screen/ws?ticket=t1",
+      expires_in: 60,
+      session: "s1",
+    });
+    render(<CloudComputerCard botId="bot-1" />);
+    expect(
+      screen.queryByRole("button", { name: "cloudComputer.view" }),
+    ).toBeNull();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "cloudComputer.create" }),
+    );
+    expect(open).toHaveBeenCalledWith("bot-1", { create: true });
+  });
 });

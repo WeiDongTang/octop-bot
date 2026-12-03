@@ -425,17 +425,32 @@ fun CloudScreenDialog(state: CloudFloatState, botName: String) {
     var attempt by remember { mutableIntStateOf(0) }
     var working by remember { mutableStateOf(false) }
     var controlError by remember { mutableStateOf<String?>(null) }
+    // The user asked to set up the computer this Bot did not have yet.
+    var creating by remember { mutableStateOf(false) }
+    val notCreated = !creating && url == null && state.status?.state == ComputerStatus.State.None
     val takenOver = state.status?.takeover == true
     // Starts or resumes the computer when it is off; shows "starting…" meanwhile and a retry on failure.
     LaunchedEffect(url) { url?.let { state.server.keepScreenBound(it, state.botId) } }
     LaunchedEffect(attempt) {
+        // Opening the screen alone never sets up a computer the Bot does not have yet.
+        if (notCreated) return@LaunchedEffect
         error = null
-        runCatching { state.server.screenUrl(state.botId, control = takenOver) }
+        runCatching { state.server.screenUrl(state.botId, control = takenOver, create = creating) }
             .onSuccess {
                 url = it
                 state.refresh()
             }
-            .onFailure { if (it !is CancellationException) error = resources.describe(it) else throw it }
+            .onFailure {
+                when {
+                    it is CancellationException -> throw it
+                    // The status was stale: the computer is gone, so offer to set one up.
+                    (it as? ApiException)?.code == ApiException.COMPUTER_NOT_CREATED -> {
+                        creating = false
+                        state.refresh()
+                    }
+                    else -> error = resources.describe(it)
+                }
+            }
     }
     Dialog(
         onDismissRequest = { state.expanded = false },
@@ -451,7 +466,7 @@ fun CloudScreenDialog(state: CloudFloatState, botName: String) {
                 }
                 Column(Modifier.weight(1f)) {
                     Text(state.window ?: botName, style = MaterialTheme.typography.titleSmall, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val subtitle = if (url == null && error == null && !state.running) R.string.computer_starting_short else state.activityText
+                    val subtitle = if (url == null && error == null && !state.running && !notCreated) R.string.computer_starting_short else state.activityText
                     Text(stringResource(subtitle), style = MaterialTheme.typography.labelSmall, color = palette.secondary, maxLines = 1)
                 }
                 Spacer(Modifier.width(8.dp))
@@ -498,12 +513,28 @@ fun CloudScreenDialog(state: CloudFloatState, botName: String) {
                         Spacer(Modifier.height(12.dp))
                         Button(onClick = { attempt++ }) { Text(stringResource(R.string.chat_retry)) }
                     }
+                    notCreated -> Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            stringResource(R.string.computer_not_created),
+                            color = Color.White.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Button(
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                            onClick = {
+                                creating = true
+                                attempt++
+                            },
+                        ) { Text(stringResource(R.string.computer_create)) }
+                    }
                     else -> Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
                         if (!state.running) {
                             Spacer(Modifier.height(14.dp))
                             Text(
-                                stringResource(R.string.computer_starting),
+                                stringResource(if (creating) R.string.computer_preparing else R.string.computer_starting),
                                 color = Color.White.copy(alpha = 0.8f),
                                 style = MaterialTheme.typography.bodyMedium,
                                 textAlign = TextAlign.Center,

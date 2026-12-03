@@ -42,6 +42,8 @@ class ApiException(val kind: Kind, val status: Int, message: String? = null, val
         fun isCreditsRequired(code: String?): Boolean = code in setOf(CREDITS_REQUIRED, COMPUTER_CREDITS_REQUIRED, COMPUTER_PAUSED_NO_CREDITS)
         /** Octop Bot cloud: the account's daily Lynxce cap is used up (HTTP 429). */
         const val DAILY_LIMIT = "BOT_LYNXCE_DAILY_LIMIT"
+        /** Octop Bot cloud: the Bot has no cloud computer yet; only an explicit request sets one up (HTTP 409). */
+        const val COMPUTER_NOT_CREATED = "BOT_COMPUTER_NOT_CREATED"
         /** Octop Bot cloud: the file is on the Bot's cloud computer, which is off (HTTP 409). */
         const val COMPUTER_OFF = "BOT_COMPUTER_OFF"
         /** Octop Bot cloud: every cloud computer slot is taken (HTTP 503). */

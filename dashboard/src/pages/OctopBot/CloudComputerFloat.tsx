@@ -22,7 +22,7 @@ import {
   type CloudComputerGlance,
   type CloudComputerStatus,
 } from "../../api/modules/botCloudComputer";
-import { apiErrorMessage } from "../../utils/apiError";
+import { apiErrorMessage, parseApiError } from "../../utils/apiError";
 import CloudComputerScreen from "./CloudComputerScreen";
 import styles from "./cloudComputerFloat.module.less";
 
@@ -197,6 +197,9 @@ export default function CloudComputerFloat({
   const [starting, setStarting] = useState(false);
   // Why the computer did not start (shown on the pill), translated when rendered.
   const [startError, setStartError] = useState<unknown>(null);
+  // The Bot has no computer yet: say so, and set one up only when the user asks.
+  const [notCreated, setNotCreated] = useState(false);
+  const [create, setCreate] = useState(false);
   const startingRef = useRef(false);
   useEffect(() => {
     startingRef.current = starting;
@@ -235,10 +238,10 @@ export default function CloudComputerFloat({
         nowMs: Date.now(),
         closed,
         pinned,
-        starting,
+        starting: starting || notCreated,
       }),
     );
-  }, [status, pillOnly, closed, pinned, starting]);
+  }, [status, pillOnly, closed, pinned, starting, notCreated]);
 
   const close = useCallback(() => {
     setClosed(true);
@@ -278,7 +281,9 @@ export default function CloudComputerFloat({
       setPinned(true);
       // The computer icon opens the screen, starting the computer if it is off.
       setStartError(null);
-      setStarting(status?.state !== "running");
+      setCreate(false);
+      setNotCreated(status?.state === "none");
+      setStarting(status?.state !== "running" && status?.state !== "none");
       setMode("window");
     };
     bus.addEventListener("toggle", onToggle);
@@ -318,11 +323,11 @@ export default function CloudComputerFloat({
   useEffect(() => {
     setScreen(null);
     if (live !== "expanded") setHandoffTicket(null);
-    if (!live) return;
+    if (!live || notCreated) return;
     let current = true;
     const opening = suppliedTicket
       ? Promise.resolve(suppliedTicket)
-      : botCloudComputerApi.openScreen(botId);
+      : botCloudComputerApi.openScreen(botId, { create });
     opening.then(
       (ticket) => {
         if (!current) return;
@@ -341,6 +346,11 @@ export default function CloudComputerFloat({
       (err) => {
         if (!current) return;
         setScreen(null);
+        if (parseApiError(err)?.code === "BOT_COMPUTER_NOT_CREATED") {
+          setStarting(false);
+          setNotCreated(true);
+          return;
+        }
         if (startingRef.current) {
           // It did not start (no free computer, out of credits, ...): say why on the pill.
           setStartError(err ?? new Error());
@@ -352,7 +362,7 @@ export default function CloudComputerFloat({
     return () => {
       current = false;
     };
-  }, [botId, live, suppliedTicket]);
+  }, [botId, live, suppliedTicket, notCreated, create]);
 
   const collapse = () => {
     setPillOnly(true);
@@ -363,8 +373,21 @@ export default function CloudComputerFloat({
     setPillOnly(false);
     writeStored(`pillOnly.${botId}`, false);
     setStartError(null);
-    setStarting(status?.state !== "running");
+    setCreate(false);
+    setNotCreated(status?.state === "none");
+    setStarting(status?.state !== "running" && status?.state !== "none");
     setMode("window");
+  };
+  const setUp = () => {
+    setStartError(null);
+    setCreate(true);
+    setNotCreated(false);
+    setStarting(true);
+  };
+  const retry = () => {
+    open();
+    // A computer the user asked to set up: try setting it up again.
+    if (create) setUp();
   };
   const viewOnly = viewOnlyScreen(screen?.session);
   const takeover = async (active: boolean) => {
@@ -464,7 +487,7 @@ export default function CloudComputerFloat({
           </span>
         </button>
         {startError ? (
-          <button type="button" className={styles.pillRetry} onClick={open}>
+          <button type="button" className={styles.pillRetry} onClick={retry}>
             {t("cloudComputer.float.retry")}
           </button>
         ) : null}
@@ -550,10 +573,26 @@ export default function CloudComputerFloat({
                 session={screen.session}
               />
             )}
-            {starting && !screen ? (
+            {notCreated && !screen ? (
+              <div
+                className={`${styles.starting} ${styles.notCreated}`}
+                role="status"
+              >
+                <span>{t("cloudComputer.notCreated")}</span>
+                <Button size="small" type="primary" onClick={setUp}>
+                  {t("cloudComputer.create")}
+                </Button>
+              </div>
+            ) : starting && !screen ? (
               <div className={styles.starting} role="status">
                 <Spin size="small" />
-                <span>{t("cloudComputer.float.starting")}</span>
+                <span>
+                  {t(
+                    create
+                      ? "cloudComputer.preparing"
+                      : "cloudComputer.float.starting",
+                  )}
+                </span>
               </div>
             ) : (
               <button

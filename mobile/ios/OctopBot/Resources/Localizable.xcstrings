@@ -5283,13 +5283,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not started"
+            "value": "Not set up"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未开机"
+            "value": "未开通"
           }
         }
       }
@@ -5630,18 +5630,66 @@
         }
       }
     },
-    "computer.footer": {
+    "computer.create": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It starts when the Bot needs it or when you tap View screen, and pauses after 10 idle minutes. Running time is charged by the minute in Lynxce credits; files stay while it's paused."
+            "value": "Set up cloud computer"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bot 需要用电脑、或者你点「查看画面」时开机，空闲 10 分钟自动暂停。运行时按分钟扣灵策积分，暂停后文件保留。"
+            "value": "开通云电脑"
+          }
+        }
+      }
+    },
+    "computer.notCreated": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Bot has no cloud computer yet. One is set up automatically the first time the Bot needs it. To sign in to a site or install something first, set it up now (running time is charged by the minute in Lynxce credits)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个 Bot 还没有云电脑。它第一次需要用电脑时会自动开通；想先登录网站或装软件，也可以现在开通（开机后按分钟扣灵策积分）。"
+          }
+        }
+      }
+    },
+    "computer.preparing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing the cloud computer… The first time takes a minute or two."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备云电脑…第一次大约需要一两分钟。"
+          }
+        }
+      }
+    },
+    "computer.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is set up the first time the Bot needs it, or when you tap Set up. It pauses after 10 idle minutes. Running time is charged by the minute in Lynxce credits; files stay while it's paused."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot 第一次需要用电脑、或者你点「开通云电脑」时才开通，空闲 10 分钟自动暂停。运行时按分钟扣灵策积分，暂停后文件保留。"
           }
         }
       }

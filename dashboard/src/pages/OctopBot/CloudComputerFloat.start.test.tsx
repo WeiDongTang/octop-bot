@@ -105,7 +105,7 @@ describe("opening the cloud computer from its icon", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "cloudComputer.float.starting",
     );
-    expect(api.openScreen).toHaveBeenCalledWith("writer");
+    expect(api.openScreen).toHaveBeenCalledWith("writer", { create: false });
     api.status.mockResolvedValue({ ...off, state: "running" });
     await act(async () => ready({ ws_path: "/ws", session: "s" }));
     expect(await screen.findByText("live screen")).toBeInTheDocument();
@@ -125,7 +125,57 @@ describe("opening the cloud computer from its icon", () => {
     expect(api.openScreen).toHaveBeenCalledTimes(2);
   });
 
-  it("stops showing that it is starting when no computer is free", async () => {
+  it("sets up a computer only when the user asks, then says it is preparing", async () => {
+    api.status.mockResolvedValue({ ...off, state: "none" });
+    let ready: (ticket: { ws_path: string; session: string }) => void = () =>
+      undefined;
+    api.openScreen.mockReturnValue(
+      new Promise((resolve) => {
+        ready = resolve as typeof ready;
+      }) as never,
+    );
+    render(<CloudComputerFloat botId="writer" botName="Writer" />);
+    await act(async () => undefined);
+    act(() => toggleCloudFloat("writer"));
+    // Opening the float of a Bot with no computer explains, and sets nothing up.
+    expect(
+      await screen.findByText("cloudComputer.notCreated"),
+    ).toBeInTheDocument();
+    await act(async () => undefined);
+    expect(api.openScreen).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "cloudComputer.create" }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "cloudComputer.preparing",
+    );
+    expect(api.openScreen).toHaveBeenCalledWith("writer", { create: true });
+    api.status.mockResolvedValue({ ...off, state: "running" });
+    await act(async () => ready({ ws_path: "/ws", session: "s" }));
+    expect(await screen.findByText("live screen")).toBeInTheDocument();
+  });
+
+  it("explains instead of starting when the server has no computer for the Bot", async () => {
+    // The status still said paused (stale), but the computer is gone.
+    api.openScreen.mockRejectedValue(
+      new ApiResponseError(
+        409,
+        { code: "BOT_COMPUTER_NOT_CREATED", message: "No computer yet" },
+        null,
+      ),
+    );
+    render(<CloudComputerFloat botId="writer" botName="Writer" />);
+    await act(async () => undefined);
+    act(() => toggleCloudFloat("writer"));
+    expect(
+      await screen.findByText("cloudComputer.notCreated"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("cloudComputer.float.starting"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("stops showing that it is preparing when no computer is free", async () => {
     api.status.mockResolvedValue({ ...off, state: "none" });
     api.openScreen.mockRejectedValue(
       new ApiResponseError(
@@ -137,15 +187,19 @@ describe("opening the cloud computer from its icon", () => {
     render(<CloudComputerFloat botId="writer" botName="Writer" />);
     await act(async () => undefined);
     act(() => toggleCloudFloat("writer"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "cloudComputer.create" }),
+    );
     expect(
       await screen.findByText("No cloud computer is free"),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText("cloudComputer.float.starting"),
+      screen.queryByText("cloudComputer.preparing"),
     ).not.toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "cloudComputer.float.retry" }),
     );
     expect(api.openScreen).toHaveBeenCalledTimes(2);
+    expect(api.openScreen).toHaveBeenLastCalledWith("writer", { create: true });
   });
 });

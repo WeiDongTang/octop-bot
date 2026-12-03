@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, Protocol
 
 import websockets
-from fastapi import APIRouter, Depends, Header, Request, Response, WebSocket
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, WebSocket
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from websockets.typing import Subprotocol
@@ -194,6 +194,9 @@ async def open_screen(
     server: Annotated[OctopServer, Depends(get_server)],
     response: Response,
     transport: Annotated[str, Header(alias="X-Octop-Screen-Transport")] = "",
+    create: Annotated[
+        bool, Query(description="Set up a cloud computer if this Bot has none yet.")
+    ] = False,
 ) -> DesktopScreenTicket:
     login_token = extract_raw_token(authorization=request.headers.get("Authorization"))
     if not login_token:
@@ -204,7 +207,13 @@ async def open_screen(
     requested = transport == "header"
     headers = {"X-Octop-Screen-Transport": "header"} if requested else {}
     body = (
-        await remote._request("POST", path, headers=headers, timeout=STARTUP_TIMEOUT + 60)
+        await remote._request(
+            "POST",
+            path,
+            headers=headers,
+            params={"create": "true"} if create else None,
+            timeout=STARTUP_TIMEOUT + 60,
+        )
     ).json()
     upstream = body.get("ws_path")
     if not isinstance(upstream, str) or not re.fullmatch(

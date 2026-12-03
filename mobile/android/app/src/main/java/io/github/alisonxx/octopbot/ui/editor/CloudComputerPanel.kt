@@ -51,7 +51,7 @@ fun CloudComputerPanel(server: ServerBackend, botId: String) {
             .onFailure { failed = true }
     }
     val label = when {
-        starting -> stringResource(R.string.computer_starting)
+        starting -> stringResource(if (status?.state == ComputerStatus.State.None) R.string.computer_preparing else R.string.computer_starting)
         failed -> stringResource(R.string.computer_unavailable)
         status == null -> "…"
         else -> when (status!!.state) {
@@ -85,7 +85,9 @@ fun CloudComputerPanel(server: ServerBackend, botId: String) {
                         // Opening the screen starts or resumes the computer, which can take a minute or more.
                         starting = status?.state != ComputerStatus.State.Running
                         scope.launch {
-                            runCatching { server.screenUrl(botId, control = status?.takeover == true) }
+                            // Only this button sets up a computer the Bot does not have yet.
+                            val create = status?.state == ComputerStatus.State.None
+                            runCatching { server.screenUrl(botId, control = status?.takeover == true, create = create) }
                                 .onSuccess { url -> context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
                                 .onFailure { screenError = resources.describe(it) }
                             runCatching { server.computerStatus(botId) }.onSuccess { status = it }
@@ -93,7 +95,7 @@ fun CloudComputerPanel(server: ServerBackend, botId: String) {
                             busy = false
                         }
                     },
-                ) { Text(stringResource(R.string.computer_view)) }
+                ) { Text(stringResource(if (status?.state == ComputerStatus.State.None) R.string.computer_create else R.string.computer_view)) }
                 TextButton(
                     enabled = !busy,
                     onClick = {

@@ -289,13 +289,16 @@
     <string name="file_save_failed">无法保存这个文件。</string>
     <string name="computer_header">云电脑</string>
     <string name="computer_title">这个 Bot 的电脑</string>
-    <string name="computer_state_none">未开机</string>
+    <string name="computer_state_none">未开通</string>
     <string name="computer_state_running">运行中</string>
     <string name="computer_state_paused">已暂停</string>
     <string name="computer_pause">立即暂停</string>
     <string name="computer_unavailable">暂不可用</string>
-    <string name="computer_footer">Bot 需要用电脑、或者你点「查看画面」时开机，空闲 10 分钟自动暂停。运行时按分钟扣灵策积分，暂停后文件保留。</string>
+    <string name="computer_footer">Bot 第一次需要用电脑、或者你点「开通云电脑」时才开通，空闲 10 分钟自动暂停。运行时按分钟扣灵策积分，暂停后文件保留。</string>
     <string name="computer_view">查看画面</string>
+    <string name="computer_create">开通云电脑</string>
+    <string name="computer_preparing">正在准备云电脑…第一次大约需要一两分钟。</string>
+    <string name="computer_not_created">这个 Bot 还没有云电脑。它第一次需要用电脑时会自动开通；想先登录网站或装软件，也可以现在开通（开机后按分钟扣灵策积分）。</string>
     <string name="computer_take_over">接管</string>
     <string name="computer_hand_back">交还</string>
     <!-- 设备连接器（mobile/PROTOCOL.md §C） -->

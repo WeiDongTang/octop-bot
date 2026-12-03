@@ -129,9 +129,13 @@ export const botCloudComputerApi = {
   /** Never starts the computer; 404 while it is off. */
   glance: (id: string) =>
     computerRequest<CloudComputerGlance>(endpoint(id) + "/glance"),
-  openScreen: async (id: string) => {
+  /**
+   * Starts or resumes the computer. A Bot with no computer yet answers
+   * BOT_COMPUTER_NOT_CREATED unless `create` says the user asked for one.
+   */
+  openScreen: async (id: string, { create = false } = {}) => {
     const ticket = await computerRequest<ScreenTicket>(
-      endpoint(id) + "/screen",
+      endpoint(id) + "/screen" + (create ? "?create=true" : ""),
       {
         method: "POST",
         headers: { "X-Octop-Screen-Transport": "header" },
