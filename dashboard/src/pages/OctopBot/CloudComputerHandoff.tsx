@@ -28,7 +28,10 @@ export default function CloudComputerHandoff({ botId }: { botId: string }) {
     setBusy(true);
     setError("");
     try {
-      const ticket = await botCloudComputerApi.openScreen(botId);
+      // The Bot asked for it, so it needs the computer: set one up if it has none yet.
+      const ticket = await botCloudComputerApi.openScreen(botId, {
+        create: true,
+      });
       const status = viewOnlyScreen(ticket.session)
         ? null
         : await botCloudComputerApi.takeover(botId, true);

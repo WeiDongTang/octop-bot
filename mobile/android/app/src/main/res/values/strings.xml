@@ -308,13 +308,16 @@
     <string name="file_save_failed">Couldn\'t save this file.</string>
     <string name="computer_header">Cloud computer</string>
     <string name="computer_title">This Bot\'s computer</string>
-    <string name="computer_state_none">Not started</string>
+    <string name="computer_state_none">Not set up</string>
     <string name="computer_state_running">Running</string>
     <string name="computer_state_paused">Paused</string>
     <string name="computer_pause">Pause now</string>
     <string name="computer_unavailable">Unavailable</string>
-    <string name="computer_footer">It starts when the Bot needs it or when you tap View screen, and pauses after 10 idle minutes. Running time is charged by the minute in Lynxce credits; files stay while it\'s paused.</string>
+    <string name="computer_footer">It is set up the first time the Bot needs it, or when you tap Set up. It pauses after 10 idle minutes. Running time is charged by the minute in Lynxce credits; files stay while it\'s paused.</string>
     <string name="computer_view">View screen</string>
+    <string name="computer_create">Set up cloud computer</string>
+    <string name="computer_preparing">Preparing the cloud computer… The first time takes a minute or two.</string>
+    <string name="computer_not_created">This Bot has no cloud computer yet. One is set up automatically the first time the Bot needs it. To sign in to a site or install something first, set it up now (running time is charged by the minute in Lynxce credits).</string>
     <string name="computer_take_over">Take over</string>
     <string name="computer_hand_back">Hand back</string>
     <!-- Device connectors (mobile/PROTOCOL.md §C) -->

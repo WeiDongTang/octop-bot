@@ -57,7 +57,10 @@ export default function CloudComputerCard({ botId }: { botId: string }) {
   const openScreen = async () => {
     setBusy(true);
     try {
-      const ticket = await botCloudComputerApi.openScreen(botId);
+      // Only this explicit button sets up a computer the Bot does not have yet.
+      const ticket = await botCloudComputerApi.openScreen(botId, {
+        create: status?.state === "none",
+      });
       setSession(ticket.session);
       setScreen(ticket.ws_path);
       setStatus(await botCloudComputerApi.status(botId));
@@ -92,6 +95,8 @@ export default function CloudComputerCard({ botId }: { botId: string }) {
         <strong>
           {error
             ? t("cloudComputer.unavailable")
+            : busy && status?.state === "none"
+            ? t("cloudComputer.preparing")
             : status
             ? t(`cloudComputer.state.${status.state}`)
             : "…"}
@@ -124,7 +129,11 @@ export default function CloudComputerCard({ botId }: { botId: string }) {
       <Space size={6}>
         {status && (
           <Button size="small" loading={busy} onClick={() => void openScreen()}>
-            {t("cloudComputer.view")}
+            {t(
+              status.state === "none"
+                ? "cloudComputer.create"
+                : "cloudComputer.view",
+            )}
           </Button>
         )}
         {status?.state === "running" && !status.takeover && (

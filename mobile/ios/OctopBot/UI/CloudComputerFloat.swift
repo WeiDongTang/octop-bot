@@ -364,6 +364,11 @@ struct CloudScreenCover: View {
     @State private var error: String?
     @State private var busy = false
     @State private var controlError: String?
+    /// The user asked to set up the computer this Bot did not have yet.
+    @State private var creating = false
+
+    /// The Bot has no computer yet: explain, and set one up only when the user asks.
+    private var notCreated: Bool { !creating && url == nil && float.status?.state == ServerBackend.ComputerStatus.State.none }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -375,7 +380,7 @@ struct CloudScreenCover: View {
                 .accessibilityIdentifier("cloudScreenMinimise")
                 VStack(alignment: .leading, spacing: 0) {
                     Text(float.window?.isEmpty == false ? float.window! : bot.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(url == nil && error == nil && !float.running ? "computer.startingShort" : float.activityText).font(.caption2).foregroundStyle(Palette.secondary).lineLimit(1)
+                    Text(url == nil && error == nil && !float.running && !notCreated ? "computer.startingShort" : float.activityText).font(.caption2).foregroundStyle(Palette.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Button {
@@ -395,7 +400,7 @@ struct CloudScreenCover: View {
             if let error, url != nil {
                 VStack {
                     Text(verbatim: error).font(.footnote)
-                    Button("common.retry") { Task { await load(control: float.status?.takeover == true) } }
+                    Button("common.retry") { Task { await load(control: float.status?.takeover == true, create: creating) } }
                 }.padding(.horizontal)
             }
             if let controlError {
@@ -409,10 +414,22 @@ struct CloudScreenCover: View {
                 } else if let error {
                     VStack(spacing: 12) {
                         Text(error).multilineTextAlignment(.center).foregroundStyle(.white)
-                        Button("common.retry") { Task { await load(control: float.status?.takeover == true) } }
+                        Button("common.retry") { Task { await load(control: float.status?.takeover == true, create: creating) } }
                             .buttonStyle(.bordered)
                             .tint(.white)
                             .accessibilityIdentifier("cloudScreenRetry")
+                    }
+                    .padding(32)
+                } else if notCreated {
+                    VStack(spacing: 14) {
+                        Text("computer.notCreated").multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.85))
+                        Button("computer.create") {
+                            creating = true
+                            Task { await load(control: false, create: true) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(bot.accent)
+                        .accessibilityIdentifier("cloudScreenCreate")
                     }
                     .padding(32)
                 } else {
@@ -420,7 +437,8 @@ struct CloudScreenCover: View {
                     VStack(spacing: 14) {
                         ProgressView().tint(.white)
                         if !float.running {
-                            Text("computer.starting").multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.8))
+                            Text(creating ? "computer.preparing" : "computer.starting")
+                                .multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.8))
                         }
                     }
                     .padding(32)
@@ -428,15 +446,24 @@ struct CloudScreenCover: View {
             }
         }
         .background(Palette.background.ignoresSafeArea())
-        .task { await load(control: float.status?.takeover == true) }
+        .task {
+            // Opening the screen alone never sets up a computer the Bot does not have yet.
+            if float.status?.state != ServerBackend.ComputerStatus.State.none {
+                await load(control: float.status?.takeover == true)
+            }
+        }
     }
 
-    private func load(control: Bool) async {
+    private func load(control: Bool, create: Bool = false) async {
         error = nil
         do {
-            url = try await float.server.screenURL(float.botId, control: control)
+            url = try await float.server.screenURL(float.botId, control: control, create: create)
             await float.refresh()
         } catch is CancellationError {
+        } catch let failure as APIError where failure.code == "BOT_COMPUTER_NOT_CREATED" {
+            // The status was stale: the computer is gone, so offer to set one up.
+            creating = false
+            await float.refresh()
         } catch {
             self.error = error.localizedDescription
         }

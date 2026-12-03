@@ -433,6 +433,16 @@ async def test_screen_clipboard_is_bound_to_one_open_connection(desktop, monkeyp
         assert (await api.get(base + "/clipboard", headers=headers)).status_code == 404
 
 
+async def test_only_an_explicit_request_sets_up_the_cloud_computer(desktop):
+    async with client(desktop) as api:
+        await api.put(TARGET, json={"target": "cloud"})
+        await api.post(COMPUTER + "/screen")
+        await api.post(COMPUTER + "/screen", params={"create": "true"})
+    first, second = (r for r in desktop.calls if r.url.path.endswith("/screen"))
+    assert "create" not in first.url.params
+    assert second.url.params["create"] == "true"
+
+
 async def test_deleting_while_signed_out_keeps_cleanup_for_original_account(desktop):
     async with client(desktop) as api:
         await api.put(TARGET, json={"target": "cloud"})

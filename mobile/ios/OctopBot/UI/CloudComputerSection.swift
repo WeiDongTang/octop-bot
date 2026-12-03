@@ -17,7 +17,8 @@ struct CloudComputerSection: View {
                 if starting {
                     HStack(spacing: 6) {
                         ProgressView()
-                        Text("computer.starting").foregroundStyle(Palette.secondary).lineLimit(2)
+                        Text(status?.state == ServerBackend.ComputerStatus.State.none ? "computer.preparing" : "computer.starting")
+                            .foregroundStyle(Palette.secondary).lineLimit(2)
                     }
                 } else if let status {
                     Text(status.label).foregroundStyle(status.state == .running ? .green : Palette.secondary)
@@ -39,7 +40,9 @@ struct CloudComputerSection: View {
                 Button {
                     Task { await openScreen() }
                 } label: {
-                    Label("computer.view", systemImage: "display")
+                    // Only this button sets up a computer the Bot does not have yet.
+                    Label(status?.state == ServerBackend.ComputerStatus.State.none ? "computer.create" : "computer.view",
+                          systemImage: "display")
                 }
                 .disabled(busy)
                 .accessibilityIdentifier("computerView")
@@ -87,7 +90,8 @@ struct CloudComputerSection: View {
             starting = false
         }
         do {
-            let url = try await server.screenURL(botId, control: status?.takeover == true)
+            let url = try await server.screenURL(
+                botId, control: status?.takeover == true, create: status?.state == ServerBackend.ComputerStatus.State.none)
             FileOpener.present(UIHostingController(rootView: EditorComputerScreen(server: server, botId: botId, url: url)))
         } catch {
             screenError = error.localizedDescription
@@ -193,9 +197,11 @@ extension ServerBackend {
     /// The server's screen page for this computer, with a one-time ticket and the screen session
     /// that lets the page type Chinese and sync the clipboard while the user has taken over.
     /// Starts or resumes the computer and waits until its desktop is up: a cold start can take minutes, and
-    /// the server stops waiting after 300 s (it still answers then).
-    func screenURL(_ agentId: String, control: Bool) async throws -> URL {
-        let body = try await json(.post, computerPath(agentId) + "/screen", timeout: 360) as? [String: Any]
+    /// the server stops waiting after 300 s (it still answers then). A Bot with no computer yet gets
+    /// `BOT_COMPUTER_NOT_CREATED` unless `create` says the user asked for one.
+    func screenURL(_ agentId: String, control: Bool, create: Bool = false) async throws -> URL {
+        let path = computerPath(agentId) + "/screen" + (create ? "?create=true" : "")
+        let body = try await json(.post, path, timeout: 360) as? [String: Any]
         guard let wsPath = body?["ws_path"] as? String, let ticket = URLComponents(string: wsPath)?
             .queryItems?.first(where: { $0.name == "ticket" })?.value
         else { throw APIError(kind: .server, status: 502, message: nil) }

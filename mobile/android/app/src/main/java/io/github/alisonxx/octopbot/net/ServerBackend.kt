@@ -335,10 +335,12 @@ class ServerBackend(
 
     /**
      * The screen page for a Bot's computer, with a fresh one-time ticket. Starts or resumes the computer and
-     * waits until its desktop is up (a cold start can take minutes; the server gives up after 300 s).
+     * waits until its desktop is up (a cold start can take minutes; the server gives up after 300 s). A Bot with
+     * no computer yet gets [ApiException.COMPUTER_NOT_CREATED] unless [create] says the user asked for one.
      */
-    suspend fun screenUrl(botId: String, control: Boolean): String {
-        val ticket = json("POST", "/api/octop-bot/computers/" + segment(botId) + "/screen", http = client.withReadTimeout(SCREEN_SECONDS)).asObject()
+    suspend fun screenUrl(botId: String, control: Boolean, create: Boolean = false): String {
+        val path = "/api/octop-bot/computers/" + segment(botId) + "/screen" + if (create) "?create=true" else ""
+        val ticket = json("POST", path, http = client.withReadTimeout(SCREEN_SECONDS)).asObject()
         val wsPath = ticket?.str("ws_path")
         return wsPath?.let { ServerProtocol.screenPage(baseUrl, botId, it, ticket?.str("session"), control) }
             ?: throw ApiException.badResponse()
