@@ -131,6 +131,21 @@ def _ensure_bot_group_calls_schema(db: DatabasePool) -> None:
     _ensure_column(db, "bot_group_turns", "paused", "TEXT")
 
 
+def _ensure_push_schema(db: DatabasePool) -> None:
+    """v33: phone push tokens and the notification outbox. Idempotent.
+
+    Runs on every start at v33 or later, so a database a later migration moved past 33
+    (another branch merged first) still gets these tables.
+    """
+    if not _table_exists(db, "users"):
+        return
+    path = next(p for version, p in _discover(db.dialect) if version == 33)
+    ddl = path.read_text(encoding="utf-8").split("UPDATE _schema_version", 1)[0]
+    with db.transaction() as conn:
+        for statement in _split_pg_sql(ddl):
+            conn.execute(statement)
+
+
 _AGENT_PROFILE_COLUMNS = (
     "color",
     "icon_name",
@@ -2895,6 +2910,8 @@ def run_migrations(db: DatabasePool) -> None:
                 conn.execute(statement)
     if _current_version(db) >= 30:
         _ensure_bot_group_calls_schema(db)
+    if _current_version(db) >= 33:
+        _ensure_push_schema(db)
     if _current_version(db) >= 29 and not all(
         _table_exists(db, name) for name in ("bot_handoffs", "bot_handoff_deadlines")
     ):

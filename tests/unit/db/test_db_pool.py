@@ -869,3 +869,20 @@ def test_session_version_migration_is_idempotent(tmp_path: Path) -> None:
         version = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
     assert "session_version" in columns
     assert version == 33
+
+
+def test_push_tables_are_repaired_when_a_later_version_skipped_033(tmp_path: Path) -> None:
+    """A database a later migration moved past 33 still gets the v33 push tables."""
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    with pool.connect() as conn:
+        conn.execute("DROP TABLE push_devices")
+        conn.execute("DROP TABLE user_notifications")
+        conn.execute("UPDATE _schema_version SET version = 34")
+    run_migrations(pool)
+    with pool.connect() as conn:
+        names = {
+            r["name"]
+            for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+    assert {"push_devices", "user_notifications"}.issubset(names)
