@@ -7,7 +7,11 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { octopBotApi, type GroupMessage } from "../../api/modules/octopBot";
+import {
+  groupPeopleApi,
+  octopBotApi,
+  type GroupMessage,
+} from "../../api/modules/octopBot";
 import GroupRoom from "./GroupRoom";
 
 const sample: GroupMessage = {
@@ -40,6 +44,10 @@ vi.mock("../../api/modules/octopBot", () => ({
     stopRoom: vi.fn(),
     decideRevision: vi.fn(),
     saveGoal: vi.fn(),
+  },
+  groupPeopleApi: {
+    members: vi.fn(),
+    reportMessage: vi.fn(),
   },
 }));
 
@@ -91,6 +99,8 @@ describe("Octop Bot group timeline", () => {
     vi.mocked(octopBotApi.messages).mockResolvedValue([sample]);
     vi.mocked(octopBotApi.goal).mockResolvedValue(null);
     vi.mocked(octopBotApi.drafts).mockResolvedValue([]);
+    // Older servers: no members endpoint, the room shows my Bots only.
+    vi.mocked(groupPeopleApi.members).mockRejectedValue(new Error("404"));
   });
   it("shows live text while the Goal and timeline requests are still pending", async () => {
     const pending = deferred<never>();
@@ -703,5 +713,162 @@ describe("Octop Bot group timeline", () => {
     });
     await screen.findByText("shot.png");
     expect(octopBotApi.upload).toHaveBeenCalledWith("paste-and-chips", file);
+  });
+});
+
+describe("Octop Bot group with friends", () => {
+  const look = { shape: "orb", color: "blue", source: "character" as const };
+  const roster = {
+    people: [
+      {
+        lynxce_id: "me",
+        display_name: "Alex",
+        avatar_url: "",
+        role: "owner" as const,
+        state: "active" as const,
+        is_me: true,
+      },
+      {
+        lynxce_id: "lin",
+        display_name: "Lin",
+        avatar_url: "",
+        role: "member" as const,
+        state: "active" as const,
+        is_me: false,
+      },
+    ],
+    bots: [
+      {
+        agent_id: "chief",
+        name: "Chief",
+        description: "",
+        avatar: look,
+        owner_id: "me",
+        mine: true,
+        accepts_guests: true,
+      },
+      {
+        agent_id: "lins-bot",
+        name: "Researcher",
+        description: "",
+        avatar: look,
+        owner_id: "lin",
+        mine: false,
+        accepts_guests: true,
+      },
+      {
+        agent_id: "closed-bot",
+        name: "Vault",
+        description: "",
+        avatar: look,
+        owner_id: "lin",
+        mine: false,
+        accepts_guests: false,
+      },
+    ],
+    allow_member_invite: true,
+    can_invite: true,
+  };
+  function sharedRoom() {
+    return render(
+      <MemoryRouter>
+        <GroupRoom
+          title="Trip"
+          group={{
+            group_id: "trip",
+            name: "Trip",
+            admin_id: "",
+            member_ids: ["chief", "lins-bot", "closed-bot"],
+            reply_mode: "mention_only",
+            is_owner: true,
+            collaborative: true,
+          }}
+          bots={[
+            {
+              agent_id: "chief",
+              name: "Chief",
+              is_main: true,
+              is_private: false,
+            } as never,
+          ]}
+        />
+      </MemoryRouter>,
+    );
+  }
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(octopBotApi.goal).mockResolvedValue(null);
+    vi.mocked(octopBotApi.drafts).mockResolvedValue([]);
+    vi.mocked(groupPeopleApi.members).mockResolvedValue(roster);
+    vi.mocked(octopBotApi.messages).mockResolvedValue([
+      {
+        message_id: "m0",
+        role: "event",
+        event: "people",
+        agent_id: null,
+        text: "Alex added Lin",
+        created_at: 1,
+        request_id: "",
+      },
+      {
+        message_id: "m1",
+        role: "user",
+        agent_id: null,
+        sender_id: "lin",
+        from_me: false,
+        text: "Hi all",
+        created_at: 2,
+        request_id: "r1",
+      },
+      {
+        message_id: "m2",
+        role: "user",
+        agent_id: null,
+        sender_id: "me",
+        from_me: true,
+        text: "@Researcher find hotels",
+        created_at: 3,
+        request_id: "r2",
+      },
+      {
+        message_id: "m3",
+        role: "assistant",
+        agent_id: "lins-bot",
+        text: "Three hotels",
+        created_at: 4,
+        request_id: "r2",
+      },
+    ]);
+  });
+  it("puts people's messages on the left and marks a guest Bot reply", async () => {
+    sharedRoom();
+    expect(await screen.findByText("Alex added Lin")).toBeVisible();
+    expect(
+      (await screen.findByText("Hi all")).closest("article"),
+    ).toHaveAttribute("data-role", "person");
+    expect(screen.getByText("Lin")).toBeVisible();
+    expect(
+      screen.getByText("@Researcher find hotels").closest("article"),
+    ).toHaveAttribute("data-role", "user");
+    const reply = screen.getByText("Three hotels").closest("article")!;
+    await waitFor(() =>
+      expect(reply).toHaveTextContent("botGroupPeople.botOf"),
+    );
+    expect(reply).toHaveTextContent("botGroupPeople.guest");
+  });
+  it("@-mentions people and Bots separately", async () => {
+    vi.mocked(octopBotApi.send).mockResolvedValue([]);
+    sharedRoom();
+    await screen.findByText("Hi all");
+    await waitFor(() => expect(groupPeopleApi.members).toHaveBeenCalled());
+    await screen.findByText("botGroupPeople.botOf");
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "@Lin @Researcher compare prices" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "octopBot.send" }));
+    await waitFor(() => expect(octopBotApi.send).toHaveBeenCalled());
+    const call = vi.mocked(octopBotApi.send).mock.calls[0];
+    expect(call[2]).toEqual(["lins-bot"]);
+    expect(call[5]).toEqual(["lin"]);
   });
 });

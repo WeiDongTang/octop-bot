@@ -207,10 +207,13 @@ class GroupCard(BaseModel):
     name: str
     admin_id: str
     member_ids: list[str]
-    reply_mode: Literal["admin_first", "all_members"]
+    reply_mode: Literal["admin_first", "all_members", "mention_only"]
     max_hops: int = Field(
         default=8, description="Member turns hand-offs may start per owner message."
     )
+    is_owner: bool = Field(default=True, description="I own this group (else I joined it).")
+    collaborative: bool = Field(default=False, description="Friends are in this group.")
+    allow_member_invite: bool = True
 
 
 class Workspace(Layout):

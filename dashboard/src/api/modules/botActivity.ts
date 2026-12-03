@@ -14,11 +14,16 @@ export interface GroupActivityMessage {
   agent_id: string | null;
   text: string;
   created_at: number;
+  /** For role "user": Lynxce id of the person who wrote it. */
+  sender_id?: string | null;
+  from_me?: boolean;
 }
 
 export interface GroupActivityItem {
   group_id: string;
   unread_count: number;
+  /** Unread messages that @-mention me. */
+  mention_count?: number;
   last_message: GroupActivityMessage | null;
 }
 

@@ -13,7 +13,7 @@ from octop_gateway.models import InboundMessage, MessageEvent
 from pydantic import BaseModel
 
 from octop.i18n import tr
-from octop.infra.bot_groups.service import Message, group_row
+from octop.infra.bot_groups.service import Message, owned_row
 from octop.infra.bot_groups.turns import continue_turn, send_message
 from octop.infra.db.repos.channels import ChannelRow
 from octop.infra.db.services import SharedServices
@@ -53,7 +53,7 @@ def binding_key(owner: int, channel_id: str, session_key: str) -> str:
 
 
 def im_sessions(services: SharedServices, owner: int, group_id: str) -> list[ImSession]:
-    group_row(services, owner, group_id)
+    owned_row(services, owner, group_id)
     links = services.settings_repo.with_prefix(f"bot-room-im:{owner}:")
     sessions = []
     for row in services.repos.bot_group_repo.im_sessions(owner):

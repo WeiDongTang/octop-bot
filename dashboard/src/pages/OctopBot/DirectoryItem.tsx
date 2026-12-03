@@ -6,6 +6,7 @@ import type { BotGroup, WorkspaceBot } from "../../api/modules/octopBot";
 import { BotCharacter, GroupCharacter, type BotMotion } from "./BotCharacter";
 import type { DirectoryMenuEvents } from "./useDirectoryContextMenu";
 import directory from "./directory.module.less";
+import groupStyles from "./GroupRoom.module.less";
 import sectionStyles from "./sections.module.less";
 import styles from "./index.module.less";
 
@@ -33,6 +34,7 @@ export const DirectoryItem = memo(function DirectoryItem({
   disabled,
   unread,
   waiting = false,
+  mentioned = false,
   subtitle,
   motion,
   members,
@@ -57,6 +59,8 @@ export const DirectoryItem = memo(function DirectoryItem({
   unread: number;
   /** A question, approval or takeover from this Bot waits for me. */
   waiting?: boolean;
+  /** Someone @-mentioned me in this group and I have not read it. */
+  mentioned?: boolean;
   subtitle: string;
   motion: BotMotion;
   members?: WorkspaceBot[];
@@ -129,7 +133,11 @@ export const DirectoryItem = memo(function DirectoryItem({
               ? [
                   {
                     key: "deleteGroup",
-                    label: t("octopBot.deleteGroup"),
+                    label: t(
+                      item.group.is_owner === false
+                        ? "botGroupPeople.leave"
+                        : "octopBot.deleteGroup",
+                    ),
                     danger: true,
                   },
                 ]
@@ -196,7 +204,14 @@ export const DirectoryItem = memo(function DirectoryItem({
         {standalone ? (
           <span className={directory.contactText}>
             <strong>{item.name}</strong>
-            <small>{subtitle}</small>
+            <small>
+              {mentioned && (
+                <em className={groupStyles.mentionMe}>
+                  {t("botGroupPeople.mentionedMe")}
+                </em>
+              )}
+              {subtitle}
+            </small>
           </span>
         ) : (
           <span>{item.name}</span>

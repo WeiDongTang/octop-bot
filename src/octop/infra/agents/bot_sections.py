@@ -61,7 +61,7 @@ def _available_keys(services: SharedServices, owner: int, *, include_private: bo
         if row.agent_id != chief
         and row.kind != "team"
         and (include_private or not is_private_bot(row))
-    } | {f"group:{row['group_id']}" for row in services.repos.bot_group_repo.list_by_owner(owner)}
+    } | {f"group:{row['group_id']}" for row in services.repos.bot_group_repo.list_visible(owner)}
 
 
 def _change(

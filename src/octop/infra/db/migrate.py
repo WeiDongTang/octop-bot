@@ -131,6 +131,21 @@ def _ensure_bot_group_calls_schema(db: DatabasePool) -> None:
     _ensure_column(db, "bot_group_turns", "paused", "TEXT")
 
 
+def _ensure_bot_group_people_schema(db: DatabasePool) -> None:
+    """v34: people in Bot groups, who spoke and who started a turn. Idempotent."""
+    if not _table_exists(db, "bot_groups"):
+        return
+    path = next(p for version, p in _discover(db.dialect) if version == 34)
+    ddl = path.read_text(encoding="utf-8").split("ALTER TABLE", 1)[0]
+    with db.transaction() as conn:
+        for statement in _split_pg_sql(ddl):
+            conn.execute(statement)
+    _ensure_column(db, "bot_group_messages", "sender_user_id", "INTEGER")
+    _ensure_column(db, "bot_group_messages", "mentioned_user_ids", "TEXT")
+    _ensure_column(db, "bot_group_turns", "initiator_user_id", "INTEGER")
+    _ensure_column(db, "bot_groups", "allow_member_invite", "INTEGER NOT NULL DEFAULT 1")
+
+
 _AGENT_PROFILE_COLUMNS = (
     "color",
     "icon_name",
@@ -2452,6 +2467,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
+    if version == 34:
+        _ensure_bot_group_people_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
     if version == 2:
         if _table_exists(db, "cron_jobs"):
             _ensure_column(
@@ -2895,6 +2915,8 @@ def run_migrations(db: DatabasePool) -> None:
                 conn.execute(statement)
     if _current_version(db) >= 30:
         _ensure_bot_group_calls_schema(db)
+    if _current_version(db) >= 34:
+        _ensure_bot_group_people_schema(db)
     if _current_version(db) >= 29 and not all(
         _table_exists(db, name) for name in ("bot_handoffs", "bot_handoff_deadlines")
     ):

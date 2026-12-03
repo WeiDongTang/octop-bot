@@ -291,4 +291,53 @@ describe("Octop Bot creation dialogs", () => {
     finish({ title: "Launch" } as never);
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
   });
+  it("creates a group with a friend that answers only when @-mentioned", async () => {
+    const create = vi.spyOn(octopBotApi, "createGroup").mockResolvedValue({
+      group_id: "G3",
+      name: "Trip",
+      admin_id: "MAIN",
+      member_ids: ["MAIN"],
+      reply_mode: "mention_only",
+    });
+    render(
+      <GroupForm
+        chiefId="MAIN"
+        bots={[
+          { agent_id: "MAIN", name: "Chief", is_main: true, is_private: false },
+        ]}
+        friends={[
+          {
+            user_id: "lin",
+            display_name: "Lin",
+            avatar_url: "",
+            same_org: false,
+            relation: "friend",
+            blocked: false,
+            remark: "",
+            source: "",
+            created_at: "",
+          },
+        ]}
+        onClose={() => {}}
+        onSaved={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "octopBot.name" }), {
+      target: { value: "Trip" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Lin/ }));
+    expect(
+      await screen.findByText("botGroupPeople.botsSeeAll"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "common.create" }));
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledExactlyOnceWith({
+        name: "Trip",
+        admin_id: "MAIN",
+        member_ids: ["MAIN"],
+        reply_mode: "mention_only",
+        people: ["lin"],
+      }),
+    );
+  });
 });

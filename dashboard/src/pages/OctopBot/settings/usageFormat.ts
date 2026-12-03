@@ -33,7 +33,11 @@ function keyDate(key: string): Date {
   return new Date(Date.UTC(y, m - 1, d));
 }
 
-function format(date: Date, language: string, options: Intl.DateTimeFormatOptions) {
+function format(
+  date: Date,
+  language: string,
+  options: Intl.DateTimeFormatOptions,
+) {
   return new Intl.DateTimeFormat(locale(language), {
     timeZone: "UTC",
     ...options,
@@ -82,7 +86,10 @@ export function prefersReducedMotion(): boolean {
 }
 
 /** Eases a number from its last value to ``target`` (instant with reduced motion). */
-export function useCountUp(target: number | null, duration = 520): number | null {
+export function useCountUp(
+  target: number | null,
+  duration = 520,
+): number | null {
   const [shown, setShown] = useState(target);
   const from = useRef(target ?? 0);
   useEffect(() => {

@@ -2289,25 +2289,37 @@ class AgentManager:
         if thread is None or getattr(thread, "channel_type", None) != "octop_bot_group":
             return None
         group_id = thread.session_key.rsplit(":", 1)[-1]
+        # The thread belongs to whoever called the Bot: they must still be in the room, and so
+        # must the Bot and the person who brought it.
         group = self._repos.bot_group_repo.get(group_id, thread.user_id)
         from octop.infra.agents.bot_workspace import is_private_bot
 
         member = self.get_row(agent_id)
+        services = SharedServices(self._paths, self._config, self._repos)
         if (
             group is None
             or thread.agent_id != agent_id
             or member is None
-            or member.user_id != thread.user_id
             or is_private_bot(member)
             or member.is_shared
             or agent_id not in json.loads(group["member_ids"])
+            or member.user_id is None
+            or self._repos.bot_group_repo.get(group_id, member.user_id) is None
         ):
             raise OctopError(ErrorCode.FORBIDDEN, "bot is not in this room")
+        guest = member.user_id != thread.user_id
+        if guest:
+            from octop.infra.bot_groups.people import accepts_guests
+            from octop.infra.desktop import bot_cloud_enabled
+
+            # Someone else's Bot works for a caller only on the cloud, billed to the caller.
+            if not bot_cloud_enabled() or not accepts_guests(services, agent_id):
+                raise OctopError.localized(ErrorCode.BOT_GROUP_BOT_CLOSED)
         if request is not None:
             if str(request.get("user")) != str(thread.user_id):
                 raise OctopError.localized(ErrorCode.FORBIDDEN)
             peers = []
-            for key in json.loads(group["member_ids"]):
+            for key in [] if guest else json.loads(group["member_ids"]):
                 peer = self.get_row(key)
                 if (
                     key != agent_id
@@ -2324,9 +2336,15 @@ class AgentManager:
                 "peer_invoke_mode": "sync",
                 "octop_bot_browser": True,
             }
-        return room_root(
-            SharedServices(self._paths, self._config, self._repos), thread.user_id, group_id
-        )
+        return room_root(services, thread.user_id, group_id)
+
+    def _is_room_guest(self, agent_id: str, thread_id: str) -> bool:
+        """A Bot group turn on someone else's Bot (the thread belongs to the caller)."""
+        thread = self._repos.thread_repo.get(thread_id) if thread_id else None
+        if thread is None or getattr(thread, "channel_type", None) != "octop_bot_group":
+            return False
+        row = self.get_row(agent_id)
+        return row is None or row.user_id != thread.user_id
 
     def _account_services(self) -> SharedServices:
         from octop.infra.db.services import SharedServices
@@ -2373,6 +2391,10 @@ class AgentManager:
         ):
             return None
         selected = account_selection(self._account_services(), thread.user_id)
+        guest = self._is_room_guest(agent_id, thread_id)
+        if guest and selected is None:
+            # A guest turn runs only on the caller's own Lynxce account, never the Bot owner's.
+            raise OctopError.localized(ErrorCode.BOT_CLOUD_SESSION_REQUIRED)
         if selected is not None:
             row = self.get_row(agent_id)
             # IM turns carry the sender's platform id, not an Octop user; ownership of the
@@ -2380,7 +2402,8 @@ class AgentManager:
             check_request = not cloud or thread.channel_type in {"dashboard", "octop_bot_group"}
             if (
                 row is None
-                or row.user_id != selected.user_id
+                or (row.user_id != selected.user_id and not guest)
+                or thread.user_id != selected.user_id
                 or thread.agent_id != agent_id
                 or (
                     check_request
@@ -2430,7 +2453,12 @@ class AgentManager:
             if agent is not None:
                 self._room_agents.pop(cache_key)
                 await agent.aclose()
-            config = await asyncio.to_thread(self._build_harness_config, row, room_workspace=room)
+            guest = room is not None and await asyncio.to_thread(
+                self._is_room_guest, agent_id, thread_id
+            )
+            config = await asyncio.to_thread(
+                self._build_harness_config, row, room_workspace=room, guest=guest
+            )
             assert self._harness_manager is not None
             factory = self._harness_manager.shared_factory
             if account is not None:
@@ -5019,9 +5047,17 @@ class AgentManager:
         return built
 
     def _build_harness_config(
-        self, row: AgentRow, *, room_workspace: Path | None = None
+        self, row: AgentRow, *, room_workspace: Path | None = None, guest: bool = False
     ) -> HarnessAgentConfig:
-        """Convert an AgentRow into a HarnessAgentConfig."""
+        """Convert an AgentRow into a HarnessAgentConfig.
+
+        ``guest``: a Bot group turn someone other than the Bot's owner started. The Bot keeps
+        its persona and skills and works on the group's files, without anything of its
+        owner's: no connectors (MCP), computers, browser, schedules, knowledge, plugins or
+        media billed to the owner. :class:`RoomGuestGuard` holds the remaining tools to a list.
+        """
+        if guest and room_workspace is None:
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
         if row.kind == "shadow":
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {row.agent_id!r} not found")
         from octop_harness.middleware.bootstrap import bootstrap_marker_exists  # noqa: PLC0415
@@ -5124,7 +5160,7 @@ class AgentManager:
         team_host = is_team_agent(row)
 
         cron_tools: list[Any] | None = None
-        if not team_host and self._cron_manager is not None:
+        if not team_host and not guest and self._cron_manager is not None:
             from octop.infra.cron.tools import build_cronjob_tools  # noqa: PLC0415
 
             cron_tools = build_cronjob_tools(self._cron_manager)
@@ -5135,11 +5171,11 @@ class AgentManager:
         )
 
         knowledge_tools: list[Any] = []
-        if not team_host:
+        if not team_host and not guest:
             knowledge_tools = build_knowledge_tools(KnowledgeToolServices(self))
 
         mobile_tools: list[Any] = []
-        if not team_host and self._config.capabilities.mobile.enabled:
+        if not team_host and not guest and self._config.capabilities.mobile.enabled:
             from octop.infra.control.mobile.tools import build_mobile_tools  # noqa: PLC0415
 
             def _mobile_workspace_for(agent_id: str) -> Any:
@@ -5172,7 +5208,7 @@ class AgentManager:
         agent_plugins_map = agent_plugins if isinstance(agent_plugins, dict) else {}
         effective_plugins = dict(global_plugins)
         plugin_tools: list[Any] = []
-        if not team_host:
+        if not team_host and not guest:
             for plugin in PluginRegistry().list_plugins():
                 if not agent_plugin_enabled(agent_plugins_map, plugin.manifest.id):
                     effective_plugins[plugin.manifest.id] = False
@@ -5394,7 +5430,7 @@ class AgentManager:
             from octop.infra.agents.middleware.bot_workspace import BotWorkspaceTools
             from octop.infra.bot_groups.tools import group_tools
 
-            computer_tools = self._cloud_computer_tools(row, room=True)
+            computer_tools = [] if guest else self._cloud_computer_tools(row, room=True)
             agent_middleware.append(
                 BotWorkspaceTools((), [*computer_tools, *group_tools(self._repos.bot_group_repo)])
             )
@@ -5411,7 +5447,7 @@ class AgentManager:
         # would bill them. Without them, a Lynxce credential (the tenant's own key, the desktop
         # app's Lynxce account, or the server's Lynxce API key) makes images and videos.
         cloud_tenant = self._cloud_tenant(row.user_id)
-        operator_media = None if cloud_tenant else self._media_generation.harness_config()
+        operator_media = None if cloud_tenant or guest else self._media_generation.harness_config()
         if operator_media is None:
             from octop.infra.agents.providers.lynxce import media_auth, media_source
             from octop.infra.agents.providers.lynxce_media import (
@@ -5420,7 +5456,7 @@ class AgentManager:
             )
 
             account_services = self._account_services()
-            if media_source(account_services, row.user_id) is not None:
+            if not guest and media_source(account_services, row.user_id) is not None:
                 owner = row.user_id
                 agent_middleware.append(
                     LynxceMediaTools(
@@ -5452,7 +5488,7 @@ class AgentManager:
             # Runners are an operator setting; cloud tenants get none.
             runners_dict = (
                 self._acp_settings.load_runners(acp_user_id)
-                if acp_user_id is not None and not self._cloud_tenant(acp_user_id)
+                if acp_user_id is not None and not guest and not self._cloud_tenant(acp_user_id)
                 else {}
             )
             acp_config = runtime_acp_config(runners_dict)
@@ -5469,7 +5505,11 @@ class AgentManager:
             memory = ()
 
         mcp_server_configs: dict[str, Any] = {}
-        if not team_host:
+        if guest:
+            from octop.infra.agents.middleware.room_guest import RoomGuestGuard
+
+            agent_middleware.append(RoomGuestGuard())
+        elif not team_host:
             uid = self._connector_uid_for(row)
             if uid is not None:
                 mcp_server_configs = build_mcp_server_configs_for_user(
@@ -5609,6 +5649,20 @@ class AgentManager:
                 self._tenant_tools_disabled(row.user_id, disabled)
             )
         applied = policy.apply_to_config(harness_cfg)
+        if room_workspace is not None:
+            from deepagents.middleware.filesystem import FilesystemPermission
+
+            # Every member Bot keeps its checkpoints under the room's ``.octop``; in a group
+            # with other people's Bots, no file tool may read another member's.
+            applied = replace(
+                applied,
+                permissions=[
+                    *(applied.permissions or []),
+                    FilesystemPermission(
+                        operations=["read", "write"], paths=["/.octop", "/.octop/**"], mode="deny"
+                    ),
+                ],
+            )
         applied = self._apply_team_host_config(applied, row)
         applied = self._merge_agently_write_interrupts(
             applied, self._connector_uid_for(row) if not team_host else None
