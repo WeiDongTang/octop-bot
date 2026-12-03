@@ -303,9 +303,12 @@ async def test_session_cap_and_renewal_claim(client) -> None:
 
 
 async def test_ticket_issue_rate_and_purpose(client) -> None:
+    from octop.api.common import stream_auth
     from octop.api.common.stream_auth import consume_ticket
     from octop.infra.errors import OctopError
 
+    # The per-user issue counter is process-wide; earlier tests on this worker may have used it.
+    stream_auth._issued.clear()
     c, srv, home = client
     await bootstrap_admin(c, home)
     token = await login(c)
