@@ -1291,7 +1291,6 @@ export default function OctopBotPage() {
       {standalone && !compactDirectory && (
         <div className={friendStyles.tabs}>
           <Segmented
-            size="small"
             value={directoryTab}
             onChange={(value) => setDirectoryTab(value as typeof directoryTab)}
             options={[

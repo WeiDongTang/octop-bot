@@ -130,7 +130,9 @@ Grok-style: dark-first, chat-first, one big character.
     Theirs on the left with the avatar, mine on the right in the accent bubble; images in the bubble (tap to
     view); system lines and "你撤回了一条消息 / {name} 撤回了一条消息" centred. "Show earlier messages" at the
     top loads 30 more. Long-press: copy; on my message within 2 minutes, unsend; on theirs, report.
-    Composer: photo button · field ("发消息给 {name}") · send. Sending shows the bubble at once ("发送中…") with
+    Composer: photo button · field ("发消息给 {name}") · emoji · send. The emoji button swaps the keyboard for a
+    panel of common emoji (the same list on iOS, Android and the web) with a delete key; the keyboard button,
+    tapping the field or tapping the messages closes it. Sending shows the bubble at once ("发送中…") with
     a fresh `client_message_id`; a failed send removes it and puts the text back. While on screen the chat is
     marked read up to its newest message.
   - *Profile* (main area): avatar, remark or name ("昵称：…" under a remark), how you met, then Message,

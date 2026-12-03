@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { App, Button, Image, Input, Spin } from "antd";
-import { ImagePlus, Menu, Send, UserRound } from "lucide-react";
+import { App, Button, Image, Input, Popover, Spin } from "antd";
+import type { TextAreaRef } from "antd/es/input/TextArea";
+import { ImagePlus, Menu, Send, Smile, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -13,6 +14,7 @@ import {
 import type { FriendsState } from "../../hooks/useFriends";
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 import { apiErrorMessage } from "../../utils/apiError";
+import { FRIEND_EMOJI } from "../../utils/friendDirectory";
 import { formatMessageTime } from "../../utils/formatMessageTime";
 import { FriendAvatar, friendName } from "./FriendsDirectory";
 import friendStyles from "./friends.module.less";
@@ -69,6 +71,8 @@ export default function FriendChatRoom({
   const [now, setNow] = useState(() => Date.now());
   const list = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const input = useRef<TextAreaRef>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const stick = useRef(true);
   const friend = state.friends.find((f) => f.user_id === friendId);
   const peer: PeerCard | null = chat?.peer ?? friend ?? null;
@@ -238,6 +242,18 @@ export default function FriendChatRoom({
     }
   };
 
+  /** Put an emoji where the caret is (or over the selection), keeping the caret after it. */
+  const insertEmoji = (emoji: string) => {
+    const area = input.current?.resizableTextArea?.textArea;
+    const start = area?.selectionStart ?? text.length;
+    const end = area?.selectionEnd ?? text.length;
+    setText((text.slice(0, start) + emoji + text.slice(end)).slice(0, 4000));
+    requestAnimationFrame(() => {
+      area?.focus();
+      area?.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
+  };
+
   const mineOf = useMemo(
     () => (row: Row) =>
       row.pending || (row.sender_kind === "user" && row.sender_id !== friendId),
@@ -381,7 +397,42 @@ export default function FriendChatRoom({
           disabled={!chatId}
           onClick={() => file.current?.click()}
         />
+        <Popover
+          open={emojiOpen}
+          onOpenChange={setEmojiOpen}
+          trigger="click"
+          placement="topLeft"
+          arrow={false}
+          content={
+            <div
+              className={friendStyles.emojiGrid}
+              role="listbox"
+              aria-label={t("botFriends.emoji")}
+            >
+              {FRIEND_EMOJI.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  role="option"
+                  aria-selected={false}
+                  onClick={() => insertEmoji(emoji)}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          }
+        >
+          <Button
+            type="text"
+            icon={<Smile size={18} />}
+            aria-label={t("botFriends.emoji")}
+            title={t("botFriends.emoji")}
+            disabled={!chatId}
+          />
+        </Popover>
         <Input.TextArea
+          ref={input}
           id="friend-chat-input"
           autoSize={{ minRows: 1, maxRows: 6 }}
           maxLength={4000}

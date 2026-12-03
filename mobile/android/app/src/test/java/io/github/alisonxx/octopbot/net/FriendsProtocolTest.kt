@@ -71,4 +71,13 @@ class FriendsProtocolTest {
         assertTrue(FriendsProtocol.isMine(merged.last(), "bob"))
         assertFalse(FriendsProtocol.isMine(merged.last().copy(senderId = "bob"), "bob"))
     }
+
+    @Test
+    fun deleteRemovesAWholeEmoji() {
+        assertEquals("hi", FriendsProtocol.dropLastCharacter("hi😂"))
+        assertEquals("", FriendsProtocol.dropLastCharacter("a"))
+        assertEquals("", FriendsProtocol.dropLastCharacter(""))
+        assertTrue(FriendsProtocol.EMOJI.size > 100)
+        assertTrue(FriendsProtocol.EMOJI.none { it.isBlank() })
+    }
 }

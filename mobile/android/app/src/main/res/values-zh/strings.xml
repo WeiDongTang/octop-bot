@@ -672,4 +672,7 @@
     <string name="friends_sending">发送中…</string>
     <string name="friends_recall">撤回</string>
     <string name="friends_input_placeholder">发消息给 %1$s</string>
+    <string name="friends_emoji">表情</string>
+    <string name="friends_keyboard">键盘</string>
+    <string name="friends_emoji_delete">删除</string>
 </resources>

@@ -91,6 +91,21 @@ sealed interface FriendEvent {
 /** Parsing and pure helpers for friends (PROTOCOL.md §F), kept free of I/O so they can be unit tested. */
 object FriendsProtocol {
     const val RECALL_WINDOW_MS = 2 * 60_000L
+    /** The friend chat's emoji panel; the same list on iOS, Android and the web. */
+    val EMOJI: List<String> = """
+        😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 😝 🤗 🤭 🤫 🤔 🤐 😐 😑 😶 😏 😒 🙄
+        😬 😌 😔 😪 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 😵 🤯 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😲 😳 🥺 😦 😨 😰 😥 😢 😭 😱
+        😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 💀 💩 🤡 👻 👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 👋 🙌
+        👏 🤝 🙏 💪 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 💯 💢 💥 💤 💦 🔥 ✨ 🎉 🎁 🎂 🌹 🌈 ☀️ 🌙 ⭐ ☕ 🍺 🍻 🍉 🐶 🐱 🐷 🐼
+    """.trim().split(Regex("\\s+"))
+
+    /** [text] without its last character as people see it (a whole emoji, not half of one). */
+    fun dropLastCharacter(text: String): String {
+        if (text.isEmpty()) return text
+        val it = java.text.BreakIterator.getCharacterInstance()
+        it.setText(text)
+        return text.substring(0, it.preceding(text.length).coerceAtLeast(0))
+    }
     val REPORT_REASONS = listOf("骚扰辱骂", "色情低俗", "诈骗广告", "暴力威胁", "其他违规")
 
     fun person(obj: JsonObject?): Person? {

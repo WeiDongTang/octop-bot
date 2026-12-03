@@ -691,4 +691,7 @@
     <string name="friends_sending">Sending…</string>
     <string name="friends_recall">Unsend</string>
     <string name="friends_input_placeholder">Message %1$s</string>
+    <string name="friends_emoji">Emoji</string>
+    <string name="friends_keyboard">Keyboard</string>
+    <string name="friends_emoji_delete">Delete</string>
 </resources>

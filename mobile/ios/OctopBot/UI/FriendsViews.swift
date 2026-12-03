@@ -333,6 +333,8 @@ struct FriendChatView: View {
     @State private var viewing: ImageGallery?
     @State private var reporting: FriendPerson?
     @FocusState private var focused: Bool
+    /// The emoji panel sits where the keyboard would, like the IM apps.
+    @State private var emojiOpen = false
     var onProfile: () -> Void
 
     init(store: FriendsStore, friendId: String, onProfile: @escaping () -> Void) {
@@ -344,8 +346,17 @@ struct FriendChatView: View {
         VStack(spacing: 0) {
             topBar
             messages
+                .simultaneousGesture(TapGesture().onEnded { if emojiOpen { withAnimation(.snappy) { emojiOpen = false } } })
             composer
+            if emojiOpen {
+                EmojiPanel(
+                    insert: { room.draft += $0 },
+                    delete: { if !room.draft.isEmpty { room.draft.removeLast() } }
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
+        .onChange(of: focused) { if focused && emojiOpen { withAnimation(.snappy) { emojiOpen = false } } }
         .background(Palette.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .friendToast($room.notice)
@@ -513,6 +524,22 @@ struct FriendChatView: View {
                 .padding(.vertical, 10)
                 .disabled(room.chat == nil)
                 .accessibilityIdentifier("friendComposer")
+            Button {
+                Haptics.tap()
+                if emojiOpen {
+                    withAnimation(.snappy) { emojiOpen = false }
+                    focused = true
+                } else {
+                    focused = false
+                    withAnimation(.snappy) { emojiOpen = true }
+                }
+            } label: {
+                Image(systemName: emojiOpen ? "keyboard" : "face.smiling").font(.title3).frame(width: 40, height: 44)
+            }
+            .foregroundStyle(emojiOpen ? Palette.brand : Palette.text)
+            .disabled(room.chat == nil)
+            .accessibilityLabel(Text(emojiOpen ? "friends.keyboard" : "friends.emoji"))
+            .accessibilityIdentifier("friendEmoji")
             let empty = room.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             Button {
                 Haptics.tap()
@@ -537,6 +564,41 @@ struct FriendChatView: View {
         )
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
+    }
+}
+
+/// Common emoji in a grid where the keyboard would be; the button in the corner deletes back.
+private struct EmojiPanel: View {
+    var insert: (String) -> Void
+    var delete: () -> Void
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 8), spacing: 4) {
+                ForEach(FriendsAPI.emoji, id: \.self) { emoji in
+                    Button { insert(emoji) } label: {
+                        Text(verbatim: emoji).font(.system(size: 28)).frame(maxWidth: .infinity, minHeight: 42)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 56)
+        }
+        .frame(height: 260)
+        .background(Palette.surface)
+        .overlay(alignment: .bottomTrailing) {
+            Button(action: delete) {
+                Image(systemName: "delete.left").font(.title3)
+                    .frame(width: 56, height: 40)
+                    .background(Palette.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .shadow(color: .black.opacity(0.08), radius: 4, y: 1)
+            }
+            .foregroundStyle(Palette.text)
+            .padding(12)
+            .accessibilityLabel(Text("friends.emojiDelete"))
+        }
     }
 }
 

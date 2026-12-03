@@ -122,6 +122,7 @@ fun FriendChatScreen(model: AppViewModel, friendId: String, onProfile: () -> Uni
     val images = remember { mutableStateListOf<ImageAttachment>() }
     var viewing by remember { mutableStateOf<String?>(null) }
     var reporting by remember { mutableStateOf(false) }
+    var emojiOpen by rememberSaveable(friendId) { mutableStateOf(false) }
     var composerHeight by remember { mutableStateOf(96.dp) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val list = rememberLazyListState()
@@ -204,7 +205,7 @@ fun FriendChatScreen(model: AppViewModel, friendId: String, onProfile: () -> Uni
                     reverseLayout = true,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = composerHeight + 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
-                    modifier = Modifier.weight(1f).fillMaxWidth().dismissKeyboardOnTapInside(),
+                    modifier = Modifier.weight(1f).fillMaxWidth().dismissKeyboardOnTapInside { emojiOpen = false },
                 ) {
                     itemsIndexed(rows.asReversed(), key = { _, row -> row.clientMessageId ?: row.id }) { index, row ->
                         Column {
@@ -277,7 +278,16 @@ fun FriendChatScreen(model: AppViewModel, friendId: String, onProfile: () -> Uni
                 onStop = {},
                 onDictate = dictation.toggle,
                 enabled = state.chatId != null,
+                emojiOpen = emojiOpen,
+                onEmojiOpenChange = { emojiOpen = it },
             )
+            if (emojiOpen) {
+                EmojiPanel(
+                    onInsert = { draft = (draft + it).take(4000) },
+                    onDelete = { draft = FriendsProtocol.dropLastCharacter(draft) },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
     }
     viewing?.let { ImageViewer(it) { viewing = null } }

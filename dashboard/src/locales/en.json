@@ -10045,6 +10045,7 @@
     "sending": "Sending…",
     "recall": "Unsend",
     "sendImage": "Send image",
+    "emoji": "Emoji",
     "inputPlaceholder": "Message {{name}}",
     "send": "Send"
   }

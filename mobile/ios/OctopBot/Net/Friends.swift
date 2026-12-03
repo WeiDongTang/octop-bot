@@ -146,6 +146,13 @@ struct FriendEvent {
 enum FriendsAPI {
     static let reasons = ["骚扰辱骂", "色情低俗", "诈骗广告", "暴力威胁", "其他违规"]
     static let recallWindow: TimeInterval = 120
+    /// The friend chat's emoji panel; the same list on iOS, Android and the web.
+    static let emoji: [String] = """
+    😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 😝 🤗 🤭 🤫 🤔 🤐 😐 😑 😶 😏 😒 🙄 \
+    😬 😌 😔 😪 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 😵 🤯 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😲 😳 🥺 😦 😨 😰 😥 😢 😭 😱 \
+    😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 💀 💩 🤡 👻 👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 👋 🙌 \
+    👏 🤝 🙏 💪 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 💯 💢 💥 💤 💦 🔥 ✨ 🎉 🎁 🎂 🌹 🌈 ☀️ 🌙 ⭐ ☕ 🍺 🍻 🍉 🐶 🐱 🐷 🐼
+    """.split(whereSeparator: \.isWhitespace).map(String.init)
 
     static let decoder: JSONDecoder = {
         let decoder = JSONDecoder()
