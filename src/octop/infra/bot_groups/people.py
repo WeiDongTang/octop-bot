@@ -277,11 +277,13 @@ async def add_people(
     if any(i not in known or known[i].blocked for i in wanted):
         raise OctopError.localized(ErrorCode.FRIEND_NOT_FRIENDS)
     repo = services.repos.bot_group_repo
-    present = {
-        p["lynxce_id"]
-        for p in await asyncio.to_thread(repo.people, group_id)
-        if p["state"] in {"active", "pending"}
-    }
+    rows = await asyncio.to_thread(repo.people, group_id)
+    present = {p["lynxce_id"] for p in rows if p["state"] in {"active", "pending"}}
+    if int(row["user_id"]) != user.id and any(
+        p["lynxce_id"] in wanted and p["state"] == "removed" for p in rows
+    ):
+        # Someone the owner removed comes back only when the owner adds them.
+        raise OctopError.localized(ErrorCode.BOT_GROUP_OWNER_ONLY)
     wanted = [i for i in wanted if i not in present]
     if not wanted:
         return []
@@ -366,7 +368,7 @@ def remove_person(
         or (bot := services.agent_repo.get(agent_id)) is None
         or bot.user_id != target["user_id"]
     ]
-    if repo.set_person_left(row["group_id"], lynxce_id, keep):
+    if repo.set_person_left(row["group_id"], lynxce_id, keep, removed=not leaving):
         _system(
             services,
             row["group_id"],

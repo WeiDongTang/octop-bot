@@ -300,6 +300,12 @@ async def test_adding_people_needs_my_friends_and_invites_the_ones_not_here(team
     assert after["reply_mode"] == "mention_only"
     states = {p.lynxce_id: p.state for p in members(s, team.alice.id, after).people}
     assert states == {"la": "active", "lb": "active", "new": "pending"}
+    # Someone the owner removed comes back only when the owner adds them.
+    remove_person(s, team.alice, group_row(s, team.alice.id, group.group_id), "new")
+    with pytest.raises(OctopError) as again:
+        await add_people(s, team.bob, group_row(s, team.bob.id, group.group_id), ["new"])
+    assert again.value.code == ErrorCode.BOT_GROUP_OWNER_ONLY
+    assert await add_people(s, team.alice, group_row(s, team.alice.id, group.group_id), ["new"])
     # Bob may not invite unless the owner allows it.
     update_group(s, team.alice.id, group.group_id, {"allow_member_invite": False})
     with pytest.raises(OctopError) as closed:
@@ -313,7 +319,7 @@ def test_guest_turns_get_no_owner_tools_and_bill_the_caller(team, monkeypatch):
     from deepagents.middleware.filesystem import FilesystemPermission
 
     from octop.infra import desktop
-    from octop.infra.agents.manager import AgentManager
+    from octop.infra.agents.manager import ROOM_SYSTEM_PATHS, AgentManager
     from octop.infra.agents.middleware.room_guest import RoomGuestGuard
 
     s, gid = team.services, team.group_id
@@ -323,10 +329,19 @@ def test_guest_turns_get_no_owner_tools_and_bill_the_caller(team, monkeypatch):
     cfg = manager._build_harness_config(row, room_workspace=root, guest=True)
     assert cfg.mcp_server_configs == {}
     assert any(isinstance(m, RoomGuestGuard) for m in cfg.middleware or [])
-    assert FilesystemPermission(
-        operations=["read", "write"], paths=["/.octop", "/.octop/**"], mode="deny"
-    ) in (cfg.permissions or [])
+    assert cfg.permissions[0] == FilesystemPermission(
+        operations=["read", "write"], paths=ROOM_SYSTEM_PATHS, mode="deny"
+    )
+    # Nothing anyone wrote at the shared root is loaded as this Bot's memory or rules.
+    assert cfg.memory == ()
+    from deepagents.middleware.filesystem import _check_fs_permission
+
+    for path in ["/.octop/members/b/.env", "/.octop/x/.cache/s.db", "/.octop/sessions.db"]:
+        for op in ("read", "write"):
+            assert _check_fs_permission(cfg.permissions, op, path) == "deny", path
+    assert _check_fs_permission(cfg.permissions, "read", "/notes.md") != "deny"
     owner_cfg = manager._build_harness_config(row, room_workspace=root)
+    assert owner_cfg.memory == () and owner_cfg.permissions[0] == cfg.permissions[0]
     assert not any(isinstance(m, RoomGuestGuard) for m in owner_cfg.middleware or [])
     with pytest.raises(OctopError):
         manager._build_harness_config(row, guest=True)

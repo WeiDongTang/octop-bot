@@ -104,7 +104,7 @@ class BotGroupRepo:
                 "ON CONFLICT(group_id,lynxce_id) DO UPDATE SET user_id=excluded.user_id,"
                 "display_name=excluded.display_name,avatar_url=excluded.avatar_url,"
                 "invited_by=excluded.invited_by,state=excluded.state,joined_at=excluded.joined_at "
-                "WHERE bot_group_people.state='left'",
+                "WHERE bot_group_people.state IN ('left','removed')",
                 (
                     group_id,
                     lynxce_id,
@@ -117,13 +117,16 @@ class BotGroupRepo:
                 ),
             )
 
-    def set_person_left(self, group_id: str, lynxce_id: str, member_ids: list[str]) -> bool:
-        """Mark a person gone and store the group's remaining Bots in one step."""
+    def set_person_left(
+        self, group_id: str, lynxce_id: str, member_ids: list[str], *, removed: bool = False
+    ) -> bool:
+        """Mark a person gone (``removed`` by the owner, else left) and store the group's
+        remaining Bots in one step."""
         with self._db.transaction() as conn:
             changed = conn.execute(
-                "UPDATE bot_group_people SET state='left' WHERE group_id=? AND lynxce_id=? "
+                "UPDATE bot_group_people SET state=? WHERE group_id=? AND lynxce_id=? "
                 "AND state IN ('active','pending')",
-                (group_id, lynxce_id),
+                ("removed" if removed else "left", group_id, lynxce_id),
             ).rowcount
             if changed:
                 conn.execute(

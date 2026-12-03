@@ -532,6 +532,10 @@ def _bind_custom_mcp_tools(
 # ---------------------------------------------------------------------------
 
 
+# A group room's ``.octop`` tree (member checkpoints, env files), dot-named entries included.
+ROOM_SYSTEM_PATHS = ["/.octop", "/.octop/**", "/.octop/**/.*", "/.octop/**/.*/**"]
+
+
 class AgentManager:
     """Process-wide singleton: owns harness HarnessAgentManager + all HarnessAgent instances.
 
@@ -5503,6 +5507,10 @@ class AgentManager:
         ):
             system_prompt = None
             memory = ()
+        if room_workspace is not None:
+            # The group's root is shared by everyone's Bots: AGENTS.md, MEMORY.md and the like
+            # there are anyone's writing, never this Bot's own memory or instructions.
+            memory = ()
 
         mcp_server_configs: dict[str, Any] = {}
         if guest:
@@ -5652,15 +5660,16 @@ class AgentManager:
         if room_workspace is not None:
             from deepagents.middleware.filesystem import FilesystemPermission
 
-            # Every member Bot keeps its checkpoints under the room's ``.octop``; in a group
-            # with other people's Bots, no file tool may read another member's.
+            # Every member Bot keeps its checkpoints and env file under the room's ``.octop``;
+            # in a group with other people's Bots, no file tool may touch another member's.
+            # First, so no broader allow rule wins; ``**`` alone skips dot-named entries.
             applied = replace(
                 applied,
                 permissions=[
-                    *(applied.permissions or []),
                     FilesystemPermission(
-                        operations=["read", "write"], paths=["/.octop", "/.octop/**"], mode="deny"
+                        operations=["read", "write"], paths=ROOM_SYSTEM_PATHS, mode="deny"
                     ),
+                    *(applied.permissions or []),
                 ],
             )
         applied = self._apply_team_host_config(applied, row)
