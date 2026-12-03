@@ -464,7 +464,7 @@ export default function BotClientSettings() {
                       </Button>
                     </div>
                   </div>
-                  <OctopImport />
+                  {edition === "desktop" && <OctopImport />}
                 </div>
               ) : section === "about" ? (
                 <BotAboutPanel />
@@ -878,6 +878,7 @@ export default function BotClientSettings() {
         onClose={() => setPaletteOpen(false)}
         sections={sections}
         tabs={tabsBySection}
+        desktop={edition === "desktop"}
         onOpen={({ section: next, tab: nextTab }) => open(next, nextTab)}
         onNavigate={openPath}
       />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Popconfirm } from "antd";
-import { Import } from "lucide-react";
+import { Import, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import {
@@ -11,6 +11,7 @@ import {
 import { apiErrorMessage } from "../../utils/apiError";
 import { getDesktopBridge, isBotWebClient } from "../../utils/desktopBridge";
 import settings from "./BotClientSettings.module.less";
+import center from "./settings/SettingsCenter.module.less";
 
 function summary(report: OctopImportReport, t: TFunction) {
   const imported = report.agents.filter((a) => a.status === "imported");
@@ -38,11 +39,15 @@ function summary(report: OctopImportReport, t: TFunction) {
   ].filter((line): line is string => Boolean(line));
 }
 
-/** Settings → General: one-click import from an Octop install on this computer. */
+/**
+ * Settings → General on the desktop app: one-click import from an Octop install on this
+ * computer. Always shown there, so people looking for it learn why nothing can be imported.
+ */
 export default function OctopImport() {
   const { t } = useTranslation();
   const desktop = !!getDesktopBridge() && !isBotWebClient();
   const [found, setFound] = useState<OctopImportPreview | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [working, setWorking] = useState(false);
   const [lines, setLines] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
@@ -52,21 +57,34 @@ export default function OctopImport() {
   useEffect(() => {
     if (!desktop) return;
     let live = true;
-    octopImportApi
-      .preview()
-      .then((result) => {
+    setLoadError("");
+    octopImportApi.preview().then(
+      (result) => {
         if (live) setFound(result);
-      })
-      // Not the desktop app's own server, or Octop unreadable: nothing to offer.
-      .catch(() => undefined);
+      },
+      (e) => {
+        if (!live) return;
+        setFound(null);
+        setLoadError(apiErrorMessage(e, t("octopBot.failed"), t));
+      },
+    );
     return () => {
       live = false;
     };
-  }, [desktop, revision]);
+  }, [desktop, revision, t]);
 
-  if (!found?.available) return null;
-  const pending = found.agents.filter((a) => !a.exists);
+  if (!desktop) return null;
+  const pending = found?.available ? found.agents.filter((a) => !a.exists) : [];
   const threads = pending.reduce((n, a) => n + a.threads, 0);
+  const nothing = pending.length === 0 && !found?.providers.length;
+  const recheck = (
+    <Button
+      icon={<RefreshCw size={15} />}
+      onClick={() => setRevision((n) => n + 1)}
+    >
+      {t("botClient.octopImport.recheck")}
+    </Button>
+  );
 
   const run = async () => {
     setWorking(true);
@@ -84,37 +102,62 @@ export default function OctopImport() {
   };
   return (
     <>
-      <h3>{t("botClient.octopImport.title")}</h3>
+      <h3 className={center.subhead}>{t("botClient.octopImport.title")}</h3>
+      <p className={settings.description}>
+        {t("botClient.octopImport.description")}
+      </p>
       <div className={settings.group}>
         <div className={settings.row}>
-          <span>
-            {pending.length > 0 || found.providers.length > 0
-              ? t("botClient.octopImport.found", {
-                  agents: pending.length,
-                  threads,
-                })
-              : t("botClient.octopImport.nothingNew")}
-            <small>{found.home}</small>
-          </span>
-          <Popconfirm
-            title={t("botClient.octopImport.confirmTitle")}
-            description={
-              <div className={settings.confirm}>
-                {t("botClient.octopImport.confirmBody")}
-              </div>
-            }
-            okText={t("botClient.octopImport.action")}
-            onConfirm={run}
-            disabled={pending.length === 0 && found.providers.length === 0}
-          >
-            <Button
-              icon={<Import size={15} />}
-              loading={working}
-              disabled={pending.length === 0 && found.providers.length === 0}
-            >
-              {t("botClient.octopImport.action")}
-            </Button>
-          </Popconfirm>
+          {loadError ? (
+            <>
+              <span>
+                {t("botClient.octopImport.loadFailed")}
+                <small>{loadError}</small>
+              </span>
+              {recheck}
+            </>
+          ) : !found ? (
+            <span>{t("botClient.octopImport.checking")}</span>
+          ) : !found.available ? (
+            <>
+              <span>
+                {t("botClient.octopImport.notFound")}
+                <small>{found.home}</small>
+              </span>
+              {recheck}
+            </>
+          ) : (
+            <>
+              <span>
+                {nothing
+                  ? t("botClient.octopImport.nothingNew")
+                  : t("botClient.octopImport.found", {
+                      agents: pending.length,
+                      threads,
+                    })}
+                <small>{found.home}</small>
+              </span>
+              <Popconfirm
+                title={t("botClient.octopImport.confirmTitle")}
+                description={
+                  <div className={settings.confirm}>
+                    {t("botClient.octopImport.confirmBody")}
+                  </div>
+                }
+                okText={t("botClient.octopImport.action")}
+                onConfirm={run}
+                disabled={nothing}
+              >
+                <Button
+                  icon={<Import size={15} />}
+                  loading={working}
+                  disabled={nothing}
+                >
+                  {t("botClient.octopImport.action")}
+                </Button>
+              </Popconfirm>
+            </>
+          )}
         </div>
       </div>
       {error && <Alert type="error" showIcon message={error} />}

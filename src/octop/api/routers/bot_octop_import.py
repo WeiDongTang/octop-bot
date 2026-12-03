@@ -26,7 +26,9 @@ class SourceAgentView(BaseModel):
 
 class OctopImportPreview(BaseModel):
     available: bool = Field(description="Whether Octop is installed on this computer.")
-    home: str | None = Field(default=None, description="Octop's data folder, e.g. `~/.octop`.")
+    home: str = Field(
+        description="Octop's data folder, e.g. `~/.octop`; where it was looked for when absent."
+    )
     agents: list[SourceAgentView] = Field(default_factory=list)
     providers: list[str] = Field(
         default_factory=list, description="Octop model providers not here yet."
@@ -60,7 +62,7 @@ class OctopImportReport(BaseModel):
 async def octop_import_preview(services: Services, _user: Owner) -> OctopImportPreview:
     home = octop_import.find_octop_home(services.paths.root)
     if home is None:
-        return OctopImportPreview(available=False)
+        return OctopImportPreview(available=False, home=str(octop_import.default_octop_home()))
     found = await asyncio.to_thread(octop_import.preview, services, home)
     return OctopImportPreview(
         available=True,

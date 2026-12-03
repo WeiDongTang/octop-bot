@@ -523,6 +523,11 @@
     },
     "octopImport": {
       "title": "Import from Octop",
+      "description": "Copy the assistants, chats and model settings of Octop on this computer into Octop Bot. Octop itself is not changed.",
+      "checking": "Looking for Octop on this computer…",
+      "notFound": "No Octop data found on this computer",
+      "recheck": "Check again",
+      "loadFailed": "Couldn't read Octop's data on this computer",
       "found": "Octop found on this computer: {{agents}} assistants, {{threads}} chats",
       "nothingNew": "All assistants from Octop on this computer are already imported",
       "action": "Import",
