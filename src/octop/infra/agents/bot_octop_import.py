@@ -94,9 +94,14 @@ class ImportReport:
         return asdict(self)
 
 
+def default_octop_home(home: Path | None = None) -> Path:
+    """Where Octop keeps its data on this computer."""
+    return (home or Path.home()) / ".octop"
+
+
 def find_octop_home(own_root: Path, home: Path | None = None) -> Path | None:
     """``~/.octop`` when Octop is installed there on SQLite, and it is not this app's home."""
-    root = (home or Path.home()) / ".octop"
+    root = default_octop_home(home)
     if _source_db(root) is None:
         return None
     with contextlib.suppress(OSError):

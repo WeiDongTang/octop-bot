@@ -12,7 +12,8 @@ export type OctopImportAgent = {
 export type OctopImportPreview = {
   /** Whether Octop is installed on this computer. */
   available: boolean;
-  home?: string | null;
+  /** Octop's data folder; where it was looked for when not found. */
+  home: string;
   agents: OctopImportAgent[];
   /** Octop model providers not here yet. */
   providers: string[];

@@ -523,6 +523,11 @@
     },
     "octopImport": {
       "title": "从 Octop 导入",
+      "description": "把本机 Octop 里的助手、会话和模型配置复制到 Octop Bot，Octop 本身不受影响。",
+      "checking": "正在查找本机的 Octop…",
+      "notFound": "没有在本机找到 Octop 的数据",
+      "recheck": "重新检查",
+      "loadFailed": "读取本机 Octop 的数据失败",
       "found": "发现本机的 Octop：{{agents}} 个助手、{{threads}} 段会话",
       "nothingNew": "本机 Octop 的助手都已导入",
       "action": "一键导入",

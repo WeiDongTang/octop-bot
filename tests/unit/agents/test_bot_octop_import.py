@@ -114,6 +114,18 @@ def test_finds_octop_only_when_installed_and_not_this_app(tmp_path, world):
     assert octop_import.find_octop_home(bot.paths.root, tmp_path / "nobody") is None
 
 
+def test_looks_in_the_user_profile_like_octop_on_windows(tmp_path, monkeypatch):
+    # Octop's installers keep data in ~/.octop: $HOME on macOS/Linux, %USERPROFILE% on Windows.
+    profile = tmp_path / "profile"
+    monkeypatch.setenv("HOME", str(profile))
+    monkeypatch.setenv("USERPROFILE", str(profile))
+    assert octop_import.default_octop_home() == profile / ".octop"
+    assert octop_import.find_octop_home(tmp_path / "bot") is None
+    (profile / ".octop").mkdir(parents=True)
+    (profile / ".octop" / "octop.db").touch()
+    assert octop_import.find_octop_home(tmp_path / "bot") == profile / ".octop"
+
+
 def test_preview_lists_the_owners_assistants_and_new_providers(world):
     _, source_root, _, bot, _ = world
     found = octop_import.preview(bot, source_root)
