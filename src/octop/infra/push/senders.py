@@ -13,7 +13,6 @@ with none set, nothing is sent and phones fall back to polling ``user_notificati
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
@@ -26,6 +25,7 @@ import httpx
 import jwt
 
 from octop.infra.db.repos.push_devices import PushDevice
+from octop.infra.push.umeng_sign import umeng_sign
 
 logger = logging.getLogger(__name__)
 
@@ -228,8 +228,7 @@ class UmengSender:
         return json.dumps(payload, ensure_ascii=False)
 
     def sign(self, body: str) -> str:
-        raw = f"POST{UMENG_SEND_URL}{body}{self._master_secret}"
-        return hashlib.md5(raw.encode("utf-8")).hexdigest()  # noqa: S324 - Umeng's signature
+        return umeng_sign(UMENG_SEND_URL, body, self._master_secret)
 
     async def send(self, device: PushDevice, message: PushMessage) -> SendResult:
         body = self.body(device, message, int(time.time() * 1000))

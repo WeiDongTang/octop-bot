@@ -24,6 +24,7 @@ from octop.infra.db.repos.users import UserRepo
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.push.senders import ApnsSender, PushMessage, SendResult, UmengSender
 from octop.infra.push.service import Notification, PushService, preview
+from octop.infra.push.umeng_sign import umeng_sign
 
 APNS_TOKEN = "ab" * 32
 
@@ -232,6 +233,8 @@ async def test_umeng_signs_and_reports_dead_tokens() -> None:
     assert result == SendResult(ok=False, unregister=True, reason="umeng_2064")
     body = seen[0].content.decode()
     assert seen[0].url.params["sign"] == sender.sign(body)
+    # Umeng's documented scheme: md5("POST" + url + body + master secret), lowercase hex.
+    assert umeng_sign("https://x/api/send", "{}", "s") == "647cc4cd8557deb8f98db27acb1efba9"
     parsed = json.loads(body)
     assert parsed["device_tokens"] == "Aa" * 22
     assert parsed["payload"]["extra"] == {"thread_id": "t1"}
