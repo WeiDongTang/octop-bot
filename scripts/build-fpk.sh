@@ -129,8 +129,6 @@ build_one() {
   # 仓库单一来源 scripts/fnos/common.sh，cmd/bin 脚本统一 source cmd/common.sh。
   if [ "$KIND" = "bot" ]; then
     cp "$ROOT/LICENSE" "$BUILD/"
-    cp "$ROOT/fnos/docker/"ICON*.PNG "$BUILD/"
-    cp -r "$ROOT/fnos/docker/app/ui/images" "$BUILD/app/ui/"
     # fnpack requires a callback for each lifecycle phase. The application
     # center owns Compose and the persistent data-share throughout.
     for phase in install uninstall upgrade config; do

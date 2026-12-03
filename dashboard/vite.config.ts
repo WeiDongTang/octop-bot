@@ -17,6 +17,32 @@ if (typeof globalThis.crypto === "undefined") {
   });
 }
 
+/** Bot web/NAS builds show the Octop Bot icon and name in the tab and when installed. */
+function octopBotBrand(): Plugin {
+  return {
+    name: "octop-bot-brand",
+    transformIndexHtml: (html) =>
+      html
+        .replace(
+          /type="image\/svg\+xml" href="([^"]*)favico\.svg"/,
+          'type="image/png" href="$1bot-brand/favicon.png"',
+        )
+        .replace(
+          /href="([^"]*)apple-touch-icon\.png"/,
+          'href="$1bot-brand/apple-touch-icon.png"',
+        )
+        .replace(
+          /href="([^"]*)manifest\.json"/,
+          'href="$1bot-brand/manifest.json"',
+        )
+        .replace(
+          'name="apple-mobile-web-app-title" content="Octop"',
+          'name="apple-mobile-web-app-title" content="Octop Bot"',
+        )
+        .replace("<title>Octop</title>", "<title>Octop Bot</title>"),
+  };
+}
+
 function normalizeViteBase(raw: string | undefined): string {
   const value = (raw || "/").trim() || "/";
   if (value === "/") return "/";
@@ -47,6 +73,9 @@ export default defineConfig(({ mode }) => {
 
   // Conditionally load the visualizer plugin (sync require to avoid async issues)
   const extraPlugins: Plugin[] = [];
+  if ((process.env.VITE_OCTOP_BOT_WEB ?? env.VITE_OCTOP_BOT_WEB) === "1") {
+    extraPlugins.push(octopBotBrand());
+  }
   if (analyze) {
     try {
       const { visualizer } =

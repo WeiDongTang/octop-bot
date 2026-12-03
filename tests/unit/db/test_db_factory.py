@@ -32,6 +32,17 @@ def test_should_defer_when_sqlite_file_missing(tmp_path: Path):
     assert should_defer_control_plane_db(cfg, paths) is True
 
 
+def test_bot_web_build_opens_sqlite_at_start(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # fnOS and Docker Bot builds sign in with Lynxce right away; there is no database step.
+    monkeypatch.setenv("OCTOP_BOT_WEB", "1")
+    root = tmp_path / ".octop"
+    root.mkdir()
+    (root / "config.json").write_text(json.dumps({"port": 8088}))
+    paths = PathLayout(root)
+    cfg = load_config(paths.config)
+    assert should_defer_control_plane_db(cfg, paths) is False
+
+
 def test_should_not_defer_when_sqlite_exists(tmp_path: Path):
     root = tmp_path / ".octop"
     root.mkdir()
