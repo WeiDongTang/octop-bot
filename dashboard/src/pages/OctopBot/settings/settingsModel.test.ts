@@ -40,9 +40,9 @@ describe("settings centre model", () => {
 
   it("leaves knowledge bases out for cloud tenants", () => {
     const admin = { role: "admin", permissions: [] };
-    expect(visibleTabs("knowledge", { user: admin, cloudTenant: true })).toEqual(
-      ["memory"],
-    );
+    expect(
+      visibleTabs("knowledge", { user: admin, cloudTenant: true }),
+    ).toEqual(["memory"]);
     expect(
       visibleTabs("knowledge", { user: admin, cloudTenant: false }),
     ).toContain("knowledge");

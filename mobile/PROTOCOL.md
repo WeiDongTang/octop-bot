@@ -144,12 +144,57 @@ as the download) → `Content-Length`, no body; older servers answer 405 (show t
 thumbnail a file, fetch it with `GET` on that link (Octop Bot cloud: get a signed link first, see below).
 
 **Groups** (`/api/octop-bot/groups`). Polled, no socket.
-- `GET ""` → `[{group_id,name,admin_id,member_ids,reply_mode}]`; `POST ""` `{name, admin_id, member_ids, reply_mode}`
-- `GET /{gid}/messages?after_id=<last message_id>` → `[{message_id, role:"user"|"assistant"|"error", agent_id, text, created_at}]` ascending
-- `POST /{gid}/messages` `{request_id:<uuid>, text, mention_ids:[agent_id]}` — blocks until all replies finish (timeout ≥ 10 min); idempotent per `request_id`
+- `GET ""` → `[{group_id, name, admin_id, member_ids, reply_mode, is_owner, collaborative, allow_member_invite}]`
+  (also `GET /{gid}` for one). `reply_mode`: `admin_first` | `all_members` | `mention_only`; `admin_id` may be `""`
+  (only with `mention_only`). `is_owner`: I own it; `collaborative`: people besides the owner are in it or invited.
+  Older servers send neither: treat `is_owner` as true and `collaborative` as false. `member_ids` holds every Bot,
+  including other people's (not in my directory).
+- `POST ""` `{name, admin_id, member_ids, reply_mode, people?:[lynxce_id]}`. `people` = my Lynxce friends (Octop Bot
+  cloud only, ≤ 49); with people the phones default to `mention_only`, do not offer `all_members` (rejected), and
+  allow `admin_id: ""`.
+- `GET /{gid}/messages?after_id=<last message_id>` → `[{message_id, role:"user"|"assistant"|"error"|"event", agent_id,
+  sender_id, from_me, event, text, request_id, created_at}]` ascending. `role:"user"`: `sender_id` = the writer's Lynxce
+  id, `from_me` = I wrote it (missing on older servers: mine). Mine on the right; others' on the left with name and
+  avatar from Members by `sender_id`. `role:"event"` is a centred system line (`event`: `people` / `bots` = someone
+  joined, left, brought or took away Bots → reload Members; also `limit`, `no_progress`, `stopped`, `continued`).
+  Messages from people I blocked in Lynxce are left out.
+- `POST /{gid}/messages` `{request_id:<uuid>, text, mention_ids:[agent_id], mention_people?:[lynxce_id]}` — blocks
+  until all replies finish (timeout ≥ 10 min); idempotent per `request_id`. `mention_ids` = Bots to call (someone
+  else's Bot runs as a guest, billed to me; a closed one → 403 `BOT_GROUP_BOT_CLOSED`); `mention_people` only
+  notifies. In `mention_only` (or with no admin) a message without a Bot @ runs no Bot. 20 messages per minute per
+  person → 429 `BOT_GROUP_RATE_LIMITED`.
+- `POST /{gid}/read` (204) moves my read cursor to the newest message (the room calls it when messages arrive).
 - `GET /{gid}/drafts` → `[{agent_id, request_id, text}]` (live partial replies)
-- `GET|PUT /{gid}/memory` `{text}`, `GET /{gid}/goal` → `{title, criteria, status, stages}` | null
+- `GET|PUT /{gid}/memory` `{text}`, `GET /{gid}/goal` → `{title, criteria, status, stages}` | null. Settings
+  (`PATCH /{gid}`), delete, memory edits and the Goal are the owner's (403 `BOT_GROUP_OWNER_ONLY`); the phones show
+  memory and the Goal to the owner only.
 - Poll messages + drafts every 2.5 s while drafts exist or right after sending, else every 10 s.
+
+**Group people** (协作群, Octop Bot cloud). People are keyed by Lynxce id, the id friends use.
+- `GET /{gid}/members` → `{people:[{lynxce_id, display_name, avatar_url, role:"owner"|"member",
+  state:"active"|"pending", is_me}], bots:[{agent_id, name, description, avatar:{shape,color,source}, owner_id, mine,
+  accepts_guests}], allow_member_invite, can_invite}`. Others' Bots never carry a photo; draw them from
+  `shape`/`color`. Older servers 404: show my Bots only.
+- `POST /{gid}/people` `{lynxce_ids}` → Members + `pending:[lynxce_id]` (friends who have not opened Octop Bot get a
+  Lynxce invitation and join later). Only my friends (`FRIEND_NOT_FRIENDS`), the owner or anyone when
+  `allow_member_invite` (`BOT_GROUP_OWNER_ONLY`), ≤ 50 people (`BOT_GROUP_PEOPLE_LIMIT`).
+- `DELETE /{gid}/people/{lynxce_id}` (204): the owner removes someone; `POST /{gid}/leave` (204): leave a group I
+  joined (the owner deletes instead). Bots a person brought leave with them.
+- `POST /{gid}/bots {agent_ids}` → Members: bring my own Bots (a non-owner ≤ 5); `DELETE /{gid}/bots/{agent_id}`
+  (204): the Bot's owner or the group owner.
+- `PATCH /{gid}` `{allow_member_invite}` (owner): 成员可邀请.
+- `POST /{gid}/messages/{message_id}/report` `{reason}` (204); reason is one of 骚扰辱骂, 色情低俗, 诈骗广告, 暴力威胁,
+  其他违规 (sent in Chinese). Long-press someone else's message.
+- `GET|PUT /groups/bots/{agent_id}/guests` `{accepts_guests}`: my Bot open (default) or closed to others' @
+  (Bot editor: 允许别人在群里 @ 它).
+- Room labels: a Bot someone else brought is "<owner>的 · <Bot>"; a reply gets 访客 when the turn was not started by
+  the Bot's owner (the `user` message with the reply's `request_id` has a `sender_id` other than the Bot's
+  `owner_id`; without one, when the Bot is not mine). @ list: people (notify), my Bots (完整能力 · 我付), others'
+  Bots (访客 · 我付; disabled 主人未开放 when `accepts_guests` is false). A name two members share is reached only
+  by `@id`.
+- Directory: `GET /api/octop-bot/activity` → `groups:[{group_id, unread_count, mention_count, last_message}]`
+  (`unread_count` counts Bot replies and other people's messages; `mention_count` = unread messages that @ me).
+  Show "[有人@我]" before the preview while `mention_count` > 0. Older servers: no activity, show the members.
 
 **Bot profile** (Activity / Library, reached from the Bot editor).
 - `GET /api/octop-bot/bots/{id}/upcoming` → `{timezone, jobs:[{id, name, enabled, trigger, schedule, next_run_at, can_toggle}]}`,

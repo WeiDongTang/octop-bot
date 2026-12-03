@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import OctopImport from "./OctopImport";
@@ -30,11 +30,41 @@ beforeEach(() => {
 });
 
 describe("OctopImport", () => {
-  it("shows nothing when Octop is not installed", async () => {
-    preview.mockResolvedValue({ available: false, agents: [], providers: [] });
-    const { container } = render(<OctopImport />);
-    await waitFor(() => expect(preview).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+  it("says where it looked when Octop is not installed, and checks again", async () => {
+    preview.mockResolvedValue({
+      available: false,
+      home: "/Users/me/.octop",
+      agents: [],
+      providers: [],
+    });
+    render(<OctopImport />);
+    expect(
+      await screen.findByText("botClient.octopImport.notFound"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("/Users/me/.octop")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /botClient.octopImport.action/ }),
+    ).not.toBeInTheDocument();
+
+    preview.mockResolvedValue(found);
+    await userEvent.click(
+      screen.getByRole("button", { name: /botClient.octopImport.recheck/ }),
+    );
+    expect(
+      await screen.findByText("botClient.octopImport.found"),
+    ).toBeInTheDocument();
+    expect(preview).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows why Octop could not be read instead of hiding", async () => {
+    preview.mockRejectedValue(new Error("disk I/O error"));
+    render(<OctopImport />);
+    expect(
+      await screen.findByText("botClient.octopImport.loadFailed"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /botClient.octopImport.recheck/ }),
+    ).toBeInTheDocument();
   });
 
   it("imports after confirming and reports what came in", async () => {

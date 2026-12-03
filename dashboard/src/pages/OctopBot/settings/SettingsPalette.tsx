@@ -53,6 +53,7 @@ export default function SettingsPalette({
   onClose,
   sections,
   tabs,
+  desktop = false,
   onOpen,
   onNavigate,
 }: {
@@ -62,6 +63,8 @@ export default function SettingsPalette({
   sections: BotSettingsSection[];
   /** Tabs each tabbed section shows them. */
   tabs: Partial<Record<BotSettingsSection, SettingsTab[]>>;
+  /** The desktop app's own local server: desktop-only entries are offered. */
+  desktop?: boolean;
   onOpen: (target: PaletteTarget) => void;
   onNavigate: (path: string) => void;
 }) {
@@ -125,6 +128,7 @@ export default function SettingsPalette({
     }
     for (const item of SEARCH_ITEMS) {
       if (!sections.includes(item.section)) continue;
+      if (item.desktopOnly && !desktop) continue;
       const label = t(item.labelKey);
       list.push({
         id: "i:" + item.id,
@@ -193,6 +197,7 @@ export default function SettingsPalette({
   }, [
     sections,
     tabs,
+    desktop,
     workspace,
     isDark,
     setPreference,

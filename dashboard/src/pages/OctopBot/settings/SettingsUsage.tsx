@@ -125,9 +125,9 @@ export default function SettingsUsage() {
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   const [exporting, setExporting] = useState(false);
-  const [expanded, setExpanded] = useState<Partial<Record<UsageSplit, boolean>>>(
-    {},
-  );
+  const [expanded, setExpanded] = useState<
+    Partial<Record<UsageSplit, boolean>>
+  >({});
 
   const query = useMemo(() => {
     if (range !== "custom") return PRESETS[range];
@@ -212,7 +212,13 @@ export default function SettingsUsage() {
       color: SERIES_COLORS[i],
     })),
     ...(hasOther
-      ? [{ key: OTHER, label: t("botSettings.usage.other"), color: OTHER_COLOR }]
+      ? [
+          {
+            key: OTHER,
+            label: t("botSettings.usage.other"),
+            color: OTHER_COLOR,
+          },
+        ]
       : []),
   ];
 
@@ -263,7 +269,9 @@ export default function SettingsUsage() {
       label: "Token",
       value: totals?.total_tokens ?? null,
       render: (v) => compact(Math.round(v), language),
-      title: totals ? exact(totals.total_tokens, language) + " Token" : undefined,
+      title: totals
+        ? exact(totals.total_tokens, language) + " Token"
+        : undefined,
       delta:
         totals && previous
           ? change(totals.total_tokens, previous.total_tokens)
@@ -274,7 +282,9 @@ export default function SettingsUsage() {
       label: t("botSettings.usage.output"),
       value: totals?.output_tokens ?? null,
       render: (v) => compact(Math.round(v), language),
-      title: totals ? exact(totals.output_tokens, language) + " Token" : undefined,
+      title: totals
+        ? exact(totals.output_tokens, language) + " Token"
+        : undefined,
       delta:
         totals && previous
           ? change(totals.output_tokens, previous.output_tokens)
@@ -406,7 +416,11 @@ export default function SettingsUsage() {
             <span>{stat.label}</span>
             <StatValue value={stat.value} render={stat.render} />
             {totals && previous && (
-              <Delta value={stat.delta} unit={stat.unit} neutral={stat.neutral} />
+              <Delta
+                value={stat.delta}
+                unit={stat.unit}
+                neutral={stat.neutral}
+              />
             )}
           </div>
         ))}
@@ -469,7 +483,9 @@ export default function SettingsUsage() {
                   <>
                     <ol className={styles.rank}>
                       {visible.map((item, index) => {
-                        const share = Math.round((item.total_tokens / sum) * 100);
+                        const share = Math.round(
+                          (item.total_tokens / sum) * 100,
+                        );
                         const row = (
                           <>
                             <span className={styles.rankLine}>
@@ -492,7 +508,8 @@ export default function SettingsUsage() {
                               <span
                                 style={
                                   {
-                                    width: (item.total_tokens / max) * 100 + "%",
+                                    width:
+                                      (item.total_tokens / max) * 100 + "%",
                                     "--i": index,
                                   } as CSSProperties
                                 }
@@ -511,7 +528,11 @@ export default function SettingsUsage() {
                             {ranking.split === "agent" ? (
                               <button
                                 type="button"
-                                title={t("botSettings.usage.focusHint") + "\n" + title}
+                                title={
+                                  t("botSettings.usage.focusHint") +
+                                  "\n" +
+                                  title
+                                }
                                 onClick={() =>
                                   setAgent({ key: item.key, label: item.label })
                                 }
@@ -535,7 +556,9 @@ export default function SettingsUsage() {
                       >
                         {open
                           ? t("botSettings.usage.showLess")
-                          : t("botSettings.usage.showAll", { count: list.length })}
+                          : t("botSettings.usage.showAll", {
+                              count: list.length,
+                            })}
                       </button>
                     )}
                   </>

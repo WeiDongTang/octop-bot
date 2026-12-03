@@ -75,7 +75,8 @@ class ComputerStatus(BaseModel):
         1, description="Version of the atomic desktop model-screen action API."
     )
     state: Literal["none", "running", "paused"] = Field(
-        description="none: not started yet (it starts on the Bot's first tool use)."
+        description="none: no computer yet (set up on the Bot's first tool use, or when the "
+        "user asks for one)."
     )
     spec: str = Field(description="Size of the computer, e.g. standard.")
     running_since: float | None = Field(default=None, description="Unix time it last started.")
@@ -526,7 +527,9 @@ def _screen_binding(request: Request, server: Any, agent_id: str) -> StreamSessi
     "/{agent_id}/screen",
     summary="Open a Bot's cloud computer screen",
     description="Starts or resumes the computer and returns a one-time WebSocket path that "
-    "carries its desktop (RFB over WebSocket, for noVNC). The ticket is the only credential.",
+    "carries its desktop (RFB over WebSocket, for noVNC). The ticket is the only credential. "
+    "A Bot with no computer yet answers 409 BOT_COMPUTER_NOT_CREATED unless `create` is set: "
+    "opening the screen alone never sets up (and bills) a new computer.",
     response_model=ScreenTicket,
 )
 async def open_screen(
@@ -535,6 +538,10 @@ async def open_screen(
     response: Response,
     user: User = Depends(desktop_remote_user),
     server: Any = Depends(get_server),
+    create: bool = Query(
+        default=False,
+        description="Set up a computer if this Bot has none yet (the user chose to).",
+    ),
     session_transport: Transport = Header(
         default="path",
         alias="X-Octop-Screen-Transport",
@@ -545,7 +552,7 @@ async def open_screen(
     binding = _screen_binding(request, server, agent_id)
     if binding.purpose != PURPOSE_ACCESS:
         session_transport = "header"
-    await asyncio.to_thread(manager.ensure_running, agent_id, user.id)
+    await asyncio.to_thread(manager.ensure_running, agent_id, user.id, create=create)
     response.headers["Cache-Control"] = "no-store"
     ticket, session = _screen_sessions.issue(agent_id, binding, session_transport)
     return ScreenTicket(

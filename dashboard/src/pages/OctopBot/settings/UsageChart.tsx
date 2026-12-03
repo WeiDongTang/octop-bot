@@ -37,7 +37,9 @@ export default function UsageChart({
   const [active, setActive] = useState<number | null>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
 
-  const named = new Set(series.filter((s) => s.key !== OTHER).map((s) => s.key));
+  const named = new Set(
+    series.filter((s) => s.key !== OTHER).map((s) => s.key),
+  );
   const valueOf = (point: UsageSeries["points"][number], key: string) =>
     key === OTHER
       ? point.total_tokens -
@@ -85,10 +87,7 @@ export default function UsageChart({
           <span>{compact(top / 2, language)}</span>
           <span>0</span>
         </div>
-        <div
-          className={styles.chartPlot}
-          onMouseLeave={() => setActive(null)}
-        >
+        <div className={styles.chartPlot} onMouseLeave={() => setActive(null)}>
           <div className={styles.chartGrid} aria-hidden="true">
             <i />
             <i />
@@ -108,7 +107,10 @@ export default function UsageChart({
               setActive((current) =>
                 Math.min(
                   points.length - 1,
-                  Math.max(0, (current ?? (step > 0 ? -1 : points.length)) + step),
+                  Math.max(
+                    0,
+                    (current ?? (step > 0 ? -1 : points.length)) + step,
+                  ),
                 ),
               );
             }}
@@ -154,18 +156,25 @@ export default function UsageChart({
               data-side={at(active) > 60 ? "left" : "right"}
               style={{ left: at(active) + "%" }}
             >
-              <strong>{bucketTitle(shown.key, bucket, language, weekOf)}</strong>
+              <strong>
+                {bucketTitle(shown.key, bucket, language, weekOf)}
+              </strong>
               <div className={styles.chartTipTotal}>
                 <b>{exact(shown.total_tokens, language)}</b> Token
                 <span>
-                  {t("botSettings.usage.tipCalls", { count: shown.model_calls })}
+                  {t("botSettings.usage.tipCalls", {
+                    count: shown.model_calls,
+                  })}
                 </span>
               </div>
               {breakdown.length > 0 && (
                 <ul>
                   {breakdown.map((item) => (
                     <li key={item.key}>
-                      <i style={{ background: item.color }} aria-hidden="true" />
+                      <i
+                        style={{ background: item.color }}
+                        aria-hidden="true"
+                      />
                       <span>{item.label}</span>
                       <b>{compact(item.value, language)}</b>
                     </li>

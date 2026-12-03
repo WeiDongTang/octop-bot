@@ -576,14 +576,20 @@ class ComputerManager:
 
     # Running
 
-    def ensure_running(self, agent_id: str, user_id: int, seed: Seeder | None = None) -> str:
+    def ensure_running(
+        self, agent_id: str, user_id: int, seed: Seeder | None = None, *, create: bool = True
+    ) -> str:
         """The computer's instance id, started or resumed (and paid for) if needed.
 
-        ``seed`` fills a brand-new computer the first time this Bot gets one.
+        ``seed`` fills a brand-new computer the first time this Bot gets one. With ``create``
+        false, a Bot that has no computer yet gets ``BOT_COMPUTER_NOT_CREATED`` instead of one:
+        only the Bot's own work, or the user asking for one, may set up a new computer.
         """
         self._start_reaper()
         with self._lock(agent_id):
             record = self.record(agent_id, user_id)
+            if not create and not record.instance_id:
+                raise OctopError.localized(ErrorCode.BOT_COMPUTER_NOT_CREATED)
             now = self._clock()
             turn = self._observe_use(agent_id, user_id)
             record.active_at = now
@@ -1125,7 +1131,7 @@ class ComputerManager:
 
     def screen(self, agent_id: str, user_id: int) -> tuple[str, dict[str, str]]:
         """Where to reach the running computer's desktop (VNC over WebSocket)."""
-        instance = self.ensure_running(agent_id, user_id)
+        instance = self.ensure_running(agent_id, user_id, create=False)
         self.viewing(agent_id, user_id)
         return self._driver.screen(instance)
 

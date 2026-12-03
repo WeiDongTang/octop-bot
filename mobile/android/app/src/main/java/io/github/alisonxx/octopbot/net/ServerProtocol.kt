@@ -6,9 +6,13 @@ import io.github.alisonxx.octopbot.model.ChatMessage
 import io.github.alisonxx.octopbot.model.ConversationSummary
 import io.github.alisonxx.octopbot.model.FileAttachment
 import io.github.alisonxx.octopbot.model.FileCards
+import io.github.alisonxx.octopbot.model.GroupActivity
+import io.github.alisonxx.octopbot.model.GroupBot
 import io.github.alisonxx.octopbot.model.GroupDraft
 import io.github.alisonxx.octopbot.model.GroupGoal
+import io.github.alisonxx.octopbot.model.GroupMembers
 import io.github.alisonxx.octopbot.model.GroupMessage
+import io.github.alisonxx.octopbot.model.GroupPerson
 import io.github.alisonxx.octopbot.model.GroupSummary
 import io.github.alisonxx.octopbot.model.HitlAction
 import io.github.alisonxx.octopbot.model.HitlDecision
@@ -195,10 +199,61 @@ object ServerProtocol {
         GroupSummary(
             id = id,
             name = row.str("name") ?: id,
-            adminId = row.str("admin_id"),
+            adminId = row.str("admin_id")?.takeIf { it.isNotBlank() },
             memberIds = row.arr("member_ids")?.mapNotNull { it.asString() }.orEmpty(),
+            replyMode = row.str("reply_mode") ?: "admin_first",
+            // Older servers list only my own groups and know nothing of people.
+            isOwner = row.bool("is_owner") ?: true,
+            collaborative = row.bool("collaborative") ?: false,
+            allowMemberInvite = row.bool("allow_member_invite") ?: false,
         )
     }
+
+    /** `GET /groups/{id}/members`: people (groups with friends) and every Bot with who brought it. */
+    fun groupMembers(body: JsonElement): GroupMembers {
+        val obj = body.asObject() ?: return GroupMembers(emptyList(), emptyList())
+        val people = obj.arr("people")?.objects().orEmpty().mapNotNull { row ->
+            val id = row.str("lynxce_id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            GroupPerson(
+                lynxceId = id,
+                displayName = row.str("display_name")?.takeIf { it.isNotBlank() } ?: id,
+                avatarUrl = row.str("avatar_url").orEmpty(),
+                role = row.str("role") ?: "member",
+                state = row.str("state") ?: "active",
+                isMe = row.bool("is_me") ?: false,
+            )
+        }
+        val bots = obj.arr("bots")?.objects().orEmpty().mapNotNull { row ->
+            val id = row.str("agent_id") ?: return@mapNotNull null
+            val avatar = row.obj("avatar")
+            GroupBot(
+                agentId = id,
+                name = row.str("name")?.takeIf { it.isNotBlank() } ?: id,
+                look = normalizedLook(avatar?.str("shape"), avatar?.str("color"), chief = false),
+                ownerId = row.str("owner_id")?.takeIf { it.isNotBlank() },
+                mine = row.bool("mine") ?: true,
+                acceptsGuests = row.bool("accepts_guests") ?: true,
+            )
+        }
+        return GroupMembers(
+            people = people,
+            bots = bots,
+            allowMemberInvite = obj.bool("allow_member_invite") ?: false,
+            canInvite = obj.bool("can_invite") ?: false,
+        )
+    }
+
+    /** `GET /api/octop-bot/activity` → its groups (unread, @me and the latest message). */
+    fun groupActivity(body: JsonElement): List<GroupActivity> =
+        body.asObject()?.arr("groups")?.objects().orEmpty().mapNotNull { row ->
+            val id = row.idString("group_id") ?: return@mapNotNull null
+            GroupActivity(
+                groupId = id,
+                unread = row.long("unread_count")?.toInt() ?: 0,
+                mentionCount = row.long("mention_count")?.toInt() ?: 0,
+                lastText = row.obj("last_message")?.str("text")?.trim()?.takeIf { it.isNotEmpty() },
+            )
+        }
 
     /** Threads that have messages, newest first. Empty titles are filled in by the UI. */
     fun conversations(body: JsonElement, botId: String): List<ConversationSummary> =
@@ -653,6 +708,10 @@ object ServerProtocol {
             text = row.str("text").orEmpty(),
             createdAt = row.double("created_at")?.let(Times::epochMillis) ?: Times.parseIso(row.str("created_at")) ?: 0L,
             requestId = row.str("request_id")?.takeIf { it.isNotBlank() },
+            senderId = row.str("sender_id")?.takeIf { it.isNotBlank() },
+            // Older servers: every user row is mine.
+            fromMe = row.bool("from_me") ?: true,
+            event = row.str("event"),
         )
     }
 
@@ -666,21 +725,44 @@ object ServerProtocol {
         return GroupGoal(title, obj.str("status") ?: "draft")
     }
 
-    /** A new group: Chief administers when picked, else the first member; Bots answer admin-first. */
-    fun groupCreate(name: String, members: List<BotProfile>): JsonObject {
-        val admin = members.firstOrNull { it.isChief } ?: members.first()
-        return buildJsonObject {
-            put("name", name.trim())
-            put("admin_id", admin.id)
-            putJsonArray("member_ids") { members.forEach { add(JsonPrimitive(it.id)) } }
-            put("reply_mode", "admin_first")
-        }
+    /** The admin a new group of [members] gets by default: Chief when picked, else the first member. */
+    fun defaultAdmin(members: List<BotProfile>): String? = (members.firstOrNull { it.isChief } ?: members.firstOrNull())?.id
+
+    /**
+     * A new group. [people] are Lynxce friend ids (a group with friends; then [adminId] may be null, which
+     * needs `mention_only`). The admin is always one of the Bots.
+     */
+    fun groupCreate(
+        name: String,
+        members: List<BotProfile>,
+        people: List<String> = emptyList(),
+        adminId: String? = defaultAdmin(members),
+        replyMode: String = "admin_first",
+    ): JsonObject = buildJsonObject {
+        put("name", name.trim())
+        put("admin_id", adminId.orEmpty())
+        putJsonArray("member_ids") { (members.map { it.id } + listOfNotNull(adminId)).distinct().forEach { add(JsonPrimitive(it)) } }
+        put("reply_mode", replyMode)
+        if (people.isNotEmpty()) putJsonArray("people") { people.forEach { add(JsonPrimitive(it)) } }
     }
 
-    fun groupPost(requestId: String, text: String, mentionIds: List<String>) = buildJsonObject {
+    /** [mentionPeople]: Lynxce ids to notify (no Bot runs for them); sent only when there are some. */
+    fun groupPost(requestId: String, text: String, mentionIds: List<String>, mentionPeople: List<String> = emptyList()) = buildJsonObject {
         put("request_id", requestId)
         put("text", text)
         putJsonArray("mention_ids") { mentionIds.forEach { add(JsonPrimitive(it)) } }
+        if (mentionPeople.isNotEmpty()) putJsonArray("mention_people") { mentionPeople.forEach { add(JsonPrimitive(it)) } }
+    }
+
+    /**
+     * Whether an assistant reply ran as a guest: someone other than the Bot's owner started the turn. The
+     * turn's caller is the sender of the user row with the same request id (as the web does); without one,
+     * any Bot I didn't bring counts as a guest.
+     */
+    fun isGuestTurn(reply: GroupMessage, bot: GroupBot?, rows: List<GroupMessage>, collaborative: Boolean): Boolean {
+        if (!collaborative || reply.role != "assistant" || bot == null) return false
+        val caller = reply.requestId?.let { id -> rows.firstOrNull { it.role == "user" && it.requestId == id }?.senderId }
+        return if (caller != null && bot.ownerId != null) caller != bot.ownerId else !bot.mine
     }
 
     fun voiceSupport(body: JsonElement): VoiceSupport {

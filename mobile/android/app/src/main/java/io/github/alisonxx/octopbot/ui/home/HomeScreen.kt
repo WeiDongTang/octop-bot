@@ -73,7 +73,11 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpOffset
@@ -87,6 +91,7 @@ import io.github.alisonxx.octopbot.character.BotCharacter
 import io.github.alisonxx.octopbot.character.GroupCharacter
 import io.github.alisonxx.octopbot.model.BotMotion
 import io.github.alisonxx.octopbot.model.BotProfile
+import io.github.alisonxx.octopbot.model.GroupActivity
 import io.github.alisonxx.octopbot.model.GroupSummary
 import io.github.alisonxx.octopbot.model.Look
 import io.github.alisonxx.octopbot.store.BotPreview
@@ -134,6 +139,8 @@ data class DirectoryState(
     val balance: BalanceState? = null,
     /** The conversation on screen: "bot:<id>" or "group:<id>". */
     val selected: String? = null,
+    /** Server mode: each group's @me count and latest message. */
+    val groupActivity: Map<String, GroupActivity> = emptyMap(),
 )
 
 data class UpdateBanner(val version: String, val versionCode: Int, val urgent: Boolean, val phase: UpdatePhase)
@@ -159,6 +166,7 @@ fun HomeScreen(
     val backend = (session as? SessionState.Ready)?.backend ?: return
     val bots by model.bots.collectAsStateWithLifecycle()
     val groups by model.groups.collectAsStateWithLifecycle()
+    val groupActivity by model.groupActivity.collectAsStateWithLifecycle()
     val previews by model.previews.collectAsStateWithLifecycle()
     val replying by model.replying.collectAsStateWithLifecycle()
     val lastBot by model.lastBotId.collectAsStateWithLifecycle()
@@ -216,6 +224,7 @@ fun HomeScreen(
                         avatarImage = photo?.localImage ?: photo?.url,
                         balance = balance,
                         selected = shown,
+                        groupActivity = groupActivity,
                     ),
                     refreshing = refreshing,
                     onRefresh = {
@@ -292,7 +301,15 @@ fun HomeScreen(
             }
         }
     }
-    if (newGroup) NewGroupSheet(bots, onCreate = model::createGroup, onDismiss = { newGroup = false })
+    if (newGroup) {
+        NewGroupSheet(
+            bots,
+            // Friends join groups only where the friends feature is on (Octop Bot cloud).
+            friends = friendList.takeIf { friendsOn },
+            onCreate = { model.createGroup(it.name, it.bots, it.people, it.adminId, it.replyMode) },
+            onDismiss = { newGroup = false },
+        )
+    }
     when (friendSheet.takeIf { friendsOn }) {
         "add" -> AddFriendSheet(model, onDismiss = { friendSheet = null }, onOpenProfile = { openFriendPage("profile:$it") })
         "requests" -> RequestsSheet(model, onDismiss = { friendSheet = null }, onProfile = { openFriendPage("profile:$it") })
@@ -441,7 +458,13 @@ fun Directory(
                     }
                     items(groups, key = { "group-" + it.id }) { group ->
                         val members = group.memberIds.mapNotNull { id -> state.bots.firstOrNull { it.id == id } }
-                        GroupRow(group, members, selected = state.selected == "group:" + group.id, onClick = { onOpenGroup(group.id) })
+                        GroupRow(
+                            group,
+                            members,
+                            state.groupActivity[group.id],
+                            selected = state.selected == "group:" + group.id,
+                            onClick = { onOpenGroup(group.id) },
+                        )
                     }
                 }
                 if (others.isNotEmpty()) {
@@ -676,7 +699,7 @@ private fun BotRow(
 }
 
 @Composable
-private fun GroupRow(group: GroupSummary, members: List<BotProfile>, selected: Boolean, onClick: () -> Unit) {
+private fun GroupRow(group: GroupSummary, members: List<BotProfile>, activity: GroupActivity?, selected: Boolean, onClick: () -> Unit) {
     val palette = LocalPalette.current
     Row(
         Modifier
@@ -691,11 +714,21 @@ private fun GroupRow(group: GroupSummary, members: List<BotProfile>, selected: B
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(group.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val preview = activity?.lastText ?: if (members.isNotEmpty()) {
+                members.joinToString(" · ") { it.name }
+            } else {
+                pluralStringResource(R.plurals.groups_member_count, group.memberIds.size, group.memberIds.size)
+            }
+            val mentioned = stringResource(R.string.groups_mentioned_me)
             Text(
-                if (members.isNotEmpty()) {
-                    members.joinToString(" · ") { it.name }
+                if ((activity?.mentionCount ?: 0) > 0) {
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append(mentioned) }
+                        append(" ")
+                        append(preview)
+                    }
                 } else {
-                    pluralStringResource(R.plurals.groups_member_count, group.memberIds.size, group.memberIds.size)
+                    AnnotatedString(preview)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.secondary,

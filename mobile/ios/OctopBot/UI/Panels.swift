@@ -210,6 +210,7 @@ struct BotEditor: View {
                 }
                 if !isNew, let server = model.server, server.isCloud {
                     CloudComputerSection(server: server, botId: bot.id)
+                    BotGuestsSection(server: server, botId: bot.id)
                 }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
                 if bot.isLocal && !isNew {

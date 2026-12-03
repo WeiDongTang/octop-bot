@@ -46,6 +46,7 @@ import {
   botSettingsPath,
 } from "../../utils/botClientRoute";
 import { useFriends } from "../../hooks/useFriends";
+import { useBotServerInfo } from "./useBotServerInfo";
 import FriendsDirectory, { type FriendView } from "./FriendsDirectory";
 import FriendChatRoom from "./FriendChatRoom";
 import {
@@ -688,7 +689,13 @@ export default function OctopBotPage() {
   );
   const itemPick = useRef<(item: Item) => void>(() => {});
   const onItemPick = useCallback((item: Item) => itemPick.current(item), []);
+  const serverInfo = useBotServerInfo(standalone);
   const friends = useFriends(standalone && workspace !== null);
+  // Groups with friends live on the Lynxce cloud only.
+  const groupFriends =
+    serverInfo?.edition === "cloud" && friends.available
+      ? friends.friends
+      : undefined;
   if (!workspace)
     return (
       <div className={styles.center}>
@@ -975,6 +982,7 @@ export default function OctopBotPage() {
         disabled={layoutSaving}
         unread={countUnread(item)}
         waiting={Boolean(item.bot && waitingBots.has(item.bot.agent_id))}
+        mentioned={(botActivity.mentions[item.key] ?? 0) > 0}
         subtitle={
           item.bot && waitingBots.has(item.bot.agent_id)
             ? t("botInbox.needsYou")
@@ -1621,12 +1629,14 @@ export default function OctopBotPage() {
             {!standalone && (
               <header className={styles.header}>
                 {title}
-                <Button
-                  type="text"
-                  icon={<Settings2 size={17} />}
-                  aria-label={t("octopBot.groupSettings")}
-                  onClick={() => setDialog("editGroup")}
-                />
+                {selectedGroup.is_owner !== false && (
+                  <Button
+                    type="text"
+                    icon={<Settings2 size={17} />}
+                    aria-label={t("octopBot.groupSettings")}
+                    onClick={() => setDialog("editGroup")}
+                  />
+                )}
               </header>
             )}
             <GroupRoom
@@ -1643,6 +1653,22 @@ export default function OctopBotPage() {
                 if (item) pickContact(item);
               }}
               onPreview={rememberPreview}
+              friends={groupFriends}
+              onLeft={() => {
+                setWorkspace(
+                  (current) =>
+                    current && {
+                      ...current,
+                      groups: current.groups.filter(
+                        (group) => group.group_id !== selectedGroup.group_id,
+                      ),
+                    },
+                );
+                jump(
+                  BOT_HOME + "/bots/" + encodeURIComponent(workspace.chief_id),
+                );
+                void refresh();
+              }}
               {...(guideTeam?.group_id === selectedGroup.group_id && {
                 guide: (
                   <OnboardingStrip
@@ -1704,6 +1730,7 @@ export default function OctopBotPage() {
           chiefId={workspace.chief_id}
           seed={dialog === "group" ? groupSeed : undefined}
           group={dialog === "editGroup" ? selectedGroup : undefined}
+          friends={dialog === "group" ? groupFriends : undefined}
           onClose={close}
           onSaved={onGroupSaved}
         />

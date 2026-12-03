@@ -506,6 +506,7 @@ def test_a_takeover_no_one_watches_goes_back_to_the_bot(setup: Any) -> None:
 
 def test_a_watched_screen_keeps_the_computer_running(setup: Any) -> None:
     manager, driver, billing, clock = setup
+    manager.ensure_running("bot1", 7)
     url, headers = manager.screen("bot1", 7)
     assert url == "wss://6080-ins-1.test/websockify" and headers == {"X-Access-Token": "t"}
     clock.now += computers.IDLE_PAUSE_SECONDS + 10
@@ -515,6 +516,33 @@ def test_a_watched_screen_keeps_the_computer_running(setup: Any) -> None:
     clock.now += computers.VIEWER_GRACE_SECONDS + computers.IDLE_PAUSE_SECONDS
     manager.tick()
     assert driver.calls[-1] == ("pause", "ins-1")
+
+
+def test_opening_the_screen_never_sets_up_a_new_computer(setup: Any) -> None:
+    """A new account's Bot gets no computer (and no bill) until something needs one."""
+    manager, driver, billing, clock = setup
+    for open_screen in (
+        lambda: manager.ensure_running("bot1", 7, create=False),
+        lambda: manager.screen("bot1", 7),
+    ):
+        with pytest.raises(OctopError) as exc:
+            open_screen()
+        assert exc.value.code == ErrorCode.BOT_COMPUTER_NOT_CREATED
+    assert driver.calls == [] and billing.reserved == []
+    assert manager._services.settings_repo.with_prefix("octop_bot:computer:") == {}
+    # The user asks for one, or the Bot's work needs one: it is set up then.
+    manager.ensure_running("bot1", 7, create=True)
+    assert driver.calls == [("start", "bot1")] and billing.reserved == [5]
+    # Once it exists, opening the screen resumes it as before.
+    manager.pause("bot1", 7)
+    manager.screen("bot1", 7)
+    assert ("resume", "ins-1") in driver.calls and billing.reserved == [5, 5]
+
+
+def test_the_bots_first_command_still_sets_up_its_computer(setup: Any) -> None:
+    manager, driver, billing, clock = setup
+    CloudComputer(manager, user_id=7, agent_id="bot1").execute("ls")
+    assert driver.calls[0] == ("start", "bot1") and billing.reserved == [5]
 
 
 def test_the_screen_starts_the_vnc_bridge_once(monkeypatch: pytest.MonkeyPatch) -> None:

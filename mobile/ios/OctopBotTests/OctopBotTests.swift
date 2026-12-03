@@ -586,6 +586,75 @@ final class ServerTests: XCTestCase {
         XCTAssertEqual(GroupRoomView.mentionQuery("hey @An"), "An")
         XCTAssertNil(GroupRoomView.mentionQuery("mail@x"))
     }
+
+    func testMentionsReachBotsAndPeople() {
+        let targets = [
+            MentionTarget(id: "chief-1", name: "Chief"),
+            MentionTarget(id: "chief-2", name: "Chief"),
+            MentionTarget(id: "w1", name: "Writer"),
+            MentionTarget(id: "lx_ann", name: "Ann", person: true),
+            // Named like a Bot: only @id reaches this person.
+            MentionTarget(id: "lx_w", name: "", person: true),
+        ]
+        let found = GroupRoom.resolve("@Writer ask @Ann and @Chief, then @chief-2 and @lx_w", targets: targets)
+        XCTAssertEqual(Set(found.bots), ["w1", "chief-2"])
+        XCTAssertEqual(Set(found.people), ["lx_ann", "lx_w"])
+        XCTAssertEqual(GroupRoom.resolve("> @Ann said hi", targets: targets).people, [])
+    }
+
+    func testCollaborativeGroupFieldsDecodeLeniently() throws {
+        // Older servers: no owner or people fields; every person's message is mine.
+        let old = try XCTUnwrap(ServerBackend.group(
+            ["group_id": "g1", "name": "Team", "admin_id": "a", "member_ids": ["a"], "reply_mode": "admin_first"], directory: [:]
+        ))
+        XCTAssertTrue(old.isOwner)
+        XCTAssertFalse(old.collaborative)
+        let joined = try XCTUnwrap(ServerBackend.group(
+            ["group_id": "g2", "name": "Friends", "admin_id": "", "member_ids": ["x"], "reply_mode": "mention_only",
+             "is_owner": false, "collaborative": true, "allow_member_invite": false], directory: [:]
+        ))
+        XCTAssertEqual(joined.adminId, "")
+        XCTAssertEqual(joined.replyMode, "mention_only")
+        XCTAssertFalse(joined.isOwner)
+        XCTAssertTrue(joined.collaborative)
+        XCTAssertFalse(joined.allowMemberInvite)
+        XCTAssertTrue(joined.members.isEmpty)
+
+        let legacy = try XCTUnwrap(ServerBackend.groupMessage(["message_id": "1", "role": "user", "text": "hi", "created_at": 1.0]))
+        XCTAssertTrue(legacy.fromMe)
+        XCTAssertNil(legacy.senderId)
+        let theirs = try XCTUnwrap(ServerBackend.groupMessage([
+            "message_id": "2", "role": "user", "text": "yo", "created_at": 2.0, "sender_id": "lx_ann", "from_me": false,
+        ]))
+        XCTAssertFalse(theirs.fromMe)
+        XCTAssertEqual(theirs.senderId, "lx_ann")
+        let event = try XCTUnwrap(ServerBackend.groupMessage(["message_id": "3", "role": "event", "event": "people", "text": "Ann joined"]))
+        XCTAssertEqual(event.event, "people")
+
+        let members = try FriendsAPI.decoder.decode(GroupMembers.self, from: Data("""
+        {"people":[{"lynxce_id":"lx_me","display_name":"Me","role":"owner","state":"active","is_me":true},
+                   {"lynxce_id":"lx_ann","display_name":"Ann","avatar_url":"","role":"member","state":"pending"}],
+         "bots":[{"agent_id":"b1","name":"Helper","avatar":{"shape":"whale","color":"deepseek","source":"character"},
+                  "owner_id":"lx_ann","mine":false,"accepts_guests":false}],
+         "allow_member_invite":true,"can_invite":true}
+        """.utf8))
+        XCTAssertTrue(members.people[0].isMe && members.people[0].isOwner)
+        XCTAssertTrue(members.people[1].isPending)
+        XCTAssertNil(members.people[1].avatar)
+        let bot = try XCTUnwrap(members.bot("b1"))
+        XCTAssertFalse(bot.mine)
+        XCTAssertFalse(bot.acceptsGuests)
+        XCTAssertEqual(bot.profile(directory: []).look, Look(shape: "gumdrop", color: "blue"))
+        XCTAssertTrue(members.canInvite)
+
+        let activity = try XCTUnwrap(GroupActivity.parse([
+            "group_id": "g2", "unread_count": 3, "mention_count": 1,
+            "last_message": ["message_id": "9", "role": "user", "text": "@Me look\nmore", "created_at": 5.0],
+        ]))
+        XCTAssertEqual(activity.0, "g2")
+        XCTAssertEqual(activity.1.mentionCount, 1)
+        XCTAssertEqual(activity.1.lastText, "@Me look")
+    }
 }
 
 @MainActor

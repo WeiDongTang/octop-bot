@@ -102,3 +102,18 @@ async def test_octop_import_is_desktop_only(env_with_provider, monkeypatch):
     monkeypatch.delenv("OCTOP_DESKTOP_SHELL", raising=False)
     response = await client.get("/api/octop-bot/octop-import", headers=admin)
     assert response.status_code == 403
+
+
+async def test_preview_says_where_it_looked_without_octop(env_with_provider, tmp_path, monkeypatch):
+    client, _, admin = env_with_provider
+    monkeypatch.setenv("OCTOP_DESKTOP_SHELL", "1")
+    monkeypatch.setenv("OCTOP_DESKTOP_PRODUCT", "bot")
+    user_home = tmp_path / "no-octop"
+    user_home.mkdir()
+    monkeypatch.setenv("HOME", str(user_home))
+    monkeypatch.setenv("USERPROFILE", str(user_home))
+
+    found = (await client.get("/api/octop-bot/octop-import", headers=admin)).json()
+    assert found["available"] is False
+    assert Path(found["home"]) == user_home / ".octop"
+    assert found["agents"] == [] and found["providers"] == []

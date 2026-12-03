@@ -136,6 +136,8 @@ export interface SettingsSearchEntry {
   tab?: string;
   /** Extra words that should find it, both languages. */
   keywords: string;
+  /** Only on the desktop app's own local server. */
+  desktopOnly?: boolean;
 }
 
 /** Individual settings people look for by name, beyond the sections and tabs. */
@@ -162,7 +164,14 @@ export const SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     id: "privacy",
     labelKey: "botClient.nav.desktopAndPrivacy",
     section: "general",
-    keywords: "privacy folder 隐私 文件夹 悬浮 floating orb import 导入",
+    keywords: "privacy folder 隐私 文件夹 悬浮 floating orb",
+  },
+  {
+    id: "octop-import",
+    labelKey: "botClient.octopImport.title",
+    section: "general",
+    keywords: "import octop migrate 导入 迁移 搬家 助手 会话",
+    desktopOnly: true,
   },
   {
     id: "theme",

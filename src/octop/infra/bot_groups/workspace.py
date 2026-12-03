@@ -1,4 +1,4 @@
-"""Room artifacts and per-member execution state, scoped to the group owner.
+"""Room artifacts and per-member execution state, stored under the group owner.
 
 In cloud mode (``OCTOP_BOT_CLOUD`` + ``OCTOP_FILE_STORE_*``), group uploads and
 shared files are stored directly as raw binary objects in Aliyun OSS under
@@ -25,14 +25,22 @@ from octop.infra.utils.ulid import new_ulid
 from octop.infra.utils.user_downloads import sanitize_download_filename
 
 
-def room_root(services: Any, user_id: int, group_id: str) -> Path:
-    if not services.repos.bot_group_repo.get(group_id, user_id):
+def _owner(services: Any, user_id: int, group_id: str) -> int:
+    """The group's owner, when ``user_id`` may use the group (owner or active member)."""
+    row = services.repos.bot_group_repo.get(group_id, user_id)
+    if not row:
         raise OctopError(ErrorCode.TEAM_NOT_FOUND, "unknown bot group")
+    return int(row["user_id"])
+
+
+def room_root(services: Any, user_id: int, group_id: str) -> Path:
+    """The group's shared files, kept under its owner for every member."""
+    owner = _owner(services, user_id, group_id)
     allowed = effective_workspace_root_dir(
-        services.user_policy_repo.get(user_id, POLICY_WORKSPACE_ROOT_DIR)
+        services.user_policy_repo.get(owner, POLICY_WORKSPACE_ROOT_DIR)
     )
     parent = Path(allowed) if allowed else services.paths.root
-    return parent / "bot-groups" / str(user_id) / group_id
+    return parent / "bot-groups" / str(owner) / group_id
 
 
 def room_files(root: Path) -> BackendWorkspace:
@@ -88,11 +96,12 @@ def upload_group_artifact(
 ) -> dict[str, Any]:
     """Upload a group attachment to raw OSS in cloud mode, or local room disk otherwise."""
     root = room_root(services, user_id, group_id)
+    owner = _owner(services, user_id, group_id)
     _validate_upload_filename(filename)
     rel = artifact_path(root, f"inbound/{new_ulid()}/{filename}")
     cfg = cloud_files.raw_store_config()
     if cfg is not None:
-        key = cloud_files.group_artifact_key(cfg, user_id, group_id, rel)
+        key = cloud_files.group_artifact_key(cfg, owner, group_id, rel)
         mime = (content_type or "").split(";", 1)[0].strip().lower() or mimetypes.guess_type(
             filename
         )[0]
@@ -104,13 +113,14 @@ def upload_group_artifact(
 
 def require_artifacts(services: Any, user_id: int, group_id: str, paths: list[str]) -> None:
     root = room_root(services, user_id, group_id)
+    owner = _owner(services, user_id, group_id)
     cfg = cloud_files.raw_store_config()
     for path in paths:
         rel = artifact_path(root, path)
         if rel != path:
             raise OctopError.localized(ErrorCode.NOT_FOUND)
         if cfg is not None:
-            key = cloud_files.group_artifact_key(cfg, user_id, group_id, rel)
+            key = cloud_files.group_artifact_key(cfg, owner, group_id, rel)
             if cloud_files.head_raw_object(key, config=cfg) is not None:
                 continue
         if not (root / rel).is_file():
@@ -119,12 +129,13 @@ def require_artifacts(services: Any, user_id: int, group_id: str, paths: list[st
 
 def list_artifacts(services: Any, user_id: int, group_id: str, path: str) -> list[dict[str, Any]]:
     root = room_root(services, user_id, group_id)
+    owner = _owner(services, user_id, group_id)
     rel = artifact_path(root, path)
     cfg = cloud_files.raw_store_config()
     merged: dict[str, dict[str, Any]] = {}
     oss_hit = False
     if cfg is not None:
-        base_prefix = cloud_files.group_prefix(cfg, user_id, group_id)
+        base_prefix = cloud_files.group_prefix(cfg, owner, group_id)
         prefix = base_prefix if rel == "." else f"{base_prefix}{rel}/"
         for item in cloud_files.list_raw_prefix(prefix, config=cfg):
             name = str(item.get("name") or "")
@@ -164,10 +175,11 @@ def list_artifacts(services: Any, user_id: int, group_id: str, path: str) -> lis
 
 def download_artifact(services: Any, user_id: int, group_id: str, path: str) -> tuple[str, bytes]:
     root = room_root(services, user_id, group_id)
+    owner = _owner(services, user_id, group_id)
     rel = artifact_path(root, path)
     cfg = cloud_files.raw_store_config()
     if cfg is not None:
-        key = cloud_files.group_artifact_key(cfg, user_id, group_id, rel)
+        key = cloud_files.group_artifact_key(cfg, owner, group_id, rel)
         raw = cloud_files.get_raw_object(key, config=cfg)
         if raw is not None:
             return Path(rel).name, raw[0]
@@ -189,11 +201,12 @@ def sign_group_artifact_url(
 ) -> tuple[str, str, int, int] | None:
     """Return ``(signed_url, content_type, size, ttl)`` when the group artifact lives in OSS."""
     root = room_root(services, user_id, group_id)
+    owner = _owner(services, user_id, group_id)
     rel = artifact_path(root, path)
     cfg = cloud_files.raw_store_config()
     if cfg is None:
         return None
-    key = cloud_files.group_artifact_key(cfg, user_id, group_id, rel)
+    key = cloud_files.group_artifact_key(cfg, owner, group_id, rel)
     info = cloud_files.head_raw_object(key, config=cfg)
     if info is None:
         return None
