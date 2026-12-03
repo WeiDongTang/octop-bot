@@ -66,6 +66,16 @@ export function groupByInitial<T>(
     .map(([letter, list]) => ({ letter, items: list }));
 }
 
+/** The friend chat's emoji panel; the same list on iOS, Android and the web. */
+export const FRIEND_EMOJI: string[] = `
+😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 😝 🤗 🤭 🤫 🤔 🤐 😐 😑 😶 😏 😒 🙄
+😬 😌 😔 😪 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 😵 🤯 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😲 😳 🥺 😦 😨 😰 😥 😢 😭 😱
+😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 💀 💩 🤡 👻 👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 👋 🙌
+👏 🤝 🙏 💪 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 💯 💢 💥 💤 💦 🔥 ✨ 🎉 🎁 🎂 🌹 🌈 ☀️ 🌙 ⭐ ☕ 🍺 🍻 🍉 🐶 🐱 🐷 🐼
+`
+  .trim()
+  .split(/\s+/);
+
 const LINK_PATTERNS = [
   /^lynxce:\/\/friend\/([A-Za-z0-9_-]{6,64})(?:[/?#]|$)/,
   /^https:\/\/download\.lynxce\.cn\/f\/([A-Za-z0-9_-]{6,64})(?:[/?#]|$)/,

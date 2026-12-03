@@ -10045,6 +10045,7 @@
     "sending": "发送中…",
     "recall": "撤回",
     "sendImage": "发送图片",
+    "emoji": "表情",
     "inputPlaceholder": "发消息给 {{name}}",
     "send": "发送"
   }

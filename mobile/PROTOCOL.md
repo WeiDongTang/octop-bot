@@ -320,6 +320,38 @@ use it straight away):
 Errors use the usual envelope (`message` is localized by `Accept-Language`); show it under the form
 or in a toast. A cloud tenant's server refuses private-network URLs in credentials.
 
+## F. Friends and friend chats (server mode)
+
+The server forwards the signed-in account's Lynxce friends and one-to-one Lynxce IM chats
+(`src/octop/api/routers/bot_friends.py`). Ids match `[A-Za-z0-9_-]{1,64}`; errors are the usual Octop envelope
+with `FRIEND_*` codes and a localized message.
+
+| What | Request | Response |
+|------|---------|----------|
+| Available? | `GET /api/octop-bot/friends/status` | `{available}`; false without a Lynxce session |
+| Friends | `GET /api/octop-bot/friends` | `[{user_id, display_name, avatar_url, same_org, relation, blocked, remark, source, created_at}]` |
+| Find by phone | `GET /api/octop-bot/friends/search?phone=` | a card (`relation`: self, friend, pending_out, pending_in, none) or `null` |
+| My card | `GET /api/octop-bot/friends/me/card` | `{user_id, display_name, avatar_url, invite_url, qr_payload}` |
+| Someone's card | `GET /api/octop-bot/friends/users/{id}` | card |
+| Requests | `GET /api/octop-bot/friends/requests?box=inbox\|outbox` | `[{id, direction, peer:card, message, status, created_at}]` |
+| Ask | `POST /api/octop-bot/friends/requests` `{to_user_id, message, source?: phone\|qr\|link}` | `{request, auto_accepted}` |
+| Answer / withdraw | `POST …/requests/{id}/accept`, `…/reject`, `DELETE …/requests/{id}` | `{ok}` |
+| Remark | `PATCH /api/octop-bot/friends/{id}` `{remark}` (≤ 40) | friend |
+| Remove | `DELETE /api/octop-bot/friends/{id}` | `{ok}` |
+| Block list / block / unblock | `GET …/friends/blocked`, `POST` / `DELETE …/friends/blocked/{id}` | peers / `{ok}` |
+| Report | `POST /api/octop-bot/friends/reports` `{user_id, reason, details}`; reason is one of 骚扰辱骂, 色情低俗, 诈骗广告, 暴力威胁, 其他违规 (sent in Chinese) | `{ok}` |
+| Chats | `GET /api/octop-bot/friend-chats` | `[{id, peer, last_message:{id, preview, sender_name, created_at}, unread_count, last_message_at, muted}]` |
+| Unread | `GET /api/octop-bot/friend-chats/unread` | `{total, friend_requests}` |
+| Open a chat | `POST /api/octop-bot/friend-chats/with/{user_id}` | chat |
+| Messages | `GET /api/octop-bot/friend-chats/{chat}/messages?limit=30&before=<message id>` | `{items, has_more}` (sort by `created_at`; `before` pages back); message `{id, conversation_id, sender_id, sender_kind: user\|system, content, attachments:[{kind:"image", key, url, name, mime_type, size_bytes, width, height}], client_message_id, recalled, created_at}` |
+| Send | `POST …/{chat}/messages` `{content ≤ 4000, client_message_id [A-Za-z0-9_-]{8,64}, images:[{key, name, mime_type, size_bytes, width, height}] ≤ 9}` | message |
+| Upload an image | `POST …/{chat}/images` multipart `file` (image, ≤ 20 MB) | attachment with `key` |
+| Unsend (2 min) | `POST …/{chat}/messages/{id}/recall` | `{ok}` |
+| Mark read | `POST …/{chat}/read` `{up_to_message_id}` | `{ok}` |
+| Live events | `GET /api/octop-bot/friend-chats/events` (SSE, `data:` JSON) | `message.created {conversation_id, message}`, `message.recalled {conversation_id, message_id}`, `read.updated`, `conversation.*`, `friend.request`, `friend.accepted`, `heartbeat` |
+
+A message is mine when `sender_kind` is `user` and `sender_id` is not the friend's id.
+
 ## N. Notifications (scheduled tasks; friend events via Lynxce)
 
 A scheduled task's result, or the question a paused run asks, notifies the owner's phones even when
