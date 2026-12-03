@@ -6,8 +6,9 @@ FROM ${BOT_IMAGE} AS release
 FROM --platform=${FNPACK_PLATFORM} debian:bookworm-slim AS pack
 ADD --checksum=sha256:54b97fa7b70968c4d05c79840f5daeff508957d0bb2062fdb0376d00d9615c93 https://static2.fnnas.com/fnpack/fnpack-1.2.3-linux-amd64 /usr/local/bin/fnpack
 COPY fnos/bot-native/ /package/
-COPY fnos/native/ICON*.PNG LICENSE /package/
-COPY fnos/native/app/ui/images/ /package/app/ui/images/
+# Octop Bot icons live with the Docker Bot package; fnos/native carries upstream Octop's.
+COPY fnos/bot/ICON*.PNG LICENSE /package/
+COPY fnos/bot/app/ui/images/ /package/app/ui/images/
 COPY scripts/fnos/common.sh /package/cmd/
 COPY scripts/fnos/store_version.sh /tmp/
 ARG TARGETARCH

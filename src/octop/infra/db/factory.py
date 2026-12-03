@@ -6,6 +6,7 @@ from pathlib import Path
 
 from octop.config import OctopConfig, database_env_configured
 from octop.infra.db.pool import DatabasePool, PostgresPool, SqlitePool
+from octop.infra.desktop import bot_web_enabled
 from octop.infra.utils.paths import PathLayout
 
 
@@ -23,7 +24,12 @@ def should_defer_control_plane_db(config: OctopConfig, paths: PathLayout) -> boo
     Defer only for greenfield SQLite installs with no existing DB file and no
     ``OCTOP_DATABASE_*`` / PostgreSQL configuration. Password verification and
     early wizard steps then run without a pool.
+
+    The Bot web/NAS build has no database step: its first Lynxce sign-in claims the
+    instance and needs the local SQLite database open from the start.
     """
+    if bot_web_enabled():
+        return False
     if config.database.is_postgresql:
         return False
     if database_env_configured():
