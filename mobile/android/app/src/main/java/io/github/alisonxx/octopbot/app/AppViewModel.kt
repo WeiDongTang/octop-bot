@@ -9,6 +9,7 @@ import io.github.alisonxx.octopbot.model.BotProfile
 import io.github.alisonxx.octopbot.model.shouldPollBots
 import io.github.alisonxx.octopbot.model.FileAttachment
 import io.github.alisonxx.octopbot.model.FileCards
+import io.github.alisonxx.octopbot.model.GroupActivity
 import io.github.alisonxx.octopbot.model.GroupSummary
 import io.github.alisonxx.octopbot.model.HitlTexts
 import io.github.alisonxx.octopbot.model.Look
@@ -108,6 +109,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
     val bots: StateFlow<List<BotProfile>> = _bots
     private val _groups = MutableStateFlow<List<GroupSummary>>(emptyList())
     val groups: StateFlow<List<GroupSummary>> = _groups
+    private val _groupActivity = MutableStateFlow<Map<String, GroupActivity>>(emptyMap())
+    /** Server mode: each group's unread, @me and latest message (empty on servers without activity). */
+    val groupActivity: StateFlow<Map<String, GroupActivity>> = _groupActivity
     /** Lynxce friends and friend chats (server mode, when the account has a Lynxce session). */
     val friends = FriendsStore(viewModelScope)
     private val _replying = MutableStateFlow<Set<String>>(emptySet())
@@ -348,6 +352,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         val cached = store.directory()
         _bots.value = cached?.bots.orEmpty()
         _groups.value = cached?.groups.orEmpty()
+        _groupActivity.value = emptyMap()
         _lastBotId.value = store.lastBot()
         _session.value = SessionState.Ready(backend)
         if (backend is ServerBackend) viewModelScope.launch { app.healthSync.appActive(backend) }
@@ -439,6 +444,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
                 _groups.value = groups
                 _directoryError.value = null
                 store.setDirectory(DirectoryCache(bots, groups))
+                if (backend is ServerBackend) refreshGroupActivity(backend)
             }.onFailure { error ->
                 if (error is ApiException && error.kind == ApiException.Kind.Unauthorized) {
                     failed(error)
@@ -747,10 +753,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         }.onFailure(::failed).getOrNull()
     }
 
-    /** Server mode: a group of at least two Bots. Returns true once it exists and the directory is refreshed. */
-    suspend fun createGroup(name: String, members: List<BotProfile>): Boolean {
+    private suspend fun refreshGroupActivity(server: ServerBackend) {
+        try {
+            _groupActivity.value = server.groupActivity().associateBy { it.groupId }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Older servers have no activity endpoint; the directory shows members instead.
+        }
+    }
+
+    /** A group room was marked read on the server. */
+    fun groupRead(groupId: String) {
+        _groupActivity.update { activity ->
+            val row = activity[groupId] ?: return@update activity
+            activity + (groupId to row.copy(unread = 0, mentionCount = 0))
+        }
+    }
+
+    /**
+     * Server mode: a new group of Bots and/or Lynxce friends ([people]). [adminId] null = no admin (only with
+     * `mention_only`). Returns true once it exists and the directory is refreshed.
+     */
+    suspend fun createGroup(
+        name: String,
+        members: List<BotProfile>,
+        people: List<String> = emptyList(),
+        adminId: String? = ServerProtocol.defaultAdmin(members),
+        replyMode: String = "admin_first",
+    ): Boolean {
         val server = (session.value as? SessionState.Ready)?.backend as? ServerBackend ?: return false
-        return runCatching { server.createGroup(name, members) }
+        return runCatching { server.createGroup(name, members, people, adminId, replyMode) }
             .onSuccess { refreshDirectory() }
             .onFailure(::failed)
             .isSuccess

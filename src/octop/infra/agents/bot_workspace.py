@@ -43,7 +43,7 @@ def assert_removable_bot(repos: RepoBundle, row: AgentRow) -> None:
         raise OctopError.localized(ErrorCode.FORBIDDEN)
     from octop.infra.bot_groups.service import Group
 
-    for record in repos.bot_group_repo.list_by_owner(row.user_id):
+    for record in repos.bot_group_repo.list_visible(row.user_id):
         group = Group.from_record(record)
         if row.agent_id in group.member_ids:
             raise OctopError(

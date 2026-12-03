@@ -127,6 +127,8 @@ export interface BotActivityState {
   recent: Record<ActivityTarget, number>;
   /** Latest group message as one plain line, per ``group:<id>``. */
   groupPreview: Record<ActivityTarget, string>;
+  /** Unread @-mentions of me per ``group:<id>`` (groups with friends). */
+  mentions: Record<ActivityTarget, number>;
   total: number;
   /** Poll now, e.g. after sending or when the window regains focus. */
   refresh: () => void;
@@ -149,6 +151,7 @@ export function useBotActivity({
   const [groupPreview, setGroupPreview] = useState<
     Record<ActivityTarget, string>
   >({});
+  const [mentions, setMentions] = useState<Record<ActivityTarget, number>>({});
   const snapshotRef = useRef<BotActivitySnapshot | null>(null);
   const seenRef = useRef<SeenCursors>(readJson<SeenCursors>(SEEN_KEY, {}));
   const countsRef = useRef<Record<ActivityTarget, number> | null>(null);
@@ -280,13 +283,16 @@ export function useBotActivity({
       setUnread((prev) => (sameRecord(prev, counts) ? prev : counts));
       const times: Record<ActivityTarget, number> = {};
       const lines: Record<ActivityTarget, string> = {};
+      const mentioned: Record<ActivityTarget, number> = {};
       for (const bot of snapshot.bots) {
         if (bot.last_active) times[botTarget(bot.agent_id)] = bot.last_active;
       }
       for (const group of snapshot.groups) {
+        const target = groupTarget(group.group_id);
+        if (group.mention_count && target !== open)
+          mentioned[target] = group.mention_count;
         const last = group.last_message;
         if (!last) continue;
-        const target = groupTarget(group.group_id);
         times[target] = last.created_at;
         const speaker = workspaceRef.current?.bots.find(
           (bot) => bot.agent_id === last.agent_id,
@@ -296,6 +302,7 @@ export function useBotActivity({
       }
       setRecent((prev) => (sameRecord(prev, times) ? prev : times));
       setGroupPreview((prev) => (sameRecord(prev, lines) ? prev : lines));
+      setMentions((prev) => (sameRecord(prev, mentioned) ? prev : mentioned));
       const parsed = open ? parseTarget(open) : null;
       if (parsed) {
         if (parsed.kind === "group") {
@@ -380,7 +387,7 @@ export function useBotActivity({
   );
 
   const refresh = useCallback(() => pollRef.current(), []);
-  return { unread, recent, groupPreview, total, refresh };
+  return { unread, recent, groupPreview, mentions, total, refresh };
 }
 
 export { botTarget, groupTarget };

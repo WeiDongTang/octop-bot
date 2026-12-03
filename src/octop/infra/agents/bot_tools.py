@@ -454,11 +454,11 @@ def chief_tools(
 
     async def octop_bot_delete(kind: Literal["bot", "group"], resource_id: str) -> str:
         """Delete a named bot or group after owner approval. Only use for an explicit deletion request."""
-        from octop.infra.bot_groups.service import group_row
+        from octop.infra.bot_groups.service import owned_row
 
         require_owner()
         if kind == "group":
-            group_row(services, owner, resource_id)
+            owned_row(services, owner, resource_id)
             services.repos.bot_group_repo.delete(resource_id, owner)
         else:
             row = registry.get_row(resource_id)

@@ -72,11 +72,65 @@ export const botAppearanceApi = {
 export interface BotGroup {
   group_id: string;
   name: string;
+  /** Administrator Bot; "" when Bots answer only when @-mentioned. */
   admin_id: string;
   member_ids: string[];
-  reply_mode: "admin_first" | "all_members";
+  /** all_members is not allowed once people besides the owner are in. */
+  reply_mode: "admin_first" | "all_members" | "mention_only";
   /** Member turns hand-offs may start per owner message before pausing (1–10). */
   max_hops?: number;
+  /** I own this group (missing on older servers: treat as true). */
+  is_owner?: boolean;
+  /** People besides the owner are in or invited (协作群). */
+  collaborative?: boolean;
+  /** Members other than the owner may add their friends. */
+  allow_member_invite?: boolean;
+}
+
+/** Fields sent when creating a group; ``people`` are Lynxce friend ids (cloud only). */
+export type NewBotGroup = Pick<
+  BotGroup,
+  "name" | "admin_id" | "member_ids" | "reply_mode"
+> & { people?: string[] };
+export type BotGroupPatch = Partial<
+  Pick<
+    BotGroup,
+    | "name"
+    | "admin_id"
+    | "member_ids"
+    | "reply_mode"
+    | "max_hops"
+    | "allow_member_invite"
+  >
+>;
+
+export interface GroupPerson {
+  lynxce_id: string;
+  display_name: string;
+  avatar_url: string;
+  role: "owner" | "member";
+  /** pending: invited, has not opened Octop Bot yet. */
+  state: "active" | "pending";
+  is_me: boolean;
+}
+export interface GroupBot {
+  agent_id: string;
+  name: string;
+  description: string;
+  avatar: BotAppearance;
+  /** Lynxce id of the person who brought this Bot. */
+  owner_id: string | null;
+  /** I brought it: calling it is a full, owner turn. */
+  mine: boolean;
+  /** Members other than its owner may @ it. */
+  accepts_guests: boolean;
+}
+export interface GroupMembers {
+  people: GroupPerson[];
+  bots: GroupBot[];
+  allow_member_invite: boolean;
+  /** I may add my friends now. */
+  can_invite: boolean;
 }
 
 export type SectionColor = "blue" | "orange" | "green" | "purple" | "pink";
@@ -102,8 +156,12 @@ export interface GroupMessage {
   is_wrap_up?: boolean;
   stage_number?: number | null;
   attachment_paths?: string[];
-  /** For role "event": limit, no_progress, stopped or continued. */
+  /** For role "event": limit, no_progress, stopped, continued, people or bots. */
   event?: string | null;
+  /** For role "user": Lynxce id of the person who wrote it, if known. */
+  sender_id?: string | null;
+  /** For role "user": I wrote it (missing on older servers: treat as true). */
+  from_me?: boolean;
   /** The hand-off this reply answers. */
   reply_to?: { from_agent: string | null; task: string } | null;
   message_id: string;
@@ -221,9 +279,9 @@ export const octopBotApi = {
     request<BotWorkspace>(root + "/workspace", { cache: "no-store" }),
   saveLayout: (layout: BotLayout) =>
     request<BotLayout>(root + "/layout", body("PUT", layout)),
-  createGroup: (group: Omit<BotGroup, "group_id">) =>
+  createGroup: (group: NewBotGroup) =>
     request<BotGroup>(root + "/groups", body("POST", group)),
-  updateGroup: (id: string, group: Omit<BotGroup, "group_id">) =>
+  updateGroup: (id: string, group: BotGroupPatch) =>
     request<BotGroup>(groupPath(id), body("PATCH", group)),
   deleteGroup: (id: string) =>
     request<void>(groupPath(id), { method: "DELETE" }),
@@ -239,10 +297,17 @@ export const octopBotApi = {
     mention_ids: string[],
     request_id: string,
     attachment_paths: string[] = [],
+    mention_people: string[] = [],
   ) =>
     request<GroupMessage[]>(
       groupPath(id) + "/messages",
-      body("POST", { text, mention_ids, request_id, attachment_paths }),
+      body("POST", {
+        text,
+        mention_ids,
+        request_id,
+        attachment_paths,
+        ...(mention_people.length ? { mention_people } : {}),
+      }),
     ),
   continueRoom: (id: string) =>
     request<GroupMessage[]>(groupPath(id) + "/continue", { method: "POST" }),
@@ -313,6 +378,42 @@ export const octopBotApi = {
     request<void>(root + "/retained-folders/" + encodeURIComponent(id), {
       method: "DELETE",
     }),
+};
+
+/** People and Bots of a group with friends (协作群). */
+export const groupPeopleApi = {
+  members: (id: string) => request<GroupMembers>(groupPath(id) + "/members"),
+  addPeople: (id: string, lynxce_ids: string[]) =>
+    request<GroupMembers & { pending: string[] }>(
+      groupPath(id) + "/people",
+      body("POST", { lynxce_ids }),
+    ),
+  removePerson: (id: string, lynxceId: string) =>
+    request<void>(groupPath(id) + "/people/" + encodeURIComponent(lynxceId), {
+      method: "DELETE",
+    }),
+  leave: (id: string) =>
+    request<void>(groupPath(id) + "/leave", { method: "POST" }),
+  addBots: (id: string, agent_ids: string[]) =>
+    request<GroupMembers>(groupPath(id) + "/bots", body("POST", { agent_ids })),
+  removeBot: (id: string, agentId: string) =>
+    request<void>(groupPath(id) + "/bots/" + encodeURIComponent(agentId), {
+      method: "DELETE",
+    }),
+  botGuests: (agentId: string) =>
+    request<{ accepts_guests: boolean }>(
+      root + "/groups/bots/" + encodeURIComponent(agentId) + "/guests",
+    ),
+  setBotGuests: (agentId: string, accepts_guests: boolean) =>
+    request<{ accepts_guests: boolean }>(
+      root + "/groups/bots/" + encodeURIComponent(agentId) + "/guests",
+      body("PUT", { accepts_guests }),
+    ),
+  reportMessage: (id: string, messageId: string, reason: string) =>
+    request<void>(
+      groupPath(id) + "/messages/" + encodeURIComponent(messageId) + "/report",
+      body("POST", { reason }),
+    ),
 };
 
 export interface BotImSession {

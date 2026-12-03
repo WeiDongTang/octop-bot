@@ -56,6 +56,9 @@ struct HomeView: View {
 
     private var friendsShown: Bool { friends?.available == true }
 
+    /// Groups with my friends in them: Octop Bot cloud, with friends available.
+    private var groupFriends: FriendsStore? { friendsShown && model.server?.isCloud == true ? friends : nil }
+
     private var shown: Route? { current ?? model.lastBot.map { .bot($0.id) } }
 
     var body: some View {
@@ -171,7 +174,7 @@ struct HomeView: View {
                 isNew: true
             )
         }
-        .sheet(isPresented: $creatingGroup) { GroupCreator() }
+        .sheet(isPresented: $creatingGroup) { GroupCreator(friends: groupFriends) }
         .sheet(item: $friendSheet) { sheet in
             if let friends {
                 switch sheet {
@@ -358,7 +361,9 @@ struct HomeView: View {
                         DrawerSection(title: "groups.title", count: model.groups.count)
                         ForEach(shownGroups) { group in
                             Button { open(.group(group)) } label: {
-                                DrawerGroupRow(group: group, selected: shown == .group(group))
+                                DrawerGroupRow(group: group, activity: model.groupActivity[group.id], selected: {
+                                    if case .group(let open)? = shown { return open.id == group.id } else { return false }
+                                }())
                             }
                             .buttonStyle(DrawerRowStyle())
                         }
@@ -513,7 +518,7 @@ struct HomeView: View {
                 ProgressView()
             }
         case .group(let group):
-            GroupRoomView(group: group)
+            GroupRoomView(group: group, friends: groupFriends)
         case .friend, .friendProfile:
             EmptyView()
         }
@@ -598,70 +603,6 @@ private struct BotBadge: View {
                 .accessibilityLabel(Text("home.unread"))
         } else if let date = model.previews[bot.id]?.date {
             Text(date.relative).font(.caption2).monospacedDigit().foregroundStyle(Palette.secondary)
-        }
-    }
-}
-
-/// Pick a name and members for a new server group; Chief (or the first member) leads it.
-private struct GroupCreator: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var picked: Set<String> = []
-    @State private var saving = false
-    @State private var error: String?
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("groups.name") {
-                    TextField("groups.name.placeholder", text: $name)
-                }
-                Section("groups.members") {
-                    ForEach(model.bots) { bot in
-                        Button {
-                            if picked.contains(bot.id) { picked.remove(bot.id) } else { picked.insert(bot.id) }
-                        } label: {
-                            HStack(spacing: 12) {
-                                CharacterView(look: bot.look, size: 34, seed: bot.id)
-                                Text(bot.name).foregroundStyle(Palette.text)
-                                Spacer()
-                                Image(systemName: picked.contains(bot.id) ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(picked.contains(bot.id) ? bot.accent : Palette.secondary)
-                                    .font(.title3)
-                            }
-                        }
-                    }
-                }
-                if let error { Section { Text(error).foregroundStyle(.red) } }
-            }
-            .navigationTitle("groups.new")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if saving { ProgressView() } else {
-                        Button("common.save", action: save)
-                            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || picked.count < 2)
-                    }
-                }
-            }
-        }
-    }
-
-    private func save() {
-        saving = true
-        Task {
-            defer { saving = false }
-            do {
-                try await model.createGroup(
-                    name: name.trimmingCharacters(in: .whitespaces),
-                    members: model.bots.filter { picked.contains($0.id) }
-                )
-                dismiss()
-            } catch {
-                self.error = error.localizedDescription
-            }
         }
     }
 }
@@ -883,23 +824,48 @@ private struct DrawerBotRow: View {
 
 private struct DrawerGroupRow: View {
     let group: GroupSummary
+    var activity: GroupActivity?
     var selected: Bool
 
     var body: some View {
+        let unread = (activity?.unreadCount ?? 0) > 0
         HStack(spacing: 12) {
-            GroupCharacterView(members: group.members, size: 40)
-                .frame(width: 40, height: 40)
+            Group {
+                if group.members.isEmpty {
+                    // A group I joined: its Bots are other people's.
+                    Image(systemName: "person.2.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Palette.secondary)
+                        .frame(width: 40, height: 40)
+                        .background(Palette.raised, in: Circle())
+                } else {
+                    GroupCharacterView(members: group.members, size: 40)
+                }
+            }
+            .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(group.name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
-                Text(group.members.map(\.name).joined(separator: "、"))
-                    .font(.caption).foregroundStyle(Palette.secondary).lineLimit(1)
+                (mentionTag + Text(verbatim: activity?.lastText ?? group.members.map(\.name).joined(separator: "、")))
+                    .font(.caption)
+                    .foregroundStyle(unread ? Palette.text : Palette.secondary)
+                    .lineLimit(1)
             }
             Spacer(minLength: 0)
+            if unread {
+                Circle().fill(Palette.brand).frame(width: 10, height: 10)
+                    .accessibilityLabel(Text("home.unread"))
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background(selected ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .contentShape(Rectangle())
+    }
+
+    /// "[有人@我] " while unread messages @ me.
+    private var mentionTag: Text {
+        guard (activity?.mentionCount ?? 0) > 0 else { return Text(verbatim: "") }
+        return Text("groups.mentionedMe").foregroundStyle(.red) + Text(verbatim: " ")
     }
 }
 

@@ -15,7 +15,7 @@ from octop.infra.db.services import SharedServices
 from octop.infra.errors import ErrorCode, OctopError
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-ReplyMode = Literal["admin_first", "all_members"]
+ReplyMode = Literal["admin_first", "all_members", "mention_only"]
 MAX_GROUP_MEMBERS = 64
 DEFAULT_MAX_HOPS = 8
 
@@ -23,19 +23,46 @@ DEFAULT_MAX_HOPS = 8
 class Group(BaseModel):
     group_id: str
     name: str
-    admin_id: str
-    member_ids: list[str]
-    reply_mode: ReplyMode
+    admin_id: str = Field(
+        description="Administrator Bot; empty when Bots answer only when @-mentioned."
+    )
+    member_ids: list[str] = Field(description="Bots in the group, brought by any member.")
+    reply_mode: ReplyMode = Field(
+        description="admin_first: the administrator takes each message; all_members: every Bot "
+        "may answer (one-person groups only); mention_only: only @-mentioned Bots answer."
+    )
     max_hops: int = Field(
         default=DEFAULT_MAX_HOPS,
         ge=1,
         le=10,
         description="Member turns that hand-offs may start per owner message before pausing.",
     )
+    is_owner: bool = Field(default=True, description="I own this group.")
+    collaborative: bool = Field(
+        default=False, description="People besides the owner are in (or invited to) the group."
+    )
+    allow_member_invite: bool = Field(
+        default=True, description="Members other than the owner may add their friends."
+    )
 
     @classmethod
     def from_record(cls, row: dict[str, Any]) -> Self:
-        return cls.model_validate({**row, "member_ids": json.loads(row["member_ids"])})
+        return cls.model_validate(
+            {
+                **row,
+                "member_ids": json.loads(row["member_ids"]),
+                "allow_member_invite": bool(row.get("allow_member_invite", 1)),
+            }
+        )
+
+    @classmethod
+    def view(cls, services: SharedServices, user_id: int, row: dict[str, Any]) -> Self:
+        from octop.infra.bot_groups.people import is_collaborative
+
+        group = cls.from_record(row)
+        group.is_owner = int(row["user_id"]) == user_id
+        group.collaborative = is_collaborative(services, row)
+        return group
 
 
 class CallSummary(BaseModel):
@@ -50,6 +77,10 @@ class Message(BaseModel):
     message_id: str
     role: Literal["user", "assistant", "error", "event"]
     agent_id: str | None
+    sender_id: str | None = Field(
+        default=None, description="For role=user: Lynxce id of the person who wrote it, if known."
+    )
+    from_me: bool = Field(default=False, description="For role=user: I wrote this message.")
     text: str
     created_at: int
     request_id: str
@@ -97,13 +128,28 @@ class Message(BaseModel):
 
 
 def list_groups(services: SharedServices, user_id: int) -> list[Group]:
-    return [Group.from_record(row) for row in services.repos.bot_group_repo.list_by_owner(user_id)]
+    from octop.infra.bot_groups.people import claim_invites
+
+    claim_invites(services, user_id)
+    return [
+        Group.view(services, user_id, row)
+        for row in services.repos.bot_group_repo.list_visible(user_id)
+    ]
 
 
 def group_row(services: SharedServices, user_id: int, group_id: str) -> dict[str, Any]:
+    """A group the user owns or is an active member of; 404 otherwise."""
     row = services.repos.bot_group_repo.get(group_id, user_id)
     if not row:
         raise OctopError.localized(ErrorCode.TEAM_NOT_FOUND)
+    return row
+
+
+def owned_row(services: SharedServices, user_id: int, group_id: str) -> dict[str, Any]:
+    """A group the user owns: members get 403, everyone else 404."""
+    row = group_row(services, user_id, group_id)
+    if int(row["user_id"]) != user_id:
+        raise OctopError.localized(ErrorCode.BOT_GROUP_OWNER_ONLY)
     return row
 
 
@@ -118,12 +164,23 @@ def eligible_members(services: SharedServices, user_id: int, ids: list[str]) -> 
 
 
 def _roster(
-    services: SharedServices, user_id: int, admin_id: str, member_ids: list[str]
+    services: SharedServices,
+    user_id: int,
+    admin_id: str,
+    member_ids: list[str],
+    reply_mode: str,
+    *,
+    kept: frozenset[str] = frozenset(),
 ) -> list[str]:
-    members = list(dict.fromkeys([admin_id, *member_ids]))
-    if len(members) > MAX_GROUP_MEMBERS:
+    """Validate Bots set from the group's settings; returns them, administrator first.
+
+    ``kept`` are Bots already in the group (other members may have brought them); every
+    other Bot, and the administrator, must be the owner's own.
+    """
+    members = list(dict.fromkeys([admin_id, *member_ids] if admin_id else member_ids))
+    if len(members) > MAX_GROUP_MEMBERS or (not admin_id and reply_mode != "mention_only"):
         raise OctopError.localized(ErrorCode.TEAM_MEMBER_INVALID)
-    eligible_members(services, user_id, members)
+    eligible_members(services, user_id, [m for m in members if m not in kept or m == admin_id])
     return members
 
 
@@ -136,23 +193,43 @@ def create_group(
     member_ids: list[str],
     reply_mode: ReplyMode = "admin_first",
     imported: ImportedTimeline | None = None,
+    with_people: bool = False,
 ) -> Group:
     from octop.infra.agents.bot_limits import assert_group_capacity
 
     assert_group_capacity(services.repos.user_repo, services.repos.bot_group_repo, user_id)
-    members = _roster(services, user_id, admin_id, member_ids)
+    if with_people and reply_mode == "all_members":
+        raise OctopError.localized(ErrorCode.TEAM_MEMBER_INVALID)
+    members = _roster(services, user_id, admin_id, member_ids, reply_mode)
+    if not members and not with_people:
+        raise OctopError.localized(ErrorCode.TEAM_MEMBER_INVALID)
     group_id = services.repos.bot_group_repo.create(
         user_id, name, admin_id, members, reply_mode, imported=imported
     )
-    return Group.from_record(group_row(services, user_id, group_id))
+    return Group.view(services, user_id, group_row(services, user_id, group_id))
 
 
 def update_group(
     services: SharedServices, user_id: int, group_id: str, changes: dict[str, Any]
 ) -> Group:
-    row = group_row(services, user_id, group_id)
+    from octop.infra.bot_groups.people import is_collaborative
+
+    row = owned_row(services, user_id, group_id)
     group = Group.model_validate({**Group.from_record(row).model_dump(), **changes})
-    group.member_ids = _roster(services, user_id, group.admin_id, group.member_ids)
+    collaborative = is_collaborative(services, row)
+    if collaborative and group.reply_mode == "all_members":
+        raise OctopError.localized(ErrorCode.TEAM_MEMBER_INVALID)
+    group.member_ids = _roster(
+        services,
+        user_id,
+        group.admin_id,
+        group.member_ids,
+        group.reply_mode,
+        kept=frozenset(json.loads(row["member_ids"])),
+    )
+    if not group.member_ids and not collaborative:
+        raise OctopError.localized(ErrorCode.TEAM_MEMBER_INVALID)
+    services.repos.bot_group_repo.set_allow_member_invite(group_id, group.allow_member_invite)
     services.repos.bot_group_repo.update(
         group_id,
         user_id,
@@ -162,7 +239,7 @@ def update_group(
         group.reply_mode,
         group.max_hops,
     )
-    return group
+    return Group.view(services, user_id, group_row(services, user_id, group_id))
 
 
 def get_goal(services: SharedServices, user_id: int, group_id: str) -> Goal | None:
@@ -171,7 +248,12 @@ def get_goal(services: SharedServices, user_id: int, group_id: str) -> Goal | No
 
 
 def set_goal(services: SharedServices, user_id: int, group_id: str, goal: Goal) -> Goal:
-    row = group_row(services, user_id, group_id)
+    from octop.infra.bot_groups.people import is_collaborative
+
+    row = owned_row(services, user_id, group_id)
+    if is_collaborative(services, row):
+        # Goals run on the owner's account and plan; groups with friends get them later.
+        raise OctopError.localized(ErrorCode.FORBIDDEN)
     members = Group.from_record(row).member_ids
     people = [
         person
@@ -193,7 +275,7 @@ def resolve_revision(
     services: SharedServices, user_id: int, group_id: str, *, accept: bool
 ) -> Goal:
     """Apply or drop the administrator's proposed change; an accepted change resumes."""
-    row = group_row(services, user_id, group_id)
+    row = owned_row(services, user_id, group_id)
     goal = Goal.model_validate_json(row["goal"]) if row["goal"] else None
     if goal is None or goal.revision is None:
         raise OctopError.localized(ErrorCode.NOT_FOUND)
@@ -207,21 +289,55 @@ def resolve_revision(
 
 class GroupActivity(BaseModel):
     group_id: str
-    unread_count: int = Field(description="Member replies after the owner last read the room.")
+    unread_count: int = Field(
+        description="Bot replies and other people's messages since I last read the room."
+    )
+    mention_count: int = Field(default=0, description="Unread messages that @-mention me.")
     last_message: Message | None = Field(
         default=None, description="Latest visible room message, for previews and notifications."
     )
 
 
 def group_activity(services: SharedServices, user_id: int) -> list[GroupActivity]:
-    return [
-        GroupActivity(
-            group_id=row["group_id"],
-            unread_count=row["unread_count"],
-            last_message=Message.from_record(row["last_message"]) if row["last_message"] else None,
+    from octop.infra.bot_groups.people import claim_invites
+
+    claim_invites(services, user_id)
+    result = []
+    for row in services.repos.bot_group_repo.activity(user_id):
+        last = row["last_message"]
+        message = None
+        if last:
+            message = Message.from_record(last)
+            _speaker(message, last, user_id, row["owner_id"], _senders(services, row["group_id"]))
+        result.append(
+            GroupActivity(
+                group_id=row["group_id"],
+                unread_count=row["unread_count"],
+                mention_count=row["mention_count"],
+                last_message=message,
+            )
         )
-        for row in services.repos.bot_group_repo.activity(user_id)
-    ]
+    return result
+
+
+def _senders(services: SharedServices, group_id: str) -> dict[int, str]:
+    return {
+        int(p["user_id"]): str(p["lynxce_id"])
+        for p in services.repos.bot_group_repo.people(group_id)
+        if p["user_id"] is not None
+    }
+
+
+def _speaker(
+    message: Message, row: dict[str, Any], user_id: int, owner: int, senders: dict[int, str]
+) -> None:
+    """Who wrote a person's message (messages from before people joined were the owner's)."""
+    if message.role != "user":
+        return
+    raw = row.get("sender_user_id")
+    sender = owner if raw is None else int(raw)
+    message.from_me = sender == user_id
+    message.sender_id = senders.get(sender)
 
 
 def mark_group_read(services: SharedServices, user_id: int, group_id: str) -> None:
@@ -236,8 +352,11 @@ def list_messages(
     *,
     after_id: str | None = None,
     request_id: str | None = None,
+    hidden_senders: frozenset[str] = frozenset(),
 ) -> list[Message]:
-    raw_goal = group_row(services, user_id, group_id)["goal"]
+    """The timeline as ``user_id`` sees it; messages from people they blocked are left out."""
+    room = group_row(services, user_id, group_id)
+    raw_goal = room["goal"]
     repo = services.repos.bot_group_repo
     stages = (
         {
@@ -256,7 +375,13 @@ def list_messages(
             task=(goal_task or c["task"])[:160],
             stage_number=stage_number,
         )
-    return [
-        Message.from_record(row, calls)
-        for row in repo.messages(group_id, after_id=after_id, request_id=request_id)
-    ]
+    senders = _senders(services, group_id)
+    owner = int(room["user_id"])
+    result = []
+    for row in repo.messages(group_id, after_id=after_id, request_id=request_id):
+        message = Message.from_record(row, calls)
+        _speaker(message, row, user_id, owner, senders)
+        if message.role == "user" and message.sender_id in hidden_senders:
+            continue
+        result.append(message)
+    return result

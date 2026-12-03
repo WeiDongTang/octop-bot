@@ -3,6 +3,8 @@ export interface RoomRequest {
   id: string;
   text: string;
   mentions: string[];
+  /** Lynxce ids of people @-mentioned: notified only, no Bot runs. */
+  people?: string[];
   paths: string[];
   fromComposer: boolean;
   error?: string;

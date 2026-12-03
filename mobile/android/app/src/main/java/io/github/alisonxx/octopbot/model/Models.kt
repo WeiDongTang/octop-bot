@@ -102,18 +102,79 @@ data class ModelOption(val id: String, val name: String, val supportsImage: Bool
 data class GroupSummary(
     val id: String,
     val name: String,
+    /** Null when the group has no admin (a group with people may answer only when @-mentioned). */
     val adminId: String?,
     val memberIds: List<String>,
+    /** `admin_first`, `all_members` or `mention_only`. */
+    val replyMode: String = "admin_first",
+    /** I own it; older servers only list my own groups. */
+    val isOwner: Boolean = true,
+    /** People besides the owner are in or invited (a 协作群). */
+    val collaborative: Boolean = false,
+    val allowMemberInvite: Boolean = false,
 )
 
 data class GroupMessage(
     val id: String,
+    /** user, assistant, error or event. */
     val role: String,
     val agentId: String?,
     val text: String,
     val createdAt: Long,
     /** The `request_id` of the post that produced this row, when the server reports it. */
     val requestId: String? = null,
+    /** role=user: the writer's Lynxce id, when the server knows it. */
+    val senderId: String? = null,
+    /** role=user: I wrote it (older servers: every user row is mine). */
+    val fromMe: Boolean = true,
+    /** role=event: people, bots, limit, no_progress, stopped or continued. */
+    val event: String? = null,
+)
+
+/** Someone in a group with people, keyed by Lynxce id. */
+data class GroupPerson(
+    val lynxceId: String,
+    val displayName: String,
+    val avatarUrl: String = "",
+    /** owner or member. */
+    val role: String = "member",
+    /** active, or pending until a friend opens Octop Bot. */
+    val state: String = "active",
+    val isMe: Boolean = false,
+) {
+    val isOwner: Boolean get() = role == "owner"
+    val pending: Boolean get() = state == "pending"
+}
+
+/** A Bot in a group, as every member sees it (other people's Bots never show a photo). */
+data class GroupBot(
+    val agentId: String,
+    val name: String,
+    val look: Look,
+    /** The Lynxce id of whoever brought it; null for a Bot of a group without people. */
+    val ownerId: String? = null,
+    /** I brought it: calling it is a full, owner turn. */
+    val mine: Boolean = true,
+    /** People other than its owner may @ it. */
+    val acceptsGuests: Boolean = true,
+)
+
+data class GroupMembers(
+    val people: List<GroupPerson>,
+    val bots: List<GroupBot>,
+    val allowMemberInvite: Boolean = false,
+    /** I may add my friends now. */
+    val canInvite: Boolean = false,
+)
+
+/** A group's line in `/api/octop-bot/activity`. */
+data class GroupActivity(
+    val groupId: String,
+    val unread: Int,
+    /** Unread messages that @ me. */
+    val mentionCount: Int,
+    /** The latest visible message, for the directory preview. */
+    val lastText: String? = null,
 )
 
 data class GroupDraft(val agentId: String, val text: String)

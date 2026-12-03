@@ -117,6 +117,11 @@ Grok-style: dark-first, chat-first, one big character.
   drafts shown as streaming bubbles, `@` in the composer opens a member list and inserts `@Name`
   (sent as `mention_ids`). Header shows member characters; info sheet shows goal and shared memory.
   New group: name + pick members; Chief (or the first member) is the admin.
+  On Octop Bot cloud with friends available, a group can also hold Lynxce friends (协作群): the new
+  group sheet switches 好友 | 我的 Bot, replies default to 被 @ 时回复, other people's messages sit on the
+  left with their name, Bots I don't own show "<owner>的 · <Bot>" and a 访客 tag, `@` lists people
+  (`mention_people`) and Bots (`mention_ids`), long-press reports a message, and the info sheet manages
+  people and Bots (invite friends, bring my Bots, remove, leave). The directory marks "[有人@我]".
 - **Friends** (Octop Bot cloud, where every Lynxce sign-in on the phones goes, or a server whose account signed
   in with Lynxce; the drawer asks `GET /api/octop-bot/friends/status` and shows nothing new when it says
   `available:false`, or on the phone without an account). The same friends and one-to-one chats as the web and the Lynxce app

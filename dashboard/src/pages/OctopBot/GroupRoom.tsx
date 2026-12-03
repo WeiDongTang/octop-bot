@@ -2,6 +2,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -36,13 +37,18 @@ import { CopyButton, QuoteButton } from "../Chat/components/MessageTextActions";
 import { dragHasFiles } from "../Chat/utils/droppedFiles";
 import { useTranslation } from "react-i18next";
 import {
+  groupPeopleApi,
   octopBotApi,
   type BotGroup,
   type GroupDraft,
   type GroupGoal,
+  type GroupMembers,
   type GroupMessage,
+  type GroupPerson,
   type WorkspaceBot,
 } from "../../api/modules/octopBot";
+import { REPORT_REASONS, type Friend } from "../../api/modules/botFriends";
+import { message } from "@/utils/antdMessage";
 import LazyMarkdown from "../../components/Markdown/LazyMarkdown";
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 import { apiErrorMessage } from "../../utils/apiError";
@@ -72,6 +78,7 @@ import ExpertAgentAvatar from "../Chat/components/ExpertAgentAvatar";
 import { GoalForm } from "./GroupForms";
 import GroupMemory from "./GroupMemory";
 import GroupFiles from "./GroupFiles";
+import { GroupMembersSection, PersonAvatar, roomBot } from "./GroupPeople";
 import ReferenceDialog from "./ReferenceDialog";
 import styles from "./index.module.less";
 import emptyGroupArt from "../../assets/bot/empty-group.webp";
@@ -103,8 +110,11 @@ function GroupRoomView({
   onPreview,
   guide,
   onSent,
+  friends,
+  onLeft,
 }: {
   group: BotGroup;
+  /** My own Bots. */
   bots: WorkspaceBot[];
   title?: React.ReactNode;
   onOpenList?: () => void;
@@ -117,6 +127,10 @@ function GroupRoomView({
   guide?: React.ReactNode;
   /** A message from the composer reached the group. */
   onSent?: () => void;
+  /** My Lynxce friends, when inviting them is possible here. */
+  friends?: Friend[];
+  /** I left this group. */
+  onLeft?: () => void;
 }) {
   const { t } = useTranslation();
   const standalone = Boolean(title);
@@ -158,7 +172,91 @@ function GroupRoomView({
   const follow = useRef(true);
   const cursor = useRef<string>();
   const active = useRef(true);
-  const members = bots.filter((bot) => group.member_ids.includes(bot.agent_id));
+  const [roster, setRoster] = useState<GroupMembers | null>(null);
+  const [rosterTick, setRosterTick] = useState(0);
+  const owner = group.is_owner !== false;
+  // Goals run on the owner's account; groups with friends get them later.
+  const canGoal = owner && !group.collaborative;
+  const memberKey = group.member_ids.join(",");
+  const peopleEvents = rows.filter(
+    (row) =>
+      row.role === "event" && (row.event === "people" || row.event === "bots"),
+  ).length;
+  useEffect(() => {
+    let live = true;
+    void groupPeopleApi
+      .members(group.group_id)
+      .then((value) => live && setRoster(value))
+      // Older servers have no members endpoint: the room shows my Bots only.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [group.group_id, memberKey, peopleEvents, rosterTick]);
+  const members = useMemo(
+    () =>
+      roster
+        ? roster.bots
+            .map((bot) =>
+              roomBot(
+                bot,
+                bots.find((mine) => mine.agent_id === bot.agent_id),
+              ),
+            )
+            .sort((a, b) => Number(bots.includes(b)) - Number(bots.includes(a)))
+        : bots.filter((bot) => group.member_ids.includes(bot.agent_id)),
+    [roster, bots, group.member_ids],
+  );
+  /** Every Bot that may speak here: the group's, then my others (past members). */
+  const roomBots = useMemo(
+    () => [
+      ...members,
+      ...bots.filter(
+        (bot) => !members.some((m) => m.agent_id === bot.agent_id),
+      ),
+    ],
+    [members, bots],
+  );
+  const groupBot = new Map(roster?.bots.map((bot) => [bot.agent_id, bot]));
+  const people = new Map<string, GroupPerson>(
+    roster?.people.map((person) => [person.lynxce_id, person]),
+  );
+  /** "<owner>'s · <Bot>" for a Bot someone else brought. */
+  const botLabel = (id: string | null, fallback: string) => {
+    const name = roomBots.find((bot) => bot.agent_id === id)?.name ?? fallback;
+    const info = id ? groupBot.get(id) : undefined;
+    const ownerName =
+      info && !info.mine && info.owner_id
+        ? people.get(info.owner_id)?.display_name
+        : undefined;
+    return ownerName
+      ? t("botGroupPeople.botOf", { owner: ownerName, name })
+      : name;
+  };
+  const mentionPeople = (roster?.people ?? []).filter(
+    (person) => !person.is_me && person.state === "active" && person.lynxce_id,
+  );
+  const botNames = new Set(members.map((bot) => bot.name));
+  const personToken = (person: GroupPerson) =>
+    !person.display_name ||
+    botNames.has(person.display_name) ||
+    mentionPeople.some(
+      (other) => other !== person && other.display_name === person.display_name,
+    )
+      ? person.lynxce_id
+      : person.display_name;
+  const report = async (row: GroupMessage, reason: string) => {
+    try {
+      await groupPeopleApi.reportMessage(
+        group.group_id,
+        row.message_id,
+        reason,
+      );
+      void message.success(t("botFriends.reported"));
+    } catch (e) {
+      if (active.current) setError(describeError(e));
+    }
+  };
   const describeError = useCallback(
     (e: unknown) => apiErrorMessage(e, t("octopBot.failed"), t),
     [t],
@@ -318,8 +416,13 @@ function GroupRoomView({
     const last = rows.at(-1);
     if (standalone && last) {
       const speaker =
-        bots.find((bot) => bot.agent_id === last.agent_id)?.name ??
-        (last.role === "user" ? t("octopBot.you") : "");
+        roomBots.find((bot) => bot.agent_id === last.agent_id)?.name ??
+        (last.role !== "user"
+          ? ""
+          : last.from_me === false
+          ? roster?.people.find((p) => p.lynxce_id === last.sender_id)
+              ?.display_name ?? ""
+          : t("octopBot.you"));
       const text =
         last.text.trim() || last.attachment_paths?.at(-1)?.split("/").pop();
       if (text)
@@ -328,7 +431,7 @@ function GroupRoomView({
           (speaker ? speaker + " · " : "") + text,
         );
     }
-  }, [rows, standalone, onPreview, group.group_id, bots, t]);
+  }, [rows, standalone, onPreview, group.group_id, roomBots, roster, t]);
   const deliver = async (request: RoomRequest) => {
     const state = composer.read();
     if (state.sending || state.uploading) return;
@@ -350,6 +453,7 @@ function GroupRoomView({
         request.mentions,
         request.id,
         request.paths,
+        ...(request.people?.length ? ([request.people] as const) : []),
       );
       composer.patch({
         sending: null,
@@ -406,6 +510,14 @@ function GroupRoomView({
       text: message,
       paths: state.attachments,
       mentions: resolveMentions(addressedText, members),
+      people: resolveMentions(
+        addressedText,
+        mentionPeople.map((person) => ({
+          agent_id: person.lynxce_id,
+          // A name shared with a Bot calls the Bot; the person needs @id.
+          name: botNames.has(person.display_name) ? "" : person.display_name,
+        })),
+      ),
       fromComposer: true,
     });
   };
@@ -583,14 +695,16 @@ function GroupRoomView({
   const info = details && (
     <div className={directory.groupInfo}>
       <div className={directory.panelActions}>
-        <button
-          type="button"
-          title={t("octopBot.groupSettings")}
-          aria-label={t("octopBot.groupSettings")}
-          onClick={onOpenSettings}
-        >
-          <Settings2 size={16} />
-        </button>
+        {owner && (
+          <button
+            type="button"
+            title={t("octopBot.groupSettings")}
+            aria-label={t("octopBot.groupSettings")}
+            onClick={onOpenSettings}
+          >
+            <Settings2 size={16} />
+          </button>
+        )}
         <button
           type="button"
           title={t("common.close")}
@@ -602,40 +716,64 @@ function GroupRoomView({
       </div>
       <GroupCharacter members={members} size={62} />
       <h2>{group.name}</h2>
-      <small>{t("octopBot.memberCount", { count: members.length })}</small>
+      <small>
+        {t("octopBot.memberCount", {
+          count:
+            members.length +
+            (group.collaborative ? roster?.people.length ?? 0 : 0),
+        })}
+      </small>
       <p>{t("botDirectory.groupHistoryHelp")}</p>
-      {onNewGroup && (
+      {onNewGroup && owner && (
         <Button icon={<Plus size={15} />} onClick={onNewGroup}>
           {t("botDirectory.newGroupWithMembers")}
         </Button>
       )}
+      {roster ? (
+        <GroupMembersSection
+          group={group}
+          roster={roster}
+          bots={bots}
+          friends={friends}
+          onMember={onMember}
+          onChanged={(value) =>
+            value ? setRoster(value) : setRosterTick((n) => n + 1)
+          }
+          onLeft={onLeft}
+        />
+      ) : (
+        <div className={directory.infoSection}>
+          <h3>{t("octopBot.members")}</h3>
+          {members.map((bot) => (
+            <button
+              type="button"
+              key={bot.agent_id}
+              onClick={() => onMember?.(bot.agent_id)}
+            >
+              <BotCharacter bot={bot} size={26} />
+              <span>{bot.name}</span>
+              {bot.agent_id === group.admin_id && (
+                <small>{t("octopBot.admin")}</small>
+              )}
+              <ChevronRight size={14} className={groupStyles.memberArrow} />
+            </button>
+          ))}
+        </div>
+      )}
       <div className={directory.infoSection}>
-        <h3>{t("octopBot.members")}</h3>
-        {members.map((bot) => (
-          <button
-            type="button"
-            key={bot.agent_id}
-            onClick={() => onMember?.(bot.agent_id)}
-          >
-            <BotCharacter bot={bot} size={26} />
-            <span>{bot.name}</span>
-            {bot.agent_id === group.admin_id && (
-              <small>{t("octopBot.admin")}</small>
-            )}
-            <ChevronRight size={14} className={groupStyles.memberArrow} />
+        {canGoal && (
+          <button type="button" onClick={() => setGoalOpen(true)}>
+            <Flag size={15} />
+            <span>{goal?.title || t("octopBot.setGoal")}</span>
+            {goal && <small>{t("octopBot." + goal.status)}</small>}
           </button>
-        ))}
-      </div>
-      <div className={directory.infoSection}>
-        <button type="button" onClick={() => setGoalOpen(true)}>
-          <Flag size={15} />
-          <span>{goal?.title || t("octopBot.setGoal")}</span>
-          {goal && <small>{t("octopBot." + goal.status)}</small>}
-        </button>
-        <button type="button" onClick={() => setMemoryOpen(true)}>
-          <BookOpen size={15} />
-          <span>{t("octopBot.groupMemory")}</span>
-        </button>
+        )}
+        {owner && (
+          <button type="button" onClick={() => setMemoryOpen(true)}>
+            <BookOpen size={15} />
+            <span>{t("octopBot.groupMemory")}</span>
+          </button>
+        )}
         <button type="button" onClick={() => setFilesOpen(true)}>
           <Folder size={15} />
           <span>{t("octopBot.groupFiles")}</span>
@@ -656,14 +794,16 @@ function GroupRoomView({
           </RoomIdentity>
         ) : (
           <div className={styles.roomTools}>
-            <Button
-              type="text"
-              size="small"
-              icon={<Flag size={15} />}
-              onClick={() => setGoalOpen(true)}
-            >
-              {goal?.title || t("octopBot.setGoal")}
-            </Button>
+            {canGoal && (
+              <Button
+                type="text"
+                size="small"
+                icon={<Flag size={15} />}
+                onClick={() => setGoalOpen(true)}
+              >
+                {goal?.title || t("octopBot.setGoal")}
+              </Button>
+            )}
             {goal && (
               <>
                 <Tag>{t("octopBot." + goal.status)}</Tag>
@@ -676,14 +816,16 @@ function GroupRoomView({
                 </span>
               </>
             )}
-            <Button
-              size="small"
-              type="text"
-              icon={<BookOpen size={15} />}
-              onClick={() => setMemoryOpen(true)}
-            >
-              {t("octopBot.groupMemory")}
-            </Button>
+            {owner && (
+              <Button
+                size="small"
+                type="text"
+                icon={<BookOpen size={15} />}
+                onClick={() => setMemoryOpen(true)}
+              >
+                {t("octopBot.groupMemory")}
+              </Button>
+            )}
             <Button
               size="small"
               type="text"
@@ -734,7 +876,7 @@ function GroupRoomView({
                             <span>@{bot.name}</span>
                           </button>
                         ))}
-                        {!goal && (
+                        {!goal && canGoal && (
                           <button
                             type="button"
                             className={groupStyles.quickChip}
@@ -751,7 +893,9 @@ function GroupRoomView({
               )
             )}
             {rows.map((row, index) => {
-              const speaker = bots.find((bot) => bot.agent_id === row.agent_id);
+              const speaker = roomBots.find(
+                (bot) => bot.agent_id === row.agent_id,
+              );
               const activity = row.stage_number
                 ? t(
                     row.is_wrap_up
@@ -801,8 +945,186 @@ function GroupRoomView({
                   </div>
                 );
               const handedBy = row.reply_to
-                ? bots.find((bot) => bot.agent_id === row.reply_to?.from_agent)
+                ? roomBots.find(
+                    (bot) => bot.agent_id === row.reply_to?.from_agent,
+                  )
                 : undefined;
+              // Someone else in the group wrote this (older servers: always me).
+              const person =
+                row.role === "user" && row.from_me === false
+                  ? people.get(row.sender_id ?? "") ?? {
+                      lynxce_id: row.sender_id ?? "",
+                      display_name: row.sender_id ?? "",
+                      avatar_url: "",
+                      role: "member" as const,
+                      state: "active" as const,
+                      is_me: false,
+                    }
+                  : undefined;
+              const info = row.agent_id
+                ? groupBot.get(row.agent_id)
+                : undefined;
+              const caller = inputs.get(row.request_id)?.sender_id;
+              // A Bot ran for someone other than its owner: a guest turn.
+              const guest =
+                row.role === "assistant" &&
+                Boolean(group.collaborative) &&
+                !!info &&
+                (caller && info.owner_id
+                  ? caller !== info.owner_id
+                  : !info.mine);
+              const article = (
+                <article
+                  data-quotable-message=""
+                  className={standalone ? directory.message : styles.message}
+                  data-role={person ? "person" : row.role}
+                  data-wrap-up={(standalone && row.is_wrap_up) || undefined}
+                  style={
+                    standalone && speaker
+                      ? colorStyle(appearanceOf(speaker).color)
+                      : undefined
+                  }
+                >
+                  {person ? (
+                    <PersonAvatar person={person} size={30} />
+                  ) : row.role === "user" ? (
+                    standalone ? null : (
+                      <ExpertAgentAvatar iconName="user" size={30} />
+                    )
+                  ) : (
+                    <BotCharacter
+                      bot={speaker}
+                      size={30}
+                      admin={row.agent_id === group.admin_id}
+                    />
+                  )}
+                  <div
+                    className={
+                      standalone ? directory.messageBody : styles.messageBody
+                    }
+                  >
+                    <header>
+                      <strong>
+                        {person
+                          ? person.display_name
+                          : row.role === "user"
+                          ? t("octopBot.you")
+                          : botLabel(
+                              row.agent_id,
+                              speaker?.name || row.agent_id || group.name,
+                            )}
+                      </strong>
+                      {guest && (
+                        <small
+                          className={groupStyles.guestTag}
+                          title={t("botGroupPeople.guestHint")}
+                        >
+                          {t("botGroupPeople.guest")}
+                        </small>
+                      )}
+                      {activity ? (
+                        <small className={directory.admin}>{activity}</small>
+                      ) : (
+                        standalone &&
+                        speaker &&
+                        row.agent_id === group.admin_id && (
+                          <small className={directory.admin}>
+                            {t("octopBot.admin")}
+                          </small>
+                        )
+                      )}
+                      {row.reply_to && (
+                        <small
+                          className={groupStyles.replyTo}
+                          title={row.reply_to.task}
+                        >
+                          {t("botGroupChat.replyTo", {
+                            name:
+                              handedBy?.name ?? row.reply_to.from_agent ?? "",
+                            task: row.reply_to.task,
+                          })}
+                        </small>
+                      )}
+                      <small>
+                        {standalone
+                          ? formatServerHourMinute(stamp, timezone)
+                          : formatMessageTime(stamp, timezone)}
+                      </small>
+                      {standalone && row.text.trim() && (
+                        <span className={directory.messageActions}>
+                          <CopyButton text={row.text} />
+                          <QuoteButton
+                            text={row.text}
+                            onQuote={(quote) => {
+                              setText(quote + composer.read().text);
+                              input.current?.focus();
+                            }}
+                          />
+                        </span>
+                      )}
+                    </header>
+                    <div
+                      data-quote-body=""
+                      className={
+                        standalone
+                          ? [
+                              directory.bubble,
+                              row.role === "user" && !person
+                                ? conversation.outgoing
+                                : conversation.incoming,
+                            ].join(" ")
+                          : directory.transparent
+                      }
+                    >
+                      {row.role === "error" ? (
+                        <Alert
+                          type="error"
+                          message={row.text}
+                          action={
+                            original && (
+                              <Button
+                                type="text"
+                                size="small"
+                                disabled={Boolean(sending || uploading)}
+                                onClick={() => void retryMember(row, original)}
+                              >
+                                {t("botGroupChat.retryMember")}
+                              </Button>
+                            )
+                          }
+                        />
+                      ) : (
+                        <LazyMarkdown content={row.text} />
+                      )}
+                      {row.thread_id && row.agent_id && (
+                        <Link
+                          to={
+                            BOT_HOME +
+                            "/bots/" +
+                            encodeURIComponent(row.agent_id) +
+                            "/" +
+                            encodeURIComponent(row.thread_id)
+                          }
+                        >
+                          {t("octopBot.openApproval")}
+                        </Link>
+                      )}
+                      {row.attachment_paths?.map((path) => (
+                        <Button
+                          key={path}
+                          className={groupStyles.fileLink}
+                          title={fileName(path)}
+                          type="link"
+                          icon={<Paperclip size={14} />}
+                          onClick={() => void download(path)}
+                        >
+                          {fileName(path)}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                </article>
+              );
               return (
                 <Fragment key={row.message_id}>
                   {date && (
@@ -822,143 +1144,29 @@ function GroupRoomView({
                         })}
                       </div>
                     )}
-                  <article
-                    data-quotable-message=""
-                    className={standalone ? directory.message : styles.message}
-                    data-role={row.role}
-                    data-wrap-up={(standalone && row.is_wrap_up) || undefined}
-                    style={
-                      standalone && speaker
-                        ? colorStyle(appearanceOf(speaker).color)
-                        : undefined
-                    }
-                  >
-                    {row.role === "user" ? (
-                      standalone ? null : (
-                        <ExpertAgentAvatar iconName="user" size={30} />
-                      )
-                    ) : (
-                      <BotCharacter
-                        bot={speaker}
-                        size={30}
-                        admin={row.agent_id === group.admin_id}
-                      />
-                    )}
-                    <div
-                      className={
-                        standalone ? directory.messageBody : styles.messageBody
-                      }
+                  {person ? (
+                    <Dropdown
+                      trigger={["contextMenu"]}
+                      menu={{
+                        items: [
+                          {
+                            type: "group",
+                            key: "report",
+                            label: t("botGroupPeople.reportTitle"),
+                            children: REPORT_REASONS.map((reason, i) => ({
+                              key: reason,
+                              label: t("botFriends.reasons." + i),
+                            })),
+                          },
+                        ],
+                        onClick: ({ key }) => void report(row, key),
+                      }}
                     >
-                      <header>
-                        <strong>
-                          {row.role === "user"
-                            ? t("octopBot.you")
-                            : speaker?.name || row.agent_id || group.name}
-                        </strong>
-                        {activity ? (
-                          <small className={directory.admin}>{activity}</small>
-                        ) : (
-                          standalone &&
-                          speaker &&
-                          row.agent_id === group.admin_id && (
-                            <small className={directory.admin}>
-                              {t("octopBot.admin")}
-                            </small>
-                          )
-                        )}
-                        {row.reply_to && (
-                          <small
-                            className={groupStyles.replyTo}
-                            title={row.reply_to.task}
-                          >
-                            {t("botGroupChat.replyTo", {
-                              name:
-                                handedBy?.name ?? row.reply_to.from_agent ?? "",
-                              task: row.reply_to.task,
-                            })}
-                          </small>
-                        )}
-                        <small>
-                          {standalone
-                            ? formatServerHourMinute(stamp, timezone)
-                            : formatMessageTime(stamp, timezone)}
-                        </small>
-                        {standalone && row.text.trim() && (
-                          <span className={directory.messageActions}>
-                            <CopyButton text={row.text} />
-                            <QuoteButton
-                              text={row.text}
-                              onQuote={(quote) => {
-                                setText(quote + composer.read().text);
-                                input.current?.focus();
-                              }}
-                            />
-                          </span>
-                        )}
-                      </header>
-                      <div
-                        data-quote-body=""
-                        className={
-                          standalone
-                            ? [
-                                directory.bubble,
-                                row.role === "user"
-                                  ? conversation.outgoing
-                                  : conversation.incoming,
-                              ].join(" ")
-                            : directory.transparent
-                        }
-                      >
-                        {row.role === "error" ? (
-                          <Alert
-                            type="error"
-                            message={row.text}
-                            action={
-                              original && (
-                                <Button
-                                  type="text"
-                                  size="small"
-                                  disabled={Boolean(sending || uploading)}
-                                  onClick={() =>
-                                    void retryMember(row, original)
-                                  }
-                                >
-                                  {t("botGroupChat.retryMember")}
-                                </Button>
-                              )
-                            }
-                          />
-                        ) : (
-                          <LazyMarkdown content={row.text} />
-                        )}
-                        {row.thread_id && row.agent_id && (
-                          <Link
-                            to={
-                              BOT_HOME +
-                              "/bots/" +
-                              encodeURIComponent(row.agent_id) +
-                              "/" +
-                              encodeURIComponent(row.thread_id)
-                            }
-                          >
-                            {t("octopBot.openApproval")}
-                          </Link>
-                        )}
-                        {row.attachment_paths?.map((path) => (
-                          <Button
-                            key={path}
-                            className={groupStyles.fileLink}
-                            title={fileName(path)}
-                            type="link"
-                            icon={<Paperclip size={14} />}
-                            onClick={() => void download(path)}
-                          >
-                            {fileName(path)}
-                          </Button>
-                        ))}
-                      </div>
-                    </div>
-                  </article>
+                      {article}
+                    </Dropdown>
+                  ) : (
+                    article
+                  )}
                 </Fragment>
               );
             })}
@@ -974,7 +1182,7 @@ function GroupRoomView({
                   ),
               )
               .map((draft) => {
-                const speaker = bots.find(
+                const speaker = roomBots.find(
                   (bot) => bot.agent_id === draft.agent_id,
                 );
                 return (
@@ -1001,7 +1209,9 @@ function GroupRoomView({
                       }
                     >
                       <header>
-                        <strong>{speaker?.name ?? draft.agent_id}</strong>
+                        <strong>
+                          {botLabel(draft.agent_id, draft.agent_id)}
+                        </strong>
                         {standalone ? (
                           <span
                             role="status"
@@ -1060,6 +1270,7 @@ function GroupRoomView({
           </div>
         )}
         {standalone &&
+          owner &&
           goal &&
           goal.status !== "done" &&
           goal.status !== "stopped" && (
@@ -1358,19 +1569,49 @@ function GroupRoomView({
                 : t("octopBot.groupPrompt")
             }
             autoSize={{ minRows: standalone ? 1 : 2, maxRows: 6 }}
-            options={members.map((bot) => ({
-              key: bot.agent_id,
-              value: mentionTokenFor(bot),
-              label: (
-                <span className={groupStyles.mentionOption}>
-                  <BotCharacter bot={bot} size={20} badges={false} />
-                  <span>{bot.name}</span>
-                  {bot.agent_id === group.admin_id && (
-                    <small>{t("octopBot.admin")}</small>
-                  )}
-                </span>
-              ),
-            }))}
+            options={[
+              ...mentionPeople.map((person) => ({
+                key: "person:" + person.lynxce_id,
+                value: personToken(person),
+                label: (
+                  <span className={groupStyles.mentionOption}>
+                    <PersonAvatar person={person} size={20} />
+                    <span>{person.display_name}</span>
+                    <small>{t("botGroupPeople.mentionPerson")}</small>
+                  </span>
+                ),
+              })),
+              ...members.map((bot) => {
+                const info = groupBot.get(bot.agent_id);
+                const theirs = Boolean(info && !info.mine);
+                const closed = theirs && !info?.accepts_guests;
+                return {
+                  key: bot.agent_id,
+                  value: mentionTokenFor(bot),
+                  disabled: closed,
+                  label: (
+                    <span className={groupStyles.mentionOption}>
+                      <BotCharacter bot={bot} size={20} badges={false} />
+                      <span>{botLabel(bot.agent_id, bot.name)}</span>
+                      {bot.agent_id === group.admin_id && (
+                        <small>{t("octopBot.admin")}</small>
+                      )}
+                      {group.collaborative && (
+                        <small>
+                          {t(
+                            closed
+                              ? "botGroupPeople.mentionClosed"
+                              : theirs
+                              ? "botGroupPeople.mentionGuest"
+                              : "botGroupPeople.mentionMine",
+                          )}
+                        </small>
+                      )}
+                    </span>
+                  ),
+                };
+              }),
+            ]}
             onPressEnter={(event) => {
               if (
                 event.nativeEvent.isComposing ||
@@ -1444,7 +1685,7 @@ function GroupRoomView({
             {!standalone && t("octopBot.send")}
           </Button>
         </div>
-        {goalOpen && (
+        {goalOpen && owner && (
           <GoalForm
             group={group}
             bots={bots}
@@ -1456,7 +1697,7 @@ function GroupRoomView({
             }}
           />
         )}
-        {memoryOpen && (
+        {memoryOpen && owner && (
           <GroupMemory
             id={group.group_id}
             onClose={() => setMemoryOpen(false)}

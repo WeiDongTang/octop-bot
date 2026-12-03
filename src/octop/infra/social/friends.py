@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import time
 from collections.abc import AsyncIterator
 from typing import Any, Literal
 
@@ -268,10 +269,12 @@ class Friends:
 
     async def block(self, user_id: str) -> None:
         await self._call("POST", f"/api/friends/blocked/{user_id}", json_body={})
+        _blocked.pop(self._user_id, None)
         await self._audit("block", user_id)
 
     async def unblock(self, user_id: str) -> None:
         await self._call("DELETE", f"/api/friends/blocked/{user_id}")
+        _blocked.pop(self._user_id, None)
         await self._audit("unblock", user_id)
 
     async def report(self, user_id: str, reason: str, details: str, message_id: str | None) -> None:
@@ -445,3 +448,24 @@ def relay_event(event: Any) -> dict[str, Any] | None:
     if kind == "group.updated" and isinstance(event.get("change"), str):
         return {"type": kind, "conversation_id": chat, "change": event["change"]}
     return None
+
+
+BLOCKED_TTL_SECONDS = 300
+_blocked: dict[int, tuple[float, frozenset[str]]] = {}
+
+
+async def blocked_ids(services: SharedServices, user_id: int) -> frozenset[str]:
+    """Lynxce ids this user blocked, cached for five minutes (empty when Lynxce is unreachable).
+
+    Bot groups hide these people's messages from the user.
+    """
+    now = time.monotonic()
+    cached = _blocked.get(user_id)
+    if cached is not None and now - cached[0] < BLOCKED_TTL_SECONDS:
+        return cached[1]
+    try:
+        ids = frozenset(peer.user_id for peer in await Friends(services, user_id, "").blocked())
+    except OctopError:
+        ids = cached[1] if cached else frozenset()
+    _blocked[user_id] = (now, ids)
+    return ids

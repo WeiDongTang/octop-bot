@@ -75,6 +75,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun BotEditorScreen(model: AppViewModel, botId: String?, onDone: () -> Unit, onActivity: (String) -> Unit = {}) {
     val bots by model.bots.collectAsStateWithLifecycle()
+    // Groups with friends (and so others' @) exist only where friends are available.
+    val friendsApi by model.friends.api.collectAsStateWithLifecycle()
     val original = botId?.let { id -> bots.firstOrNull { it.id == id } }
     if (botId != null && original == null) return
     val scope = rememberCoroutineScope()
@@ -98,6 +100,9 @@ fun BotEditorScreen(model: AppViewModel, botId: String?, onDone: () -> Unit, onA
             { CloudComputerPanel(server, original!!.id) }
         },
         onActivity = original?.takeIf { model.server != null }?.let { bot -> { onActivity(bot.id) } },
+        guests = model.server?.takeIf { friendsApi != null && original != null && !original.isLocal }?.let { server ->
+            { GuestAccessPanel(server, original!!.id, model::failed) }
+        },
     )
 }
 
@@ -112,6 +117,8 @@ fun BotEditor(
     computer: (@Composable () -> Unit)? = null,
     /** On a server: open this Bot's scheduled tasks and files. */
     onActivity: (() -> Unit)? = null,
+    /** Where groups have friends: let others @ this Bot. */
+    guests: (@Composable () -> Unit)? = null,
 ) {
     val library = rememberCharacterLibrary()
     val palette = LocalPalette.current
@@ -260,6 +267,7 @@ fun BotEditor(
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = palette.secondary)
                     }
                 }
+                if (guests != null) guests()
                 if (computer != null) computer()
                 if (original?.isLocal == true) {
                     Spacer(Modifier.height(8.dp))

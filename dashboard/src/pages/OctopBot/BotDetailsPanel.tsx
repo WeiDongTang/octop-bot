@@ -48,6 +48,8 @@ import BotSchedulesDialog from "./BotSchedulesDialog";
 import BotUsageDialog from "./BotUsageDialog";
 import ComputerTargetPicker from "./ComputerTargetPicker";
 import CloudComputerCard from "./CloudComputerCard";
+import { canInviteBot } from "./GroupForms";
+import { BotGuestToggle } from "./GroupPeople";
 import { useBotServerInfo } from "./useBotServerInfo";
 import ModelName from "./ModelName";
 import ModelSelect, { type ModelItem } from "./ModelSelect";
@@ -374,6 +376,13 @@ export default function BotDetailsPanel({
             )}
           </section>
         )}
+        {edition === "cloud" &&
+          agent?.is_owner === true &&
+          canInviteBot(bot) && (
+            <section className={styles.block}>
+              <BotGuestToggle agentId={bot.agent_id} />
+            </section>
+          )}
         <section className={styles.block}>
           <h4>{t("botClient.profile.actions")}</h4>
           {actions.map(({ icon: Icon, label, open }) => (

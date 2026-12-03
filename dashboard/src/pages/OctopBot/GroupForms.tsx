@@ -7,6 +7,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Segmented,
   Select,
   Space,
   Tag,
@@ -23,14 +24,21 @@ import {
   type GroupGoal,
   type WorkspaceBot,
 } from "../../api/modules/octopBot";
+import type { Friend } from "../../api/modules/botFriends";
 import { apiErrorMessage } from "../../utils/apiError";
 import { isBotClient } from "../../utils/desktopBridge";
 import { GroupChannels } from "./GroupChannels";
 import { BotCharacter } from "./BotCharacter";
+import { FriendAvatar } from "./FriendsDirectory";
+import { FriendPicker } from "./GroupPeople";
+import groupStyles from "./GroupRoom.module.less";
 import createStyles from "./createForms.module.less";
 import styles from "./index.module.less";
 
-type GroupFields = Omit<BotGroup, "group_id">;
+type GroupFields = Pick<
+  BotGroup,
+  "name" | "admin_id" | "member_ids" | "reply_mode" | "max_hops"
+>;
 
 export interface GroupSeed {
   name?: string;
@@ -161,6 +169,7 @@ export function GroupForm({
   group,
   chiefId,
   seed,
+  friends,
   onClose,
   onSaved,
 }: {
@@ -168,6 +177,8 @@ export function GroupForm({
   group?: BotGroup;
   chiefId: string;
   seed?: GroupSeed;
+  /** My Lynxce friends, offered when creating a group (cloud sign-in only). */
+  friends?: Friend[];
   onClose: () => void;
   onSaved: (group: BotGroup) => void;
 }) {
@@ -177,6 +188,18 @@ export function GroupForm({
   const [form] = Form.useForm<GroupFields>();
   const submitting = useRef(false);
   const admin = Form.useWatch("admin_id", form);
+  const replyMode = Form.useWatch("reply_mode", form);
+  const memberIds: string[] = Form.useWatch("member_ids", form) ?? [];
+  const pickFriends = !group && Boolean(friends);
+  const [tab, setTab] = useState<"friends" | "bots">(seed ? "bots" : "friends");
+  const [people, setPeople] = useState<string[]>([]);
+  const withPeople = people.length > 0 || Boolean(group?.collaborative);
+  const choosePeople = (next: string[]) => {
+    // A Bot answering every person's chat would spend everyone's credits.
+    if (next.length && !people.length && replyMode !== "mention_only")
+      form.setFieldValue("reply_mode", "mention_only");
+    setPeople(next);
+  };
   const eligible = bots.filter(canInviteBot);
   const eligibleIds = new Set(eligible.map((bot) => bot.agent_id));
   const invited = [...new Set(seed?.memberIds)].filter((id) =>
@@ -201,16 +224,28 @@ export function GroupForm({
     submitting.current = true;
     setSaving(true);
     setError("");
+    const adminId = values.admin_id ?? "";
     const body = {
       ...values,
       name: values.name.trim(),
-      member_ids: [...new Set([values.admin_id, ...(values.member_ids ?? [])])],
+      admin_id: adminId,
+      member_ids: [...new Set([adminId, ...(values.member_ids ?? [])])].filter(
+        Boolean,
+      ),
     };
+    if (!group && !body.member_ids.length && !people.length) {
+      setError(t("botGroupPeople.needOne"));
+      submitting.current = false;
+      setSaving(false);
+      return;
+    }
     try {
       onSaved(
         group
           ? await octopBotApi.updateGroup(group.group_id, body)
-          : await octopBotApi.createGroup(body),
+          : await octopBotApi.createGroup(
+              people.length ? { ...body, people } : body,
+            ),
       );
     } catch (e) {
       setError(apiErrorMessage(e, t("octopBot.failed"), t));
@@ -243,7 +278,10 @@ export function GroupForm({
           group
             ? {
                 ...group,
-                member_ids: [...new Set([group.admin_id, ...group.member_ids])],
+                admin_id: group.admin_id || undefined,
+                member_ids: [
+                  ...new Set([group.admin_id, ...group.member_ids]),
+                ].filter(Boolean),
               }
             : {
                 name: seed?.name?.slice(0, 120),
@@ -263,10 +301,13 @@ export function GroupForm({
         <Form.Item
           name="admin_id"
           label={t("octopBot.admin")}
-          rules={[{ required: true }]}
+          rules={[{ required: replyMode !== "mention_only" }]}
+          extra={withPeople ? t("botGroupPeople.adminOptional") : undefined}
         >
           <Select
             showSearch
+            allowClear={replyMode === "mention_only"}
+            placeholder={t("botGroupPeople.noAdmin")}
             options={options}
             filterOption={(q, opt) => !!opt && matchesMember(q, opt)}
             optionRender={(opt) => <MemberIdentity option={opt.data} />}
@@ -276,16 +317,82 @@ export function GroupForm({
                 ? `${member.label} · ${member.value}`
                 : opt.label;
             }}
-            onChange={(id: string) => {
+            onChange={(id?: string) => {
               const members: string[] = form.getFieldValue("member_ids") ?? [];
-              if (!members.includes(id))
+              if (id && !members.includes(id))
                 form.setFieldValue("member_ids", [...members, id]);
             }}
           />
         </Form.Item>
+        {pickFriends && (
+          <>
+            <Segmented
+              block
+              value={tab}
+              onChange={(value) => setTab(value as typeof tab)}
+              options={[
+                {
+                  value: "friends",
+                  label: t("botGroupPeople.tabFriends"),
+                },
+                { value: "bots", label: t("botGroupPeople.tabBots") },
+              ]}
+            />
+            {(people.length > 0 || memberIds.length > 0 || admin) && (
+              <div className={groupStyles.chips}>
+                {people.map((id) => {
+                  const friend = friends?.find((f) => f.user_id === id);
+                  return (
+                    friend && (
+                      <Tag
+                        key={id}
+                        closable={!saving}
+                        onClose={() =>
+                          choosePeople(people.filter((p) => p !== id))
+                        }
+                      >
+                        <FriendAvatar person={friend} size={18} />
+                        <span>{friend.remark || friend.display_name}</span>
+                      </Tag>
+                    )
+                  );
+                })}
+                {[...new Set([admin, ...memberIds])].map((id) => {
+                  const bot = eligible.find((b) => b.agent_id === id);
+                  return (
+                    bot && (
+                      <Tag
+                        key={id}
+                        closable={!saving && id !== admin}
+                        onClose={() =>
+                          form.setFieldValue(
+                            "member_ids",
+                            memberIds.filter((m) => m !== id),
+                          )
+                        }
+                      >
+                        <BotCharacter bot={bot} size={18} badges={false} />
+                        <span>{bot.name}</span>
+                      </Tag>
+                    )
+                  );
+                })}
+              </div>
+            )}
+            {tab === "friends" && friends && (
+              <FriendPicker
+                friends={friends}
+                value={people}
+                onChange={choosePeople}
+                disabled={saving}
+              />
+            )}
+          </>
+        )}
         <Form.Item
           name="member_ids"
-          label={t("octopBot.members")}
+          label={pickFriends ? undefined : t("octopBot.members")}
+          hidden={pickFriends && tab === "friends"}
           rules={[
             { type: "array", max: 64, message: t("botForms.memberLimit") },
           ]}
@@ -294,12 +401,26 @@ export function GroupForm({
         </Form.Item>
         <Form.Item name="reply_mode" label={t("octopBot.replyMode")}>
           <Select
-            options={["admin_first", "all_members"].map((value) => ({
+            options={(withPeople
+              ? ["mention_only", "admin_first"]
+              : ["admin_first", "all_members", "mention_only"]
+            ).map((value) => ({
               value,
               label: t("octopBot." + value),
             }))}
           />
         </Form.Item>
+        {withPeople && (
+          <Alert
+            type="info"
+            showIcon
+            className={groupStyles.peopleAlert}
+            message={t("botGroupPeople.botsSeeAll")}
+            description={
+              people.length ? t("botGroupPeople.pendingHint") : undefined
+            }
+          />
+        )}
         {group && (
           <Form.Item
             name="max_hops"
@@ -311,7 +432,7 @@ export function GroupForm({
         )}
         {error && <Alert type="error" showIcon message={error} />}
       </Form>
-      {group && !isBotClient() && (
+      {group && group.is_owner !== false && !isBotClient() && (
         <GroupChannels key={group.group_id} groupId={group.group_id} />
       )}
     </Modal>

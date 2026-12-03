@@ -26,18 +26,26 @@ from octop.infra.bot_groups.calls import (
     RoomTurnContext,
     active_turn,
     batch_id,
+    current_turn,
     running_threads,
 )
 from octop.infra.bot_groups.checks import run_checks
 from octop.infra.bot_groups.goal import GoalStage, GoalTask, member_turn_budget
+from octop.infra.bot_groups.people import (
+    assert_rate,
+    callable_by,
+    group_bots,
+    is_collaborative,
+    require_callable,
+)
 from octop.infra.bot_groups.service import (
     Goal,
     Group,
     Message,
-    eligible_members,
     group_row,
     list_messages,
 )
+from octop.infra.db.repos.bot_groups import mention_list
 from octop.infra.db.services import SharedServices
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.threads import ThreadRegistry
@@ -222,23 +230,37 @@ class RoomTurn:
                 )
         thread_id = None
         try:
+            # The caller must still be in the room, and so must whoever brought this Bot.
             room = await asyncio.to_thread(group_row, self.services, self.user.id, group.group_id)
-            current_members = Group.from_record(room).member_ids
-            if agent_id not in current_members:
+            live_members = await asyncio.to_thread(group_bots, self.services, room)
+            current_members = list(live_members)
+            row = live_members.get(agent_id)
+            if row is None:
                 raise OctopError.localized(ErrorCode.TEAM_MEMBER_INVALID)
-            live_members = await asyncio.to_thread(
-                eligible_members, self.services, self.user.id, current_members
-            )
-            row = live_members[agent_id]
+            if not callable_by(self.services, self.user.id, row):
+                raise OctopError.localized(ErrorCode.BOT_GROUP_BOT_CLOSED)
             if not row.enabled:
                 raise OctopError.localized(ErrorCode.AGENT_NOT_RUNNING)
+            guest = row.user_id != self.user.id
+            collaborative = await asyncio.to_thread(is_collaborative, self.services, room)
+            people = {
+                int(p["user_id"]): p["display_name"]
+                for p in await asyncio.to_thread(self.repo.people, group.group_id)
+                if p["user_id"] is not None
+            }
             # Recheck membership for each handoff. Removed and private agents receive no group data.
             active_names = {key: value for key, value in names.items() if key in current_members}
             history = await asyncio.to_thread(self.repo.messages, group.group_id, recent=40)
+            owner = int(room["user_id"])
             quoted = [
                 {
                     "message_id": m["message_id"],
-                    "speaker": m["agent_id"] or "user",
+                    "speaker": m["agent_id"]
+                    or (
+                        people.get(m["sender_user_id"] or owner, "user")
+                        if collaborative
+                        else "user"
+                    ),
                     "text": m["text"][-2200:],
                     **(
                         {"attachment_paths": m["attachment_paths"]} if m["attachment_paths"] else {}
@@ -257,6 +279,22 @@ class RoomTurn:
                     members=", ".join(f"{n} ({i})" for i, n in active_names.items()),
                 )
             ]
+            if collaborative:
+                prompt.append(
+                    tr(
+                        "bot_rooms.people",
+                        self.user.locale,
+                        people=", ".join(people.values()),
+                    )
+                )
+            if guest:
+                prompt.append(
+                    tr(
+                        "bot_rooms.guest",
+                        self.user.locale,
+                        requester=people.get(self.user.id) or self.user.username,
+                    )
+                )
             prompt.append(
                 tr("bot_rooms.may_pass" if may_pass else "bot_rooms.must_answer", self.user.locale)
             )
@@ -271,8 +309,13 @@ class RoomTurn:
             ):
                 prompt.append(tr("bot_rooms.first_answer", self.user.locale))
             context = {
-                "team_memory": await asyncio.to_thread(
-                    self.services.settings_repo.get, f"octop_bot:memory:{self.user.id}"
+                # The caller's own team notes, only in a room no one else reads.
+                "team_memory": (
+                    await asyncio.to_thread(
+                        self.services.settings_repo.get, f"octop_bot:memory:{self.user.id}"
+                    )
+                    if not collaborative and not guest
+                    else None
                 )
                 or "",
                 "group_memory": room["memory"],
@@ -534,6 +577,12 @@ class RoomTurn:
         group = self.group
         first = explicit or mentions(self.text, names)
         sequential = not first and group.reply_mode == "all_members"
+        if not first and (group.reply_mode == "mention_only" or not group.admin_id):
+            # People talk among themselves; only an @-mentioned Bot answers.
+            return
+        if not first and not sequential and group.admin_id not in names:
+            # The administrator is closed to this caller: nobody takes the message.
+            return
         targets = first or (list(names) if sequential else [group.admin_id])
         if sequential:
             # Everyone answers in turn; members other than the administrator may pass.
@@ -1048,15 +1097,35 @@ async def send_message(
     goal_run: bool = False,
     attachment_paths: list[str] | None = None,
     owner_commands: bool = False,
+    mention_people: list[str] | None = None,
 ) -> list[Message]:
     from octop.infra.bot_groups.workspace import require_artifacts
 
     row = await asyncio.to_thread(group_row, services, user.id, group_id)
     group = Group.from_record(row)
     explicit = list(dict.fromkeys(mention_ids))
-    if any(key not in group.member_ids for key in explicit):
+    bots = await asyncio.to_thread(group_bots, services, row)
+    if any(key not in bots for key in explicit):
         raise OctopError.localized(ErrorCode.TEAM_MEMBER_INVALID)
+    await asyncio.to_thread(require_callable, services, user.id, [bots[key] for key in explicit])
     repo = services.repos.bot_group_repo
+    people = await asyncio.to_thread(repo.people, group_id)
+    lynxce_to_user = {
+        p["lynxce_id"]: int(p["user_id"])
+        for p in people
+        if p["user_id"] is not None and p["state"] == "active"
+    }
+    mentioned = mention_list(
+        lynxce_to_user[key] for key in dict.fromkeys(mention_people or ()) if key in lynxce_to_user
+    )
+    if not await asyncio.to_thread(repo.has_turn, group_id, request_id):
+        await asyncio.to_thread(assert_rate, services, user.id, group_id)
+    # Activation words and Goals are the owner's, in a room no one else is in.
+    owner_commands = (
+        owner_commands
+        and int(row["user_id"]) == user.id
+        and not await asyncio.to_thread(is_collaborative, services, row)
+    )
     paths = list(dict.fromkeys(attachment_paths or ()))
     if not text.strip() and not paths:
         raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS)
@@ -1116,6 +1185,8 @@ async def send_message(
         token,
         activate=activate,
         goal_run=goal_run,
+        sender_user_id=user.id,
+        mentioned=mentioned,
     )
     if state == "conflict":
         raise OctopError.localized(ErrorCode.THREAD_TURN_ACTIVE)
@@ -1133,9 +1204,12 @@ async def send_message(
     heartbeat = asyncio.create_task(refresh_lease())
     finished = False
     try:
-        members = await asyncio.to_thread(eligible_members, services, user.id, group.member_ids)
+        members = await asyncio.to_thread(group_bots, services, row)
         turn = RoomTurn(services, runtime, user, group, request_id, token, text, paths)
-        names = {key: row.name for key, row in members.items()}
+        # Bots this caller may call; the others stay out of @-matching and hand-offs.
+        names = {
+            key: bot.name for key, bot in members.items() if callable_by(services, user.id, bot)
+        }
         if goal_run:
             await turn.run_goal(names)
         else:
@@ -1226,7 +1300,9 @@ async def stop_group(
     await asyncio.to_thread(group_row, services, user.id, group_id)
     turns = await asyncio.to_thread(repo.stop, group_id, user.id)
     for agent_id, thread_id in running_threads(group_id):
-        runtime.agent_registry.cancel_stream(agent_id, thread_id)
+        context = current_turn(thread_id)
+        if context is not None and context.request_id in turns:
+            runtime.agent_registry.cancel_stream(agent_id, thread_id)
     for request_id in turns:
         await asyncio.to_thread(
             repo.event,

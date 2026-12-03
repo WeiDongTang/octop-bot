@@ -16,6 +16,17 @@ from octop.api.common.upload_limit import read_upload_capped
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.bot_groups.goal import draft_issues
 from octop.infra.bot_groups.im import ImSession, im_sessions, set_binding
+from octop.infra.bot_groups.people import (
+    Members,
+    accepts_guests,
+    add_bots,
+    add_people,
+    members,
+    remove_bot,
+    remove_person,
+    report_message,
+    set_accepts_guests,
+)
 from octop.infra.bot_groups.service import (
     Goal,
     Group,
@@ -28,6 +39,7 @@ from octop.infra.bot_groups.service import (
     list_groups,
     list_messages,
     mark_group_read,
+    owned_row,
     resolve_revision,
     set_goal,
     update_group,
@@ -80,16 +92,30 @@ def bind_room_im(
     return set_binding(services, user.id, group_id, **body.model_dump())
 
 
+LynxceId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+AdminId = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
 class GroupSettings(BaseModel):
     name: Name
-    admin_id: Name
+    admin_id: AdminId = Field(
+        default="", description="Administrator Bot; leave empty with reply_mode mention_only."
+    )
     member_ids: list[Name] = Field(default_factory=list, max_length=64)
     reply_mode: ReplyMode = "admin_first"
+    people: list[LynxceId] = Field(
+        default_factory=list,
+        max_length=49,
+        description="Lynxce ids of my friends to add (cloud only); all_members is not allowed then.",
+    )
 
 
 class GroupPatch(BaseModel):
     name: Name | None = None
-    admin_id: Name | None = None
+    admin_id: AdminId | None = None
+    allow_member_invite: bool | None = Field(
+        default=None, description="Members other than the owner may add their friends."
+    )
     member_ids: list[Name] | None = Field(default=None, max_length=64)
     reply_mode: ReplyMode | None = None
     max_hops: int | None = Field(
@@ -118,7 +144,14 @@ class StopResult(BaseModel):
 class RoomInput(BaseModel):
     request_id: Annotated[str, StringConstraints(min_length=1, max_length=128)]
     text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100000)] = ""
-    mention_ids: list[Name] = Field(default_factory=list, max_length=64)
+    mention_ids: list[Name] = Field(
+        default_factory=list, max_length=64, description="Bots to call (they answer)."
+    )
+    mention_people: list[LynxceId] = Field(
+        default_factory=list,
+        max_length=50,
+        description="Lynxce ids of people @-mentioned (they are notified; no Bot runs).",
+    )
     attachment_paths: list[Annotated[str, StringConstraints(min_length=1, max_length=1024)]] = (
         Field(default_factory=list, max_length=16)
     )
@@ -241,29 +274,179 @@ def groups(services: Services, user: Owner) -> list[Group]:
     return list_groups(services, user.id)
 
 
-@router.post("", summary="Create a Bot group", status_code=201)
-def create(body: GroupSettings, services: Services, user: Owner) -> Group:
-    return create_group(services, user.id, **body.model_dump())
+@router.post(
+    "",
+    summary="Create a Bot group",
+    description="With ``people``, my Lynxce friends join too (a group with friends: cloud only).",
+    status_code=201,
+)
+async def create(body: GroupSettings, services: Services, user: Owner) -> Group:
+    settings = body.model_dump(exclude={"people"})
+    group = await asyncio.to_thread(
+        lambda: create_group(services, user.id, **settings, with_people=bool(body.people))
+    )
+    if body.people:
+        try:
+            row = await asyncio.to_thread(group_row, services, user.id, group.group_id)
+            await add_people(services, user, row, body.people)
+        except BaseException:
+            await asyncio.to_thread(services.repos.bot_group_repo.delete, group.group_id, user.id)
+            raise
+        group = await asyncio.to_thread(
+            lambda: Group.view(services, user.id, group_row(services, user.id, group.group_id))
+        )
+    return group
+
+
+class GuestAccess(BaseModel):
+    accepts_guests: bool = Field(description="Other members of my groups may @ this Bot.")
+
+
+@router.get("/bots/{agent_id}/guests", summary="Whether others may call my Bot in groups")
+def bot_guests(agent_id: str, services: Services, user: Owner) -> GuestAccess:
+    from octop.infra.agents.bot_workspace import require_own_bot
+
+    require_own_bot(services, user.id, agent_id)
+    return GuestAccess(accepts_guests=accepts_guests(services, agent_id))
+
+
+@router.put(
+    "/bots/{agent_id}/guests",
+    summary="Open or close my Bot to other members' @",
+    description=(
+        "When open (the default), people in a group with this Bot may call it: the turn is "
+        "billed to them and the Bot works only on the group's messages and files."
+    ),
+)
+def set_bot_guests(
+    agent_id: str, body: GuestAccess, services: Services, user: Owner
+) -> GuestAccess:
+    return GuestAccess(
+        accepts_guests=set_accepts_guests(services, user.id, agent_id, body.accepts_guests)
+    )
 
 
 @router.get("/{group_id}", summary="Get a Bot group")
 def detail(group_id: str, services: Services, user: Owner) -> Group:
-    return Group.from_record(group_row(services, user.id, group_id))
+    return Group.view(services, user.id, group_row(services, user.id, group_id))
 
 
-@router.patch("/{group_id}", summary="Change group settings and members")
+@router.patch(
+    "/{group_id}",
+    summary="Change group settings and members",
+    description="Owner only. Bots other members brought may be removed but not added here.",
+)
 def edit(group_id: str, body: GroupPatch, services: Services, user: Owner) -> Group:
     return update_group(services, user.id, group_id, body.model_dump(exclude_none=True))
 
 
 @router.delete("/{group_id}", summary="Delete my Bot group", status_code=204)
 def delete(group_id: str, services: Services, user: Owner) -> None:
-    group_row(services, user.id, group_id)
+    owned_row(services, user.id, group_id)
     services.repos.bot_group_repo.delete(group_id, user.id)
 
 
+class PeopleInput(BaseModel):
+    lynxce_ids: list[LynxceId] = Field(min_length=1, max_length=49)
+
+
+class PeopleAdded(Members):
+    pending: list[str] = Field(
+        description="Added friends who have not opened Octop Bot yet; they were sent an invitation."
+    )
+
+
+class BotsInput(BaseModel):
+    agent_ids: list[Name] = Field(min_length=1, max_length=64)
+
+
+class Report(BaseModel):
+    reason: Literal["骚扰辱骂", "色情低俗", "诈骗广告", "暴力威胁", "其他违规"]
+
+
+@router.get("/{group_id}/members", summary="People and Bots in a group")
+def group_members(group_id: str, services: Services, user: Owner) -> Members:
+    return members(services, user.id, group_row(services, user.id, group_id))
+
+
+@router.post(
+    "/{group_id}/people",
+    summary="Add my Lynxce friends to a group",
+    description=(
+        "Only my own friends. A friend who has not opened Octop Bot yet joins as pending and "
+        "gets a fixed invitation in our Lynxce chat. Cloud only."
+    ),
+)
+async def add_group_people(
+    group_id: str, body: PeopleInput, services: Services, user: Owner
+) -> PeopleAdded:
+    row = await asyncio.to_thread(group_row, services, user.id, group_id)
+    pending = await add_people(services, user, row, body.lynxce_ids)
+    row = await asyncio.to_thread(group_row, services, user.id, group_id)
+    return PeopleAdded(
+        **(await asyncio.to_thread(members, services, user.id, row)).model_dump(),
+        pending=pending,
+    )
+
+
+@router.delete(
+    "/{group_id}/people/{lynxce_id}",
+    summary="Remove someone from a group, or leave it",
+    description="The owner removes anyone else; a member removes only themselves (leaves). "
+    "Bots the person brought leave with them.",
+    status_code=204,
+)
+def remove_group_person(group_id: str, lynxce_id: str, services: Services, user: Owner) -> None:
+    remove_person(services, user, group_row(services, user.id, group_id), lynxce_id)
+
+
+@router.post("/{group_id}/leave", summary="Leave a group I joined", status_code=204)
+def leave(group_id: str, services: Services, user: Owner) -> None:
+    row = group_row(services, user.id, group_id)
+    mine = next(
+        (
+            p["lynxce_id"]
+            for p in services.repos.bot_group_repo.people(group_id)
+            if p["user_id"] == user.id and p["state"] == "active"
+        ),
+        None,
+    )
+    if mine is None:
+        raise OctopError.localized(ErrorCode.BOT_GROUP_OWNER_ONLY)
+    remove_person(services, user, row, mine)
+
+
+@router.post("/{group_id}/bots", summary="Bring my Bots into a group")
+def add_group_bots(group_id: str, body: BotsInput, services: Services, user: Owner) -> Members:
+    row = group_row(services, user.id, group_id)
+    add_bots(services, user, row, body.agent_ids)
+    return members(services, user.id, group_row(services, user.id, group_id))
+
+
+@router.delete(
+    "/{group_id}/bots/{agent_id}",
+    summary="Take a Bot out of a group",
+    description="The Bot's owner or the group owner.",
+    status_code=204,
+)
+def remove_group_bot(group_id: str, agent_id: str, services: Services, user: Owner) -> None:
+    remove_bot(services, user, group_row(services, user.id, group_id), agent_id)
+
+
+@router.post(
+    "/{group_id}/messages/{message_id}/report",
+    summary="Report someone's message to Lynxce",
+    status_code=204,
+)
+async def report(
+    group_id: str, message_id: str, body: Report, services: Services, user: Owner
+) -> None:
+    row = await asyncio.to_thread(group_row, services, user.id, group_id)
+    await report_message(services, user, row, message_id, body.reason)
+
+
 @router.get("/{group_id}/messages", summary="Read a Bot group timeline")
-def messages(
+async def messages(
     group_id: str,
     services: Services,
     user: Owner,
@@ -271,7 +454,18 @@ def messages(
         default=None, description="Return messages following this room message ID."
     ),
 ) -> list[Message]:
-    return list_messages(services, user.id, group_id, after_id=after_id)
+    from octop.infra.bot_groups.people import is_collaborative
+    from octop.infra.social.friends import blocked_ids
+
+    row = await asyncio.to_thread(group_row, services, user.id, group_id)
+    hidden = (
+        await blocked_ids(services, user.id)
+        if await asyncio.to_thread(is_collaborative, services, row)
+        else frozenset()
+    )
+    return await asyncio.to_thread(
+        lambda: list_messages(services, user.id, group_id, after_id=after_id, hidden_senders=hidden)
+    )
 
 
 @router.post(
@@ -426,6 +620,6 @@ def memory(group_id: str, services: Services, user: Owner) -> RoomMemory:
 
 @router.put("/{group_id}/memory", summary="Edit this group's shared memory")
 def save_memory(group_id: str, body: RoomMemory, services: Services, user: Owner) -> RoomMemory:
-    group_row(services, user.id, group_id)
+    owned_row(services, user.id, group_id)
     services.repos.bot_group_repo.set_memory(group_id, user.id, body.text)
     return body

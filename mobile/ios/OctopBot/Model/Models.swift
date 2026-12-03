@@ -123,6 +123,16 @@ struct GroupSummary: Identifiable, Hashable {
     var name: String
     var members: [BotProfile]
     var updatedAt: Date?
+    /// Empty when Bots answer only when @-mentioned.
+    var adminId = ""
+    var memberIds: [String] = []
+    /// admin_first, all_members or mention_only.
+    var replyMode = "admin_first"
+    /// I own it; older servers list only groups I own.
+    var isOwner = true
+    /// A 协作群: people besides the owner are in it (or invited).
+    var collaborative = false
+    var allowMemberInvite = true
 }
 
 struct ModelOption: Identifiable, Hashable {

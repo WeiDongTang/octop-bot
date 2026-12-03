@@ -395,10 +395,11 @@ final class ServerBackend: ChatBackend {
         return id
     }
 
-    func createGroup(name: String, admin: String, members: [String]) async throws {
-        _ = try await json(.post, "/api/octop-bot/groups", json: [
-            "name": name, "admin_id": admin, "member_ids": members, "reply_mode": "admin_first",
-        ])
+    /// `people`: Lynxce ids of my friends (Octop Bot cloud only); `admin` may then be empty with `mention_only`.
+    func createGroup(name: String, admin: String, members: [String], replyMode: String = "admin_first", people: [String] = []) async throws {
+        var body: [String: Any] = ["name": name, "admin_id": admin, "member_ids": members, "reply_mode": replyMode]
+        if !people.isEmpty { body["people"] = people }
+        _ = try await json(.post, "/api/octop-bot/groups", json: body)
     }
 
     func models() async throws -> [ModelOption] { [] }
@@ -778,11 +779,21 @@ final class ServerBackend: ChatBackend {
         if directory.isEmpty { _ = try await bots() }
         let rows = try await json(.get, "/api/octop-bot/groups") as? [[String: Any]] ?? groupRows
         let byId = Dictionary(directory.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        return rows.compactMap { row in
-            guard let id = row["group_id"] as? String else { return nil }
-            let members = (row["member_ids"] as? [String] ?? []).compactMap { byId[$0] }
-            return GroupSummary(id: id, name: row["name"] as? String ?? id, members: members, updatedAt: nil)
-        }
+        return rows.compactMap { Self.group($0, directory: byId) }
+    }
+
+    /// One group row; members are the Bots of mine it holds (others' Bots come from its members).
+    static func group(_ row: [String: Any], directory: [String: BotProfile]) -> GroupSummary? {
+        guard let id = row["group_id"] as? String else { return nil }
+        let memberIds = row["member_ids"] as? [String] ?? []
+        return GroupSummary(
+            id: id, name: row["name"] as? String ?? id, members: memberIds.compactMap { directory[$0] }, updatedAt: nil,
+            adminId: row["admin_id"] as? String ?? "", memberIds: memberIds,
+            replyMode: row["reply_mode"] as? String ?? "admin_first",
+            isOwner: row["is_owner"] as? Bool ?? true,
+            collaborative: row["collaborative"] as? Bool ?? false,
+            allowMemberInvite: row["allow_member_invite"] as? Bool ?? true
+        )
     }
 
     struct GroupMessage: Hashable {
@@ -792,6 +803,12 @@ final class ServerBackend: ChatBackend {
         var text: String
         var createdAt: Date
         var requestId: String?
+        /// A person's message: their Lynxce id, when known.
+        var senderId: String? = nil
+        /// A person's message is mine (older servers: every person's message is).
+        var fromMe = true
+        /// Role "event": people, bots, limit, no_progress, stopped or continued.
+        var event: String? = nil
     }
 
     static func groupMessage(_ row: [String: Any]) -> GroupMessage? {
@@ -801,7 +818,10 @@ final class ServerBackend: ChatBackend {
             id: id, role: row["role"] as? String ?? "assistant", agentId: row["agent_id"] as? String,
             text: row["text"] as? String ?? "",
             createdAt: Date(timeIntervalSince1970: created > 1e12 ? created / 1000 : created),
-            requestId: row["request_id"] as? String
+            requestId: row["request_id"] as? String,
+            senderId: (row["sender_id"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+            fromMe: row["from_me"] as? Bool ?? true,
+            event: row["event"] as? String
         )
     }
 
@@ -820,10 +840,11 @@ final class ServerBackend: ChatBackend {
         }
     }
 
-    func postGroupMessage(_ group: String, text: String, mentions: [String], requestId: String) async throws {
-        _ = try await raw(.post, "/api/octop-bot/groups/\(group)/messages", json: [
-            "request_id": requestId, "text": text, "mention_ids": mentions,
-        ], timeout: 900)
+    func postGroupMessage(_ group: String, text: String, mentions: [String], people: [String] = [], requestId: String) async throws {
+        var body: [String: Any] = ["request_id": requestId, "text": text, "mention_ids": mentions]
+        // Lynxce ids of people @-mentioned: they are notified, no Bot runs for them.
+        if !people.isEmpty { body["mention_people"] = people }
+        _ = try await raw(.post, "/api/octop-bot/groups/\(group)/messages", json: body, timeout: 900)
     }
 
     func groupMemory(_ group: String) async throws -> String {
