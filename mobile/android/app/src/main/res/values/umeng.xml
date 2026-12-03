@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- U-Push looks these names up for its notifications; without them it falls back to the full-colour launcher icon. -->
+    <drawable name="umeng_push_notification_default_small_icon">@drawable/ic_notification</drawable>
+</resources>

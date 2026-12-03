@@ -32,6 +32,13 @@ object UmengPush {
     /** Application.onCreate, every process: pre-initialise (collects nothing), and start if it ran before. */
     fun onLaunch(context: Context, onToken: (String) -> Unit) {
         if (!isConfigured) return
+        // Push needs only the device token: no installed-app list, hardware ids, Wi-Fi MAC or install referrer.
+        UMConfigure.enableAplCollection(false)
+        UMConfigure.enableImeiCollection(false)
+        UMConfigure.enableImsiCollection(false)
+        UMConfigure.enableIccidCollection(false)
+        UMConfigure.enableWiFiMacCollection(false)
+        UMConfigure.enableInstallReferrerCollection(false)
         UMConfigure.preInit(context, BuildConfig.UMENG_APP_KEY, CHANNEL)
         if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(STARTED, false)) start(context, onToken)
     }
@@ -44,6 +51,12 @@ object UmengPush {
         UMConfigure.submitPolicyGrantResult(context, true)
         UMConfigure.init(context, BuildConfig.UMENG_APP_KEY, CHANNEL, UMConfigure.DEVICE_TYPE_PHONE, BuildConfig.UMENG_MESSAGE_SECRET)
         val agent = PushAgent.getInstance(context)
+        // U-Push's own quiet hours (23:00–07:00 by default) drop messages into a silent channel; the phone's
+        // Do Not Disturb already covers that, and iOS has no such window.
+        agent.setNoDisturbMode(0, 0, 0, 0)
+        // No waking other apps and no Umeng-side targeting.
+        agent.setPullUpEnable(false)
+        agent.setSmartEnable(false)
         agent.setNotificationClickHandler(object : UmengNotificationClickHandler() {
             override fun launchApp(context: Context, msg: UMessage) = open(context, msg.extra.orEmpty())
             override fun openActivity(context: Context, msg: UMessage) = open(context, msg.extra.orEmpty())
