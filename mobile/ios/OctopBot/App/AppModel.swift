@@ -21,6 +21,8 @@ final class AppModel {
     }
     var bots: [BotProfile] = []
     var groups: [GroupSummary] = []
+    /// Unread and @-me counts and the last line of each group, by group id (server mode).
+    var groupActivity: [String: GroupActivity] = [:]
     /// The Bot opened most recently; voice mode talks to it.
     var lastBotId: String? {
         didSet { UserDefaults.standard.set(lastBotId, forKey: "chat.bot") }
@@ -481,6 +483,7 @@ final class AppModel {
             let refreshedGroups = try? await server.groups()
             guard self.backend === backend else { return }
             groups = refreshedGroups ?? groups
+            await refreshGroupActivity()
         }
         let refreshedModels = try? await backend.models()
         guard self.backend === backend else { return }
@@ -599,6 +602,21 @@ final class AppModel {
         await refresh()
     }
 
+    /// A 协作群 with my Lynxce friends (Octop Bot cloud): `admin` may be empty when Bots reply only when @-mentioned.
+    func createGroup(name: String, members: [BotProfile], admin: BotProfile?, replyMode: String, people: [String]) async throws {
+        guard let server else { return }
+        try await server.createGroup(
+            name: name, admin: admin?.id ?? "", members: members.map(\.id), replyMode: replyMode, people: people
+        )
+        await refresh()
+    }
+
+    /// Older servers have no activity route: the directory then shows the members.
+    func refreshGroupActivity() async {
+        guard let server, let activity = try? await server.groupActivity(), self.server === server else { return }
+        groupActivity = activity
+    }
+
     func setLook(_ look: Look, for bot: BotProfile) async throws {
         try await server?.setLook(look, for: bot)
         await refresh()
@@ -632,6 +650,7 @@ final class AppModel {
         isLoading = false
         bots = []
         groups = []
+        groupActivity = [:]
         serverKeys = nil
         balance = nil
         walletAccount = nil

@@ -7,7 +7,9 @@ import io.github.alisonxx.octopbot.model.BotProfile
 import io.github.alisonxx.octopbot.model.ChatMessage
 import io.github.alisonxx.octopbot.model.ConversationSummary
 import io.github.alisonxx.octopbot.model.GroupDraft
+import io.github.alisonxx.octopbot.model.GroupActivity
 import io.github.alisonxx.octopbot.model.GroupGoal
+import io.github.alisonxx.octopbot.model.GroupMembers
 import io.github.alisonxx.octopbot.model.GroupMessage
 import io.github.alisonxx.octopbot.model.GroupSummary
 import io.github.alisonxx.octopbot.model.HitlDecision
@@ -36,6 +38,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
@@ -711,9 +714,62 @@ class ServerBackend(
         return ServerProtocol.groups(json("GET", "/api/octop-bot/groups"))
     }
 
-    suspend fun createGroup(name: String, members: List<BotProfile>) {
-        json("POST", "/api/octop-bot/groups", body = Http.body(ServerProtocol.groupCreate(name, members)))
+    /** [people]: Lynxce friends to add (a group with friends, cloud only); [adminId] null = no admin. */
+    suspend fun createGroup(
+        name: String,
+        members: List<BotProfile>,
+        people: List<String> = emptyList(),
+        adminId: String? = ServerProtocol.defaultAdmin(members),
+        replyMode: String = "admin_first",
+    ) {
+        json("POST", "/api/octop-bot/groups", body = Http.body(ServerProtocol.groupCreate(name, members, people, adminId, replyMode)))
     }
+
+    suspend fun groupMembers(groupId: String): GroupMembers = ServerProtocol.groupMembers(json("GET", group(groupId) + "/members"))
+
+    /** Adds my friends; returns the ids still pending (they haven't opened Octop Bot and got a Lynxce invitation). */
+    suspend fun addGroupPeople(groupId: String, lynxceIds: List<String>): List<String> {
+        val body = buildJsonObject { putJsonArray("lynxce_ids") { lynxceIds.forEach { add(JsonPrimitive(it)) } } }
+        return json("POST", group(groupId) + "/people", body = Http.body(body)).asObject()?.arr("pending")
+            ?.mapNotNull { it.asString() }.orEmpty()
+    }
+
+    suspend fun removeGroupPerson(groupId: String, lynxceId: String) {
+        raw("DELETE", group(groupId) + "/people/" + segment(lynxceId))
+    }
+
+    suspend fun leaveGroup(groupId: String) { raw("POST", group(groupId) + "/leave") }
+
+    suspend fun addGroupBots(groupId: String, agentIds: List<String>) {
+        val body = buildJsonObject { putJsonArray("agent_ids") { agentIds.forEach { add(JsonPrimitive(it)) } } }
+        json("POST", group(groupId) + "/bots", body = Http.body(body))
+    }
+
+    suspend fun removeGroupBot(groupId: String, agentId: String) {
+        raw("DELETE", group(groupId) + "/bots/" + segment(agentId))
+    }
+
+    suspend fun setGroupMemberInvite(groupId: String, allowed: Boolean) {
+        json("PATCH", group(groupId), body = Http.body(buildJsonObject { put("allow_member_invite", allowed) }))
+    }
+
+    /** [reason] is one of [FriendsProtocol.REPORT_REASONS]. */
+    suspend fun reportGroupMessage(groupId: String, messageId: String, reason: String) {
+        raw("POST", group(groupId) + "/messages/" + segment(messageId) + "/report", body = Http.body(buildJsonObject { put("reason", reason) }))
+    }
+
+    /** Moves my read cursor to the latest message (clears the directory's unread and @me). */
+    suspend fun markGroupRead(groupId: String) { raw("POST", group(groupId) + "/read") }
+
+    suspend fun groupActivity(): List<GroupActivity> = ServerProtocol.groupActivity(json("GET", "/api/octop-bot/activity"))
+
+    /** Whether people in my groups may @ my Bot. */
+    suspend fun botGuests(agentId: String): Boolean =
+        json("GET", "/api/octop-bot/groups/bots/" + segment(agentId) + "/guests").asObject()?.bool("accepts_guests") ?: true
+
+    suspend fun setBotGuests(agentId: String, open: Boolean): Boolean =
+        json("PUT", "/api/octop-bot/groups/bots/" + segment(agentId) + "/guests", body = Http.body(buildJsonObject { put("accepts_guests", open) }))
+            .asObject()?.bool("accepts_guests") ?: open
 
     suspend fun groupMessages(groupId: String, afterId: String?): List<GroupMessage> =
         ServerProtocol.groupMessages(json("GET", group(groupId) + "/messages", afterId?.let { mapOf("after_id" to it) }.orEmpty()))
@@ -721,11 +777,11 @@ class ServerBackend(
     suspend fun groupDrafts(groupId: String): List<GroupDraft> = ServerProtocol.groupDrafts(json("GET", group(groupId) + "/drafts"))
 
     /** Blocks until every addressed Bot finished; idempotent per [requestId]. */
-    suspend fun postGroupMessage(groupId: String, requestId: String, text: String, mentionIds: List<String>) {
+    suspend fun postGroupMessage(groupId: String, requestId: String, text: String, mentionIds: List<String>, mentionPeople: List<String> = emptyList()) {
         raw(
             "POST",
             group(groupId) + "/messages",
-            body = Http.body(ServerProtocol.groupPost(requestId, text, mentionIds)),
+            body = Http.body(ServerProtocol.groupPost(requestId, text, mentionIds, mentionPeople)),
             http = slowClient,
         )
     }

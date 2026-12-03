@@ -13,6 +13,7 @@
 		044362808CB115B60ADFA0EF /* DeviceFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4335F1C15013619D4383185 /* DeviceFormat.swift */; };
 		0467DCBD2D455F71AED3F0F0 /* connector-agently-cli.png in Resources */ = {isa = PBXBuildFile; fileRef = 26C05CC216F254CF52E3122E /* connector-agently-cli.png */; };
 		06D222EA88F08977C5F70343 /* OctopBotApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCAE45B5468F79305E620A83 /* OctopBotApp.swift */; };
+		07C93DD966593FBFBD82E4D5 /* GroupPeopleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 912168532D30A262BD84F569 /* GroupPeopleViews.swift */; };
 		0FF718369444F0493B95DE4C /* connector-github.png in Resources */ = {isa = PBXBuildFile; fileRef = 9C7E65CC91819153B247B48F /* connector-github.png */; };
 		1251B34A706BD0B429A1AC0C /* ImageViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E47EB786F0FC7601BFB45245 /* ImageViewer.swift */; };
 		130DA3D3E41D2DEBBF1B8002 /* soft-characters.json in Resources */ = {isa = PBXBuildFile; fileRef = 9D571B602D444EEE48A8962B /* soft-characters.json */; };
@@ -46,6 +47,7 @@
 		5FAA02AE5727C393F4E8403E /* connector-notion.png in Resources */ = {isa = PBXBuildFile; fileRef = 6E42DC2DE71EDADB27C7CC36 /* connector-notion.png */; };
 		60F09A2E479DE5872452964A /* FileOpener.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35158BD983E0060775BA507 /* FileOpener.swift */; };
 		61864BBBDBAF326EBC51EAD0 /* FileAttachment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10FF5FBFB12C25C04EE30FDB /* FileAttachment.swift */; };
+		61AAB7E601B6ABD3AD80D473 /* GroupPeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = 654F1EA9228A98F1B0138F76 /* GroupPeople.swift */; };
 		670A22CF3CD26D0459F1C862 /* GroupRoomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3673E4497A330EC42D8B0AE4 /* GroupRoomView.swift */; };
 		674EFBE8D4210A8FA69FC4F9 /* connector-tencent-ima.png in Resources */ = {isa = PBXBuildFile; fileRef = 60F8121D443694BFE3F2992D /* connector-tencent-ima.png */; };
 		68D94E409C7E175F0E3D12BA /* BotActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEC7AAD0BB828292F63AA7E0 /* BotActivityView.swift */; };
@@ -173,6 +175,7 @@
 		613EB1BE0AD6FCB0DEE632BE /* PendingHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingHistory.swift; sourceTree = "<group>"; };
 		63F7BA3791607DEFE6473654 /* connector-feishu-cli.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-feishu-cli.png"; sourceTree = "<group>"; };
 		64A1DD83356759A7465B69ED /* HitlCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HitlCard.swift; sourceTree = "<group>"; };
+		654F1EA9228A98F1B0138F76 /* GroupPeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupPeople.swift; sourceTree = "<group>"; };
 		677F95E7F160931E3C24F37A /* connector-openalex.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-openalex.png"; sourceTree = "<group>"; };
 		687A510E1D53E5F2DED96BFF /* CloudComputerSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudComputerSection.swift; sourceTree = "<group>"; };
 		6E42DC2DE71EDADB27C7CC36 /* connector-notion.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-notion.png"; sourceTree = "<group>"; };
@@ -189,6 +192,7 @@
 		8B0D044DCA559D07FCE3738E /* CreditPacks.storekit */ = {isa = PBXFileReference; path = CreditPacks.storekit; sourceTree = "<group>"; };
 		8FD0386C1154594D3587BBE1 /* DeviceBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceBackend.swift; sourceTree = "<group>"; };
 		907AB42893D627DBB3D18BB9 /* ConnectorsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectorsView.swift; sourceTree = "<group>"; };
+		912168532D30A262BD84F569 /* GroupPeopleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupPeopleViews.swift; sourceTree = "<group>"; };
 		929255E11D63263DC493190B /* connector-didi.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-didi.png"; sourceTree = "<group>"; };
 		949B35ED4BE0F96642D02275 /* connector-yuque-mcp.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-yuque-mcp.png"; sourceTree = "<group>"; };
 		9735A9518666F7DBF0C0A976 /* OctopBot.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OctopBot.entitlements; sourceTree = "<group>"; };
@@ -268,6 +272,7 @@
 				8FD0386C1154594D3587BBE1 /* DeviceBackend.swift */,
 				E35158BD983E0060775BA507 /* FileOpener.swift */,
 				1E76F3BD1ABBE253A4AAAE7C /* Friends.swift */,
+				654F1EA9228A98F1B0138F76 /* GroupPeople.swift */,
 				ED1E4C98857F2A9A92FA53F6 /* HTTP.swift */,
 				5A0EDCE5BCCD43E9A472C3D4 /* LynxceBackend.swift */,
 				DFF2C65122F117E4F482A0E3 /* ModelSources.swift */,
@@ -437,6 +442,7 @@
 				60FE975D80457770F2B56FE7 /* CreditsView.swift */,
 				343AF3E3336B6CFB100D14E9 /* DeviceConnectorsSection.swift */,
 				F4D71AB2552598E90ADFEE35 /* FriendsViews.swift */,
+				912168532D30A262BD84F569 /* GroupPeopleViews.swift */,
 				3673E4497A330EC42D8B0AE4 /* GroupRoomView.swift */,
 				B187B4C47B785DC09C67C0A1 /* HeroVideo.swift */,
 				64A1DD83356759A7465B69ED /* HitlCard.swift */,
@@ -688,6 +694,8 @@
 				EB7BE5549AECE1B3D2128E41 /* Friends.swift in Sources */,
 				B8014A4BF45917A5CC4B403C /* FriendsStore.swift in Sources */,
 				95F89567ADBF8664200A03CB /* FriendsViews.swift in Sources */,
+				61AAB7E601B6ABD3AD80D473 /* GroupPeople.swift in Sources */,
+				07C93DD966593FBFBD82E4D5 /* GroupPeopleViews.swift in Sources */,
 				670A22CF3CD26D0459F1C862 /* GroupRoomView.swift in Sources */,
 				41B9ABBCAFF713FEA04C284C /* HTTP.swift in Sources */,
 				75587018D0E2DAC97BA8CFC4 /* HealthSync.swift in Sources */,
