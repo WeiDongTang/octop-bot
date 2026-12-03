@@ -39,6 +39,7 @@ import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody
 import okhttp3.Response
@@ -241,6 +242,16 @@ class ServerBackend(
         body: RequestBody? = null,
         http: OkHttpClient = client,
     ): JsonElement = Http.parse(raw(method, path, query, body, http).decodeToString())
+
+    /** Friends and friend chats ([FriendsApi]); uploads get the slow client. */
+    suspend fun friendsCall(method: String, path: String, query: Map<String, String> = emptyMap(), body: RequestBody? = null): JsonElement =
+        json(method, path, query, body, if (body is MultipartBody) slowClient else client)
+
+    /** Heartbeats arrive every few seconds; a silent minute and a half means the stream is gone. */
+    private val streamClient = client.withReadTimeout(90)
+
+    /** `GET path` as Server-Sent Events ([sseData]). */
+    fun eventStream(path: String): Flow<String?> = streamClient.sseData(Http.request(url(path)).build())
 
     override suspend fun accountPhoto(): AccountPhoto? {
         if (isCloud) {

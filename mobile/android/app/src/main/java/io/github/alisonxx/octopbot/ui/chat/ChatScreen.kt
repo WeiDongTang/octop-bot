@@ -324,7 +324,7 @@ fun ChatScreen(model: AppViewModel, botId: String, onBack: () -> Unit, onEditBot
     }
 }
 
-private fun cameraUri(context: Context): Uri {
+internal fun cameraUri(context: Context): Uri {
     val folder = File(context.cacheDir, "camera").apply { mkdirs() }
     val file = File(folder, "photo-${System.currentTimeMillis()}.jpg")
     return FileProvider.getUriForFile(context, context.packageName + ".photos", file)

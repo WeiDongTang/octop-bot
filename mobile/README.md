@@ -117,6 +117,33 @@ Grok-style: dark-first, chat-first, one big character.
   drafts shown as streaming bubbles, `@` in the composer opens a member list and inserts `@Name`
   (sent as `mention_ids`). Header shows member characters; info sheet shows goal and shared memory.
   New group: name + pick members; Chief (or the first member) is the admin.
+- **Friends** (Octop Bot cloud, where every Lynxce sign-in on the phones goes, or a server whose account signed
+  in with Lynxce; the drawer asks `GET /api/octop-bot/friends/status` and shows nothing new when it says
+  `available:false`, or on the phone without an account). The same friends and one-to-one chats as the web and the Lynxce app
+  ([PROTOCOL.md](PROTOCOL.md) §F); copy follows the web's `botFriends.*` strings.
+  - *Drawer.* Under the header a two-way switch "Bot · 好友"; the 好友 side carries a red count of unread
+    friend messages (muted chats excluded) plus pending requests, capped at 99, and the title bar's drawer
+    button shows a red dot while that count is above zero. The 好友 side lists three rows (新的朋友 with the
+    pending count, 添加好友, 黑名单), then 最近聊天 (peer avatar, remark or name, last preview, time, unread
+    count), then every friend A–Z by remark or name (Chinese by pinyin initial, "#" last).
+  - *Friend chat* (opens in the main area like a Bot). Title bar: drawer · avatar + name · profile.
+    Theirs on the left with the avatar, mine on the right in the accent bubble; images in the bubble (tap to
+    view); system lines and "你撤回了一条消息 / {name} 撤回了一条消息" centred. "Show earlier messages" at the
+    top loads 30 more. Long-press: copy; on my message within 2 minutes, unsend; on theirs, report.
+    Composer: photo button · field ("发消息给 {name}") · send. Sending shows the bubble at once ("发送中…") with
+    a fresh `client_message_id`; a failed send removes it and puts the text back. While on screen the chat is
+    marked read up to its newest message.
+  - *Profile* (main area): avatar, remark or name ("昵称：…" under a remark), how you met, then Message,
+    a remark field with Save; Remove friend, Block / Unblock (each confirmed) and Report. A stranger's card
+    shows Add friend with an optional note, or "去处理" when they asked first.
+  - *Sheets.* 添加好友: Find (phone number search, or paste an invite link
+    `lynxce://friend/<id>` / `https://download.lynxce.cn/f/<id>`) and My card (QR of `qr_payload`, the invite
+    link with Copy and Share). 新的朋友: Received / Sent with Accept, Decline, Withdraw. 黑名单 with Unblock.
+    Report: the five reasons and optional details.
+  - *Live updates.* While the app is in the foreground it holds the events stream and reconnects after
+    2 s, doubling to 30 s; while it is down the chat list is polled every 30 s. `friend.*` events reload the
+    friends, every event reloads the chat list (debounced), and the open chat applies `message.created`
+    and `message.recalled` for its own conversation. A 403 on the stream hides the 好友 side.
 - **Settings.** A grouped list, top to bottom:
   - *Account card* (not a row). Signed in to Lynxce: avatar, account name, membership tier and
     Lynxce id, the balance in large type with the part that expires (and when) and the permanent part,
