@@ -390,6 +390,18 @@ reloads running agents so the image and video tools receive the new configuratio
 Only the user's Chief reads the shared days, in its proactive care push (at most one health
 check-in per data day). Wire contract for the apps: `mobile/PROTOCOL.md` §D.
 
+## Phone push
+
+| Method | Path | Auth | Notes |
+|--------|------|------|-------|
+| `POST`   | `/me/push-devices` | user | body `{platform: ios\|android, token, bundle_id, environment?, app_version?, device_name?}` → `{push}`; also registers the token with the user's Lynxce account |
+| `DELETE` | `/me/push-devices/{token}` | user | 204, only the caller's own token |
+| `GET`    | `/me/notifications?after=` | user | `{notifications: [{id, kind, title, body, data, created_at}], latest_id}`, ids above `after`, oldest first, ≤ 20, last 3 days |
+
+Scheduled-task results and questions are stored here and pushed through APNs / Umeng when the
+server has Octop Bot's credentials (`OCTOP_PUSH_APNS_*`, `OCTOP_PUSH_UMENG_*`). Wire contract for
+the apps: `mobile/PROTOCOL.md` §N.
+
 ## MBTI & personas
 
 | Method | Path | Auth | Notes |

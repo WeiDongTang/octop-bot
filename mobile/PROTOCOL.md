@@ -319,3 +319,35 @@ use it straight away):
 
 Errors use the usual envelope (`message` is localized by `Accept-Language`); show it under the form
 or in a toast. A cloud tenant's server refuses private-network URLs in credentials.
+
+## N. Notifications (scheduled tasks; friend events via Lynxce)
+
+A scheduled task's result, or the question a paused run asks, notifies the owner's phones even when
+the app is closed. Every notification is stored on the server for three days; the server also
+pushes it when it holds Octop Bot's credentials (environment only, see
+`src/octop/infra/push/senders.py`): APNs `OCTOP_PUSH_APNS_KEY_ID` / `_TEAM_ID` / `_KEY_FILE`
+(`.p8`), Umeng `OCTOP_PUSH_UMENG_APP_KEY` / `_MASTER_SECRET` (+ `_CHANNEL_ACTIVITY` for vendor
+channels). Self-hosted servers usually have neither, so their phones poll.
+
+| Method | Path | Notes |
+|--------|------|-------|
+| `POST` | `/api/me/push-devices` | `{platform: ios\|android, token, bundle_id, environment: production\|sandbox, app_version?, device_name?}` → `{push}`. `push: false`: this server cannot push to the phone; poll instead. A token another user had moves to the caller. |
+| `DELETE` | `/api/me/push-devices/{token}` | 204; on sign-out. |
+| `GET` | `/api/me/notifications?after=` | `{notifications: [{id, kind: "cron", title, body, data: {agent_id, thread_id}, created_at}], latest_id}`; ids increase, oldest first, ≤ 20. |
+
+- **Push payload.** APNs: `{aps: {alert: {title, body}, sound, thread-id}, kind, agent_id,
+  thread_id, notification_id}`. Umeng: the same fields as string `extra`. Tapping opens the Bot's chat
+  at `thread_id`, as for reply notifications. On iOS a `kind: cron` notification shows a banner even
+  while the app is open.
+- **Polling.** On a new account the first poll only stores `latest_id` (nothing old notifies). Then
+  each background refresh (iOS `BGAppRefreshTask` `cn.lynxce.octopbot.notifications`, Android
+  WorkManager every 15 minutes) fetches `after=<last id>` and posts one local notification each.
+  Polling stops while the server reports `push: true`.
+- **Friend messages and requests** come from Lynxce itself, not Octop: `POST /api/me/push-devices`
+  also registers the token with the user's Lynxce account (`/api/user/push-devices`), and in direct
+  Lynxce mode the app registers there itself (`{platform, token, bundleId, appVersion?,
+  deviceName?}`). Lynxce's payload (APNs top-level `data`, Umeng `extra`) is
+  `{type: im_message, groupId, kind: direct|group, messageId}`, `{type: friend_request, requestId}`
+  or `{type: friend_accepted, userId}`; tapping opens that friend chat or the requests list.
+  Lynxce only delivers to bundle ids it allows (today only its own app), so this waits on a Lynxce
+  change that accepts `cn.lynxce.octopbot` and `io.github.alisonxx.octopbot`.

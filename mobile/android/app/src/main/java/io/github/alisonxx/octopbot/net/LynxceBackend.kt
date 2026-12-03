@@ -21,6 +21,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.RequestBody
 import java.util.Base64
+import kotlinx.serialization.json.put
+import io.github.alisonxx.octopbot.BuildConfig
+import android.os.Build
 
 /**
  * Signed in with a personal Lynxce (灵策智算) account: chat goes straight to the Lynxce model gateway and
@@ -195,6 +198,23 @@ class LynxceBackend(
     /** Ask Lynxce to delete this account; it is signed out everywhere and erased after a cooling-off period. */
     override suspend fun requestDeletion() {
         call("POST", "/api/user/account/deletion-request") { Http.body(LynxceProtocol.deletionBody()) }
+    }
+
+    /** Lynxce pushes friend messages and requests itself; it must allow this app's package (see PROTOCOL.md §N). */
+    override suspend fun registerPush(token: String): Boolean {
+        val body = buildJsonObject {
+            put("platform", "android")
+            put("token", token)
+            put("bundleId", BuildConfig.APPLICATION_ID)
+            put("appVersion", BuildConfig.VERSION_NAME)
+            put("deviceName", Build.MODEL.take(120))
+        }
+        runCatching { call("POST", "/api/user/push-devices") { Http.body(body) } }
+        return false
+    }
+
+    override suspend fun unregisterPush(token: String) {
+        runCatching { call("DELETE", "/api/user/push-devices/$token") }
     }
 
     override suspend fun signOut() {

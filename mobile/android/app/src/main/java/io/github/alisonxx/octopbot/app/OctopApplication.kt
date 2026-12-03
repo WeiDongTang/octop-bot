@@ -9,7 +9,11 @@ import io.github.alisonxx.octopbot.net.Http
 import io.github.alisonxx.octopbot.net.PhoneModels
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import android.os.Build
+import io.github.alisonxx.octopbot.notify.NotificationInbox
 import io.github.alisonxx.octopbot.notify.ReplyNotifier
+import io.github.alisonxx.octopbot.notify.UmengPush
+import kotlinx.coroutines.flow.MutableStateFlow
 import io.github.alisonxx.octopbot.store.AppStore
 import io.github.alisonxx.octopbot.store.LocalBots
 import io.github.alisonxx.octopbot.update.Updater
@@ -35,14 +39,23 @@ class OctopApplication : Application() {
     /** Conversations of phone-only use (no account). */
     lateinit var deviceConversations: DeviceConversations
         private set
+    /** Scheduled-task notifications from the signed-in server (mobile/PROTOCOL.md §N). */
+    lateinit var inbox: NotificationInbox
+        private set
+    /** This phone's Umeng push token, once Umeng gives one. */
+    val pushToken = MutableStateFlow<String?>(null)
 
     override fun onCreate() {
         super.onCreate()
+        UmengPush.onLaunch(this) { pushToken.value = it }
+        // Umeng's own process (":channel") needs only the SDK.
+        if (Build.VERSION.SDK_INT >= 28 && getProcessName() != packageName) return
         store = AppStore(this)
         localBots = LocalBots(this, store)
         notifier = ReplyNotifier(this)
         device = DeviceConnectors(this, store)
         healthSync = HealthSync(this, store, device.health, notifier)
+        inbox = NotificationInbox(this, notifier)
         phoneModels = PhoneModels(this)
         deviceConversations = DeviceConversations(java.io.File(filesDir, "device-conversations.json"))
         updater = Updater(this, store, MainScope()).also { it.watchForeground() }

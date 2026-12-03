@@ -31,15 +31,24 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
     }
 
+    /// The completion handler must run on the main thread: the `async` form of this method finishes on a
+    /// background thread, and UIKit then aborts when a tap launches the app.
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-    ) async {
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let info = response.notification.request.content.userInfo
-        guard let bot = (info["agent_id"] ?? info["bot_id"]) as? String, let thread = info["thread_id"] as? String,
-              !bot.isEmpty, !thread.isEmpty else { return }
-        await MainActor.run {
-            let chat = AppModel.NotificationChat(botId: bot, threadId: thread)
-            if let model { model.notificationChat = chat } else { pendingChat = chat }
+        let bot = (info["agent_id"] ?? info["bot_id"]) as? String ?? ""
+        let thread = info["thread_id"] as? String ?? ""
+        nonisolated(unsafe) let done = completionHandler
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if !bot.isEmpty, !thread.isEmpty {
+                    let chat = AppModel.NotificationChat(botId: bot, threadId: thread)
+                    if let model = self.model { model.notificationChat = chat } else { self.pendingChat = chat }
+                }
+            }
+            done()
         }
     }
 
@@ -47,6 +56,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         UNUserNotificationCenter.current().delegate = self
         KeyboardDismissal.shared.install()
         HealthSync.registerBackgroundTask()
+        NotificationInbox.registerBackgroundTask()
+        // A token can change between launches; ask for it again whenever notifications are allowed.
+        Task {
+            if await Notifier.status() == .authorized { application.registerForRemoteNotifications() }
+        }
         return true
     }
 
@@ -56,12 +70,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Task { await model?.backend?.registerPush(token: token) }
     }
 
-    /// Reply notifications stay quiet while the app is open; Chief's check-ins (`care.*`) still show,
-    /// since they arrive unasked and the user may be in another chat.
+    /// Reply notifications stay quiet while the app is open; Chief's check-ins (`care.*`) and
+    /// scheduled-task results (`kind: cron`) still show, since they arrive unasked and the user may be
+    /// in another chat.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        notification.request.identifier.hasPrefix("care.") ? [.banner, .list, .sound] : []
+        let request = notification.request
+        let unasked = request.identifier.hasPrefix("care.") || request.content.userInfo["kind"] as? String == "cron"
+        return unasked ? [.banner, .list, .sound] : []
     }
 }
 

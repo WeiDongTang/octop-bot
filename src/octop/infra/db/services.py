@@ -33,6 +33,7 @@ from octop.infra.db.repos.proactive_care_config import ProactiveCareConfigRepo
 from octop.infra.db.repos.profile_avatars import ProfileAvatarRepo
 from octop.infra.db.repos.providers import ProviderRepo
 from octop.infra.db.repos.published_experts import PublishedExpertRepo
+from octop.infra.db.repos.push_devices import PushDeviceRepo
 from octop.infra.db.repos.resource_group_grants import ResourceGroupGrantRepo
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.db.repos.sessions import SessionRepo
@@ -46,6 +47,7 @@ from octop.infra.db.repos.trajectory_events import TrajectoryEventRepo
 from octop.infra.db.repos.usage import UsageRepo
 from octop.infra.db.repos.user_group_members import UserGroupMemberRepo
 from octop.infra.db.repos.user_groups import UserGroupRepo
+from octop.infra.db.repos.user_notifications import UserNotificationRepo
 from octop.infra.db.repos.user_policies import UserPolicyRepo
 from octop.infra.db.repos.user_recovery_codes import UserRecoveryCodeRepo
 from octop.infra.db.repos.user_totp import UserTotpRepo
@@ -87,6 +89,8 @@ class RepoBundle:
     voice_provider_repo: SealedVoiceProviderRepo
     care_push_repo: CarePushRepo
     health_day_repo: HealthDayRepo
+    push_device_repo: PushDeviceRepo
+    user_notification_repo: UserNotificationRepo
     proactive_care_config_repo: ProactiveCareConfigRepo
     sso_repo: SsoRepo
     user_group_repo: UserGroupRepo
@@ -133,6 +137,8 @@ class RepoBundle:
             voice_provider_repo=SealedVoiceProviderRepo(VoiceProviderRepo(db), secret_repo),
             care_push_repo=CarePushRepo(db),
             health_day_repo=HealthDayRepo(db),
+            push_device_repo=PushDeviceRepo(db),
+            user_notification_repo=UserNotificationRepo(db),
             proactive_care_config_repo=ProactiveCareConfigRepo(db),
             sso_repo=SsoRepo(db),
             user_group_repo=UserGroupRepo(db),
@@ -261,6 +267,14 @@ class SharedServices:
     @property
     def health_day_repo(self) -> HealthDayRepo:
         return self.repos.health_day_repo
+
+    @property
+    def push_device_repo(self) -> PushDeviceRepo:
+        return self.repos.push_device_repo
+
+    @property
+    def user_notification_repo(self) -> UserNotificationRepo:
+        return self.repos.user_notification_repo
 
     @property
     def proactive_care_config_repo(self) -> ProactiveCareConfigRepo:

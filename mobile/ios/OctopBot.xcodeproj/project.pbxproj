@@ -104,6 +104,7 @@
 		EBB997185C9A07C3037A7A97 /* connector-dingtalk-cli.png in Resources */ = {isa = PBXBuildFile; fileRef = 839D87CABD2E223EEE1B01AD /* connector-dingtalk-cli.png */; };
 		F2ED60F819DD51A46615A4E4 /* CloudComputerFloat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 226FEDB7E21C711880C1281F /* CloudComputerFloat.swift */; };
 		F3F52925138F82147211FBC8 /* DeviceBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FD0386C1154594D3587BBE1 /* DeviceBackend.swift */; };
+		F438682E81A11E0561D06A10 /* NotificationInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18E380D4430C03B52648F428 /* NotificationInbox.swift */; };
 		F9AAC368DBB70E5F7E9FA7D7 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFA4F9D2603084616EA20193 /* AppModel.swift */; };
 		FE38F2BAB33A8B48E5C629C3 /* HitlCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64A1DD83356759A7465B69ED /* HitlCard.swift */; };
 		FE7A6C9E50EDE58E0280E3FF /* HeroVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = B187B4C47B785DC09C67C0A1 /* HeroVideo.swift */; };
@@ -137,6 +138,7 @@
 		15BBCE5B206951E544D4FD60 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		1743245F03179F1F892D9B95 /* connector-ragflow.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "connector-ragflow.png"; sourceTree = "<group>"; };
 		185F69E704AE68F0C0ED11C1 /* OctopBotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OctopBotTests.swift; sourceTree = "<group>"; };
+		18E380D4430C03B52648F428 /* NotificationInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationInbox.swift; sourceTree = "<group>"; };
 		1BFCE63FDD2FE3C02C5B5158 /* CreditStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreditStore.swift; sourceTree = "<group>"; };
 		1C21A989B7260F2117C40E87 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		226FEDB7E21C711880C1281F /* CloudComputerFloat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudComputerFloat.swift; sourceTree = "<group>"; };
@@ -295,6 +297,7 @@
 				3F8D888B29FE0171BEBE71EB /* DeviceConnectors.swift */,
 				E4335F1C15013619D4383185 /* DeviceFormat.swift */,
 				CE35C9F5FA614F0B680E9E95 /* HealthSync.swift */,
+				18E380D4430C03B52648F428 /* NotificationInbox.swift */,
 			);
 			path = Device;
 			sourceTree = "<group>";
@@ -692,6 +695,7 @@
 				BAADFFCE009750094779D281 /* ModelSources.swift in Sources */,
 				490AFBA8AFF905E354E54003 /* ModelSourcesView.swift in Sources */,
 				007ABFA2A336E9735DE09CDF /* Models.swift in Sources */,
+				F438682E81A11E0561D06A10 /* NotificationInbox.swift in Sources */,
 				06D222EA88F08977C5F70343 /* OctopBotApp.swift in Sources */,
 				D79859D85ACC51E337C24629 /* OnboardingView.swift in Sources */,
 				B771D743DC4B5E39F8C6F4EF /* Panels.swift in Sources */,

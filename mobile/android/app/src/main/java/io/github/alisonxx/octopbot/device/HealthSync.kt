@@ -159,11 +159,12 @@ class HealthSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
         app.healthSync.sync(server, force = true, background = !app.notifier.isInForeground)
         return Result.success()
     }
+}
 
-    private suspend fun restoredServer(store: AppStore): ServerBackend? {
-        val session = store.serverSession() ?: return null
-        val server = ServerBackend(session, store)
-        val selected = SavedBackend.restore(store.selectedBackend(), store.lynxceGrant() != null, true, server.isOfficialCloud)
-        return server.takeIf { selected == SavedBackend.Server }
-    }
+/** A background worker's server: the saved session, when server mode is the selected backend. */
+internal suspend fun restoredServer(store: AppStore): ServerBackend? {
+    val session = store.serverSession() ?: return null
+    val server = ServerBackend(session, store)
+    val selected = SavedBackend.restore(store.selectedBackend(), store.lynxceGrant() != null, true, server.isOfficialCloud)
+    return server.takeIf { selected == SavedBackend.Server }
 }

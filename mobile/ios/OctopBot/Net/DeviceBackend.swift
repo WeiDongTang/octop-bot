@@ -87,6 +87,7 @@ final class DeviceBackend: ChatBackend {
     func transcribe(_ audio: Data) async throws -> String? { nil }
     func speech(for text: String) async throws -> Data? { nil }
     func registerPush(token: String) async {}
+    func unregisterPush(token: String) async {}
 
     /// Leaving phone-only use keeps the keys and conversations here for next time.
     func signOut() async {

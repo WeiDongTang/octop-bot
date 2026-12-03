@@ -1086,6 +1086,7 @@ async def forget_session(
 
 # Lynxce friends and its own IM (one-to-one chats with friends), called as the account the
 # user signed in with. Octop keeps no friend data; these are the only operations it forwards.
+# A phone's push token is registered there too, so Lynxce itself notifies it of friend events.
 _SOCIAL_ID = r"[A-Za-z0-9_-]{1,64}"
 _SOCIAL_CONVERSATION = rf"/api/im/conversations/{_SOCIAL_ID}"
 _SOCIAL_ROUTES: tuple[tuple[str, re.Pattern[str], frozenset[str]], ...] = tuple(
@@ -1114,6 +1115,8 @@ _SOCIAL_ROUTES: tuple[tuple[str, re.Pattern[str], frozenset[str]], ...] = tuple(
         ("POST", rf"{_SOCIAL_CONVERSATION}/read", ()),
         ("POST", rf"{_SOCIAL_CONVERSATION}/attachments", ()),
         ("GET", rf"{_SOCIAL_CONVERSATION}/attachments/url", ("key",)),
+        ("POST", r"/api/user/push-devices", ()),
+        ("DELETE", r"/api/user/push-devices/[A-Za-z0-9_:.-]{16,512}", ()),
     )
 )
 SOCIAL_EVENTS_PATH = "/api/im/events"

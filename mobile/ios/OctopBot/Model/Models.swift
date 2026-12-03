@@ -219,6 +219,8 @@ protocol ChatBackend: AnyObject {
     func transcribe(_ audio: Data) async throws -> String?
     func speech(for text: String) async throws -> Data?
     func registerPush(token: String) async
+    /// Signing out: stop pushes to this phone for the account.
+    func unregisterPush(token: String) async
     func signOut() async
 
     /// Answer a paused turn and stream what the Bot does next.

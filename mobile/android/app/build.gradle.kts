@@ -26,6 +26,14 @@ val releaseSigning = signingFile.takeIf { it.isFile }?.let { file ->
     Properties().apply { file.inputStream().use { load(it) } }
 }
 
+// Umeng U-Push (mobile/PROTOCOL.md §N): appKey and messageSecret from -PoctopBotUmengAppKey /
+// -PoctopBotUmengMessageSecret, else ~/.octop-bot-release/umeng.properties. Without them the app has
+// no remote push and polls the server for scheduled-task notifications.
+val umengFile = File("${System.getProperty("user.home")}/.octop-bot-release/umeng.properties")
+val umeng = umengFile.takeIf { it.isFile }?.let { file -> Properties().apply { file.inputStream().use { load(it) } } }
+val umengAppKey = providers.gradleProperty("octopBotUmengAppKey").orNull ?: umeng?.getProperty("appKey").orEmpty()
+val umengMessageSecret = providers.gradleProperty("octopBotUmengMessageSecret").orNull ?: umeng?.getProperty("messageSecret").orEmpty()
+
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
@@ -43,6 +51,8 @@ android {
         buildConfigField("String", "UPDATE_PUBLIC_KEY", quoted(updatePublicKey))
         // Debug only: the origin (scheme://host:port) of a test manifest, also allowed for the APK download.
         buildConfigField("String", "UPDATE_DEBUG_ORIGIN", quoted(""))
+        buildConfigField("String", "UMENG_APP_KEY", quoted(umengAppKey))
+        buildConfigField("String", "UMENG_MESSAGE_SECRET", quoted(umengMessageSecret))
     }
 
     signingConfigs {
@@ -115,6 +125,9 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.health.connect)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.umeng.common)
+    implementation(libs.umeng.asms)
+    implementation(libs.umeng.push)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)

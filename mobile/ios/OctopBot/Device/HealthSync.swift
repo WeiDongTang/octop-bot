@@ -52,7 +52,7 @@ final class HealthSync {
         isOn = defaults.bool(forKey: Self.switchKey(key))
     }
 
-    private static func accountKey(_ server: ServerBackend) async -> String? {
+    static func accountKey(_ server: ServerBackend) async -> String? {
         var id = server.session.attachmentIdentity?.accountID
         if id == nil, let me = try? await server.json(.get, "/api/auth/me") as? [String: Any] { id = me["id"] as? Int }
         guard let id else { return nil }

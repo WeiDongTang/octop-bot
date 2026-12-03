@@ -29,6 +29,7 @@ import io.github.alisonxx.octopbot.net.ServerModelKeys
 import io.github.alisonxx.octopbot.net.LynxceBackend
 import io.github.alisonxx.octopbot.net.LynxceProtocol
 import io.github.alisonxx.octopbot.net.ServerBackend
+import io.github.alisonxx.octopbot.notify.UmengPush
 import io.github.alisonxx.octopbot.net.ServerProtocol
 import androidx.appcompat.app.AppCompatDelegate
 import io.github.alisonxx.octopbot.store.Appearance
@@ -144,6 +145,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
             refreshBalance()
             if (shouldPollBots(_bots.value)) refreshDirectory()
             server?.let { viewModelScope.launch { app.healthSync.appActive(it) } }
+            server?.let { viewModelScope.launch { app.inbox.appActive(it) } }
         }
         if (event == Lifecycle.Event.ON_STOP) { pollJob?.cancel(); pollJob = null }
     }
@@ -195,7 +197,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
     override val backend: ChatBackend
         get() = (session.value as? SessionState.Ready)?.backend ?: error("Not signed in")
 
+    /** Give the account this phone's push token; a server that cannot push makes the inbox poll. */
+    private fun registerPush(backend: ChatBackend, token: String) = viewModelScope.launch {
+        val push = try {
+            backend.registerPush(token)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        if (backend is ServerBackend) app.inbox.pushRegistered(backend, push)
+    }
+
     init {
+        viewModelScope.launch {
+            // Umeng hands over (or renews) the token after sign-in; give it to whoever is signed in.
+            app.pushToken.collect { token ->
+                val backend = (session.value as? SessionState.Ready)?.backend
+                if (token != null && backend != null) registerPush(backend, token)
+            }
+        }
         viewModelScope.launch {
             val legacy = store.lynxceGrant()
             val server = store.serverSession()?.let { ServerBackend(it, store) }
@@ -344,6 +365,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
         _lastBotId.value = store.lastBot()
         _session.value = SessionState.Ready(backend)
         if (backend is ServerBackend) viewModelScope.launch { app.healthSync.appActive(backend) }
+        if (backend is ServerBackend) viewModelScope.launch { app.inbox.appActive(backend) }
+        if (backend !is DeviceBackend) UmengPush.start(app) { app.pushToken.value = it }
+        app.pushToken.value?.let { registerPush(backend, it) }
         refreshAccountPhoto()
         recoverLegacyHistory()
         (backend as? CreditAccount)?.let { account ->
@@ -405,6 +429,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ch
             store.selectBackend(SavedBackend.SignedOut)
             // Health check-ins: delete the uploaded days while the token still works (best effort).
             if (backend is ServerBackend) withTimeoutOrNull(5_000) { app.healthSync.signedOut(backend) }
+            if (backend is ServerBackend) app.inbox.signedOut(backend)
+            app.pushToken.value?.let { token -> withTimeoutOrNull(5_000) { backend.unregisterPush(token) } }
             backend.signOut()
             store.clearCaches()
             _session.value = SessionState.SignedOut(notice, reopenServer = reopen)

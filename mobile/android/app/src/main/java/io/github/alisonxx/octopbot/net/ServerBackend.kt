@@ -47,6 +47,11 @@ import okhttp3.WebSocketListener
 import java.net.URLEncoder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import io.github.alisonxx.octopbot.notify.ServerNotifications
+import io.github.alisonxx.octopbot.BuildConfig
+import android.os.Build
 
 /** A self-hosted Octop Bot server (NAS / Docker web build): its Bots, tools, memory and groups. */
 class ServerBackend(
@@ -739,6 +744,21 @@ class ServerBackend(
 
     override suspend fun speech(text: String): ByteArray =
         raw("POST", "/api/voice/tts", body = Http.body(buildJsonObject { put("text", text.take(4000)) }), http = slowClient)
+
+    override suspend fun registerPush(token: String): Boolean {
+        val body = buildJsonObject {
+            put("platform", "android")
+            put("token", token)
+            put("bundle_id", BuildConfig.APPLICATION_ID)
+            put("app_version", BuildConfig.VERSION_NAME)
+            put("device_name", Build.MODEL.take(120))
+        }
+        return call("POST", ServerNotifications.DEVICES_PATH, body).asObject()?.get("push")?.jsonPrimitive?.booleanOrNull == true
+    }
+
+    override suspend fun unregisterPush(token: String) {
+        runCatching { raw("DELETE", ServerNotifications.DEVICES_PATH + "/" + token) }
+    }
 
     override suspend fun signOut() {
         sockets.values.forEach { it.cancel() }
