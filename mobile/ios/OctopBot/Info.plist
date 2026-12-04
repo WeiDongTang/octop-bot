@@ -10,7 +10,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Octop Bot</string>
+	<string>Octop</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -40,19 +40,19 @@
 		<true/>
 	</dict>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Octop Bot checks your calendar and, after you confirm, adds or changes events your Bots plan for you.</string>
+	<string>Octop checks your calendar and, after you confirm, adds or changes events your Bots plan for you.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Octop Bot reads daily health totals so your Bots can answer questions about them and, if you agree, Chief can check in on you. It never writes to Health.</string>
+	<string>Octop reads daily health totals so your agents can answer questions about them. It never writes to Health.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Octop Bot only reads your Health data and never writes to Health. If this is ever asked, nothing is added or changed.</string>
+	<string>Octop only reads your Health data and never writes to Health. If this is ever asked, nothing is added or changed.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Octop Bot connects to your own Octop server on this network.</string>
+	<string>Octop connects to your own Octop server on this network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Octop Bot listens when you talk to your Bots.</string>
+	<string>Octop listens when you talk to your Bots.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Octop Bot checks your reminders and, after you confirm, adds the to-dos your Bots find for you.</string>
+	<string>Octop checks your reminders and, after you confirm, adds the to-dos your Bots find for you.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Octop Bot turns what you say into text when your account has no speech service.</string>
+	<string>Octop turns what you say into text when your account has no speech service.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

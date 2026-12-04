@@ -38,7 +38,6 @@ struct HomeView: View {
     @State private var showCredits = false
     @State private var editing: BotProfile?
     @State private var creating = false
-    @State private var creatingGroup = false
     @State private var voiceBot: BotProfile?
     @State private var query = ""
     @FocusState private var searchFocused: Bool
@@ -174,7 +173,6 @@ struct HomeView: View {
                 isNew: true
             )
         }
-        .sheet(isPresented: $creatingGroup) { GroupCreator(friends: groupFriends) }
         .sheet(item: $friendSheet) { sheet in
             if let friends {
                 switch sheet {
@@ -284,7 +282,6 @@ struct HomeView: View {
                     if model.server != nil {
                         Menu {
                             Button("bot.new", systemImage: "person.badge.plus") { creating = true }
-                            Button("groups.new", systemImage: "person.3") { creatingGroup = true }
                             if friendsShown {
                                 Button("friends.add", systemImage: "person.badge.plus") { friendSheet = .add }
                             }
@@ -357,21 +354,6 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
-                    if model.server != nil && (query.isEmpty || !shownGroups.isEmpty) {
-                        DrawerSection(title: "groups.title", count: model.groups.count)
-                        ForEach(shownGroups) { group in
-                            Button { open(.group(group)) } label: {
-                                DrawerGroupRow(group: group, activity: model.groupActivity[group.id], selected: {
-                                    if case .group(let open)? = shown { return open.id == group.id } else { return false }
-                                }())
-                            }
-                            .buttonStyle(DrawerRowStyle())
-                        }
-                        if model.groups.isEmpty {
-                            Text("groups.empty").font(.footnote).foregroundStyle(Palette.secondary)
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                        }
-                    }
                     if !others.isEmpty {
                         DrawerSection(title: "home.bots", count: others.count)
                         ForEach(others) { bot in
@@ -383,7 +365,7 @@ struct HomeView: View {
                             .accessibilityIdentifier("bot-\(bot.name)")
                         }
                     }
-                    if shownBots.isEmpty && shownGroups.isEmpty && !query.isEmpty {
+                    if shownBots.isEmpty && !query.isEmpty {
                         Text("home.noMatch").font(.subheadline).foregroundStyle(Palette.secondary)
                             .frame(maxWidth: .infinity)
                             .padding(.top, 24)

@@ -137,7 +137,7 @@ struct SplashView: View {
                 .scaleEffect(shown ? 1.03 : 1)
                 .animation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true), value: shown)
             VStack(spacing: 6) {
-                Text(verbatim: "Octop Bot")
+                Text(verbatim: "Octop")
                     .font(.system(size: 30, weight: .bold, design: .rounded))
                     .foregroundStyle(Palette.text)
                 Text("onboarding.tagline")

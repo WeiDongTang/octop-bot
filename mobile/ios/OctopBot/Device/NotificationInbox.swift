@@ -91,7 +91,7 @@ final class NotificationInbox {
                   let body = row["body"] as? String, !body.isEmpty else { return nil }
             return Item(
                 id: id,
-                title: row["title"] as? String ?? "Octop Bot",
+                title: row["title"] as? String ?? "Octop",
                 body: body,
                 agentId: data["agent_id"] as? String ?? "",
                 threadId: data["thread_id"] as? String ?? ""

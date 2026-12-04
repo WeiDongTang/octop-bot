@@ -1,115 +1,86 @@
 import SwiftUI
 
-/// First screen: sign in with a Lynxce account (code or password), or use the app without an
-/// account on the user's own model; a self-hosted server stays available below.
+/// First screen: sign in to a self-hosted Octop server. The server address (with an http/https
+/// choice), username and password are all on one page; recent servers are offered for one-tap login.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var account = ""
-    @State private var password = ""
-    @State private var entry = CodeEntry()
-    @State private var usePassword = false
-    @State private var busy = false
-    @State private var error: String?
-    @State private var showServer = false
-    @State private var ownModel = false
     @Environment(\.colorScheme) private var scheme
     @FocusState private var focus: Field?
-    @Namespace private var modeSelection
 
-    @State private var shakeAccount: CGFloat = 0
-    @State private var shakeSecond: CGFloat = 0
+    @State private var schemeChoice = "https"
+    @State private var address = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var busy = false
+    @State private var error: String?
+    @State private var history: [SavedServer] = SavedServer.load()
 
-    enum Field { case account, password, code }
+    enum Field { case address, username, password }
+
+    private var ready: Bool {
+        !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !username.trimmingCharacters(in: .whitespaces).isEmpty
+            && !password.isEmpty
+    }
+
+    private var isChinese: Bool { Preferences.shared.language.isChinese }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 0) {
-                    hero
-                    // Plain Octop: the only way in is a self-hosted server.
-                    connectServer
-                        .padding(.top, 32)
-                }
-                .padding(.horizontal, 22)
-                .padding(.bottom, 24)
-                .frame(maxWidth: 480)
-                .frame(maxWidth: .infinity)
+        ScrollView {
+            VStack(spacing: 0) {
+                hero
+                serverForm
+                    .padding(.top, 20)
             }
-            .scrollDismissesKeyboard(.interactively)
-            .scrollBounceBehavior(.basedOnSize)
-            .background(Palette.background.ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 24)
+            .frame(maxWidth: 480)
+            .frame(maxWidth: .infinity)
         }
-        .sheet(isPresented: $showServer) { ServerConnectView() }
+        .scrollDismissesKeyboard(.interactively)
+        .scrollBounceBehavior(.basedOnSize)
+        .background(Palette.background.ignoresSafeArea())
         .onAppear {
-            if model.reopenServerSheet { model.reopenServerSheet = false }
-        }
-    }
-
-    /// A single call to action: connect to your Octop server.
-    private var connectServer: some View {
-        VStack(spacing: 12) {
-            Text("onboarding.heroTitle")
-                .font(.subheadline)
-                .foregroundStyle(Palette.secondary)
-                .multilineTextAlignment(.center)
-            Button {
-                showServer = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "server.rack")
-                    Text("onboarding.server").font(.headline)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 54)
-                .background(
-                    LinearGradient(colors: [Palette.brandButtonTop, Palette.brandButtonBottom], startPoint: .top, endPoint: .bottom),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(.white.opacity(0.16), lineWidth: 1)
-                        .blendMode(.plusLighter)
-                )
-                .foregroundStyle(.white)
-                .shadow(color: Palette.brand.opacity(0.35), radius: 14, y: 8)
+            // Restore the most recent server so returning users just type the password.
+            if address.isEmpty, let last = history.first {
+                schemeChoice = last.scheme
+                address = last.host
+                username = last.username
             }
-            .buttonStyle(PressDown())
-            .accessibilityIdentifier("connectServer")
         }
     }
 
-    /// The launch screen's team, a little smaller and gently floating, over the name and promise.
+    /// The octopus art and the "Octop" wordmark.
     private var hero: some View {
         VStack(spacing: 6) {
             ZStack {
-                // The still art shows until the clip's first frame (the same picture) is on screen.
                 Image("LaunchArt")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 164, height: 164)
+                    .frame(width: 150, height: 150)
                 if !reduceMotion {
                     HeroVideo(name: scheme == .dark ? "hero-dark" : "hero-light")
-                        .frame(width: 208, height: 208)
+                        .frame(width: 190, height: 190)
                 }
             }
-            .frame(width: 208, height: 208)
-            // The clip's edges melt into the page whatever its exact background shade.
+            .frame(width: 190, height: 190)
             .mask(
                 RadialGradient(
                     gradient: Gradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.74), .init(color: .clear, location: 1)]),
-                    center: .center, startRadius: 0, endRadius: 104
+                    center: .center, startRadius: 0, endRadius: 95
                 )
             )
-            .frame(height: 184)
+            .frame(height: 168)
             .scaleEffect(busy ? 1.04 : 1)
             .animation(.snappy, value: busy)
             .accessibilityHidden(true)
-            Text(verbatim: "Octop Bot")
-                .font(.system(size: 34, weight: .bold, design: .rounded))
+            Text(verbatim: "Octop")
+                .font(.system(size: 36, weight: .bold, design: .rounded))
                 .foregroundStyle(Palette.text)
-            Text("onboarding.heroTitle")
+            Text(isChinese
+                ? "自托管的多智能体 AI 平台"
+                : "A self-hosted platform for many agents")
                 .font(.callout)
                 .foregroundStyle(Palette.secondary)
                 .multilineTextAlignment(.center)
@@ -120,107 +91,55 @@ struct OnboardingView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private var target: LynxceBackend.CodeTarget? { LynxceBackend.CodeTarget(account) }
-
-    /// Signing in with something missing points at the account field first, then the code or password.
-    static func missingField(account: String, usePassword: Bool) -> Field {
-        let accountMissing = usePassword
-            ? account.trimmingCharacters(in: .whitespaces).isEmpty
-            : LynxceBackend.CodeTarget(account) == nil
-        return accountMissing ? .account : (usePassword ? .password : .code)
-    }
-
-    private var canSignIn: Bool {
-        usePassword ? !account.isEmpty && password.count >= 8 : target != nil && entry.isComplete
-    }
-
-    /// The Lynxce sign-in: code or password (a segmented switch), one "phone or email" field, the code with
-    /// "Get code" inside it or the password, then the rose button. New accounts come from a code sign-in.
-    private var form: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let notice = model.signedOutNotice {
-                Label { Text(notice) } icon: { Image(systemName: "info.circle") }
-                    .font(.footnote)
-                    .foregroundStyle(Palette.secondary)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    /// The sign-in form: server address (protocol + host), username and password, plus history.
+    private var serverForm: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !history.isEmpty {
+                historyPicker
             }
-            HStack(spacing: 8) {
-                VendorLogo(company: "lynxce", size: 20)
-                Text("onboarding.lynxce").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
-                Spacer(minLength: 0)
-            }
-            Text("onboarding.syncHint")
-                .font(.footnote)
-                .foregroundStyle(Palette.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, -6)
-            modePicker
-                .padding(.top, 2)
-            HStack(spacing: 10) {
-                Image(systemName: account.contains("@") ? "envelope" : "iphone")
-                    .font(.body)
-                    .foregroundStyle(Palette.secondary)
-                    .frame(width: 22)
-                    .contentTransition(.symbolEffect(.replace))
-                TextField("onboarding.target", text: $account)
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    protocolMenu
+                    TextField(isChinese ? "服务器地址" : "Server address", text: $address)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($focus, equals: .address)
+                        .submitLabel(.next)
+                        .onSubmit { focus = .username }
+                        .accessibilityIdentifier("serverAddress")
+                }
+                .signInFieldStyle(focused: focus == .address)
+
+                TextField(isChinese ? "用户名" : "Username", text: $username)
                     .textContentType(.username)
-                    .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .focused($focus, equals: .account)
-                    .submitLabel(usePassword ? .next : .send)
-                    .onSubmit { if usePassword { focus = .password } else { sendCode() } }
-                    .onChange(of: account) {
-                        entry.reset()
-                        error = nil
-                    }
-                    .accessibilityIdentifier("account")
-            }
-            .signInFieldStyle(focused: focus == .account)
-            .modifier(Shake(shakes: shakeAccount))
-            Group {
-                if usePassword {
-                    HStack(spacing: 10) {
-                        Image(systemName: "lock").foregroundStyle(Palette.secondary).frame(width: 22)
-                        SecureField("onboarding.password", text: $password)
-                            .textContentType(.password)
-                            .focused($focus, equals: .password)
-                            .submitLabel(.go)
-                            .onSubmit(signIn)
-                            .accessibilityIdentifier("password")
-                    }
+                    .focused($focus, equals: .username)
+                    .submitLabel(.next)
+                    .onSubmit { focus = .password }
+                    .signInFieldStyle(focused: focus == .username)
+
+                SecureField(isChinese ? "密码" : "Password", text: $password)
+                    .textContentType(.password)
+                    .focused($focus, equals: .password)
+                    .submitLabel(.go)
+                    .onSubmit(signIn)
                     .signInFieldStyle(focused: focus == .password)
-                    .transition(.opacity)
-                } else {
-                    InlineCodeField(entry: entry, canSend: entry.canSend(to: account), focus: $focus, send: sendCode, complete: signIn)
-                        .transition(.opacity)
-                }
+                    .accessibilityIdentifier("serverPassword")
             }
-            .modifier(Shake(shakes: shakeSecond))
-            Group {
-                if let error {
-                    Label { Text(error) } icon: { Image(systemName: "exclamationmark.circle.fill") }
-                        .foregroundStyle(.red)
-                } else if entry.sent && !usePassword {
-                    Label { Text(entry.sentNote(for: account)) } icon: { Image(systemName: "checkmark.circle.fill") }
-                        .foregroundStyle(Palette.secondary)
-                } else {
-                    Text(usePassword ? "onboarding.register" : "onboarding.autoRegister").foregroundStyle(Palette.secondary)
-                }
+
+            if let error {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
             }
-            .font(.footnote)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 4)
-            .animation(.snappy, value: error)
-            // Always looks tappable: with something missing it shakes that field instead.
+
             Button(action: signIn) {
                 HStack(spacing: 8) {
                     if busy { ProgressView().tint(.white) }
-                    Text("onboarding.signIn").font(.headline)
-                    if !busy { Image(systemName: "arrow.right").font(.subheadline.weight(.semibold)) }
+                    Text(isChinese ? "登录" : "Sign in").font(.headline)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
@@ -237,349 +156,131 @@ struct OnboardingView: View {
                 .shadow(color: Palette.brand.opacity(0.35), radius: 14, y: 8)
             }
             .buttonStyle(PressDown())
-            .disabled(busy)
-            .padding(.top, 4)
+            .disabled(busy || !ready)
             .accessibilityIdentifier("signIn")
-            Text("onboarding.agreement")
-                .font(.caption)
+        }
+    }
+
+    /// http / https choice, defaulting to https.
+    private var protocolMenu: some View {
+        Menu {
+            Button("https://") { schemeChoice = "https" }
+            Button("http://") { schemeChoice = "http" }
+        } label: {
+            HStack(spacing: 3) {
+                Text(verbatim: schemeChoice)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Palette.brandText)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 34)
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .accessibilityIdentifier("schemePicker")
+    }
+
+    /// Recently used servers: tap to prefill address + username.
+    private var historyPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(isChinese ? "最近登录" : "Recent")
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(Palette.secondary)
-                .tint(Palette.text)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 2)
-        }
-    }
-
-    /// Code or password, a two-way switch with a sliding pill.
-    private var modePicker: some View {
-        HStack(spacing: 0) {
-            modeSegment("onboarding.mode.code", selected: !usePassword) { setPassword(false) }
-            modeSegment("onboarding.mode.password", selected: usePassword) { setPassword(true) }
-        }
-        .padding(3)
-        .background(Palette.surface, in: Capsule())
-        .accessibilityIdentifier("loginMode")
-    }
-
-    private func modeSegment(_ title: LocalizedStringKey, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(selected ? .semibold : .medium))
-                .foregroundStyle(selected ? Palette.text : Palette.secondary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 36)
-                .background {
-                    if selected {
-                        Capsule()
-                            .fill(Palette.segment)
-                            .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
-                            .matchedGeometryEffect(id: "mode", in: modeSelection)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(history) { item in
+                        Button {
+                            schemeChoice = item.scheme
+                            address = item.host
+                            username = item.username
+                            password = ""
+                            error = nil
+                            focus = .password
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: item.username).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
+                                Text(verbatim: "\(item.scheme)://\(item.host)").font(.caption).foregroundStyle(Palette.secondary).lineLimit(1)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
                     }
-                }
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func setPassword(_ value: Bool) {
-        guard usePassword != value else { return }
-        Haptics.tap()
-        withAnimation(.snappy(duration: 0.25)) { usePassword = value }
-        error = nil
-        focus = nil
-    }
-
-    /// Without an account: chats on this phone, or the user's own server.
-    private var alternatives: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 12) {
-                Rectangle().fill(Palette.hairline).frame(height: 1)
-                Text("onboarding.otherWays").font(.caption).foregroundStyle(Palette.secondary).fixedSize()
-                Rectangle().fill(Palette.hairline).frame(height: 1)
-            }
-            HStack(spacing: 12) {
-                alternative("iphone", "onboarding.ownModel", "onboarding.ownModelShort") { ownModel = true }
-                    .accessibilityIdentifier("ownModel")
-                alternative("server.rack", "onboarding.server", "onboarding.serverShort") { showServer = true }
-                    .accessibilityIdentifier("connectServer")
-            }
-        }
-    }
-
-    private func alternative(_ symbol: String, _ title: LocalizedStringKey, _ body: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 34, height: 34)
-                    .background(Palette.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
-                    Text(body).font(.caption).foregroundStyle(Palette.secondary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        removeAllHistory()
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.secondary)
+                            .padding(10)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(14)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(PressDown())
-        .foregroundStyle(Palette.text)
-        .disabled(busy)
-    }
-
-    private func sendCode() {
-        // Plain Octop has no Lynxce code sign-in; the server sheet is the only path in.
     }
 
     private func signIn() {
-        // Plain Octop: no direct account sign-in here. The server sheet is opened on appear.
-    }
-}
-
-/// Connect to a plain Octop server.
-struct ServerConnectView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @AppStorage("server.lastAddress") private var address = ""
-    @FocusState private var addressFocused: Bool
-    @FocusState private var accountFocused: Bool
-    @State private var probedAddress: String?
-    @State private var username = ""
-    @State private var password = ""
-    @State private var busy = false
-    @State private var error: String?
-
-    private var ready: Bool {
-        !address.isEmpty && !username.isEmpty && !password.isEmpty
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("server.address.placeholder", text: $address)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .onChange(of: address) {
-                            if address != probedAddress { probedAddress = nil }
-                        }
-                        .onSubmit(next)
-                        .focused($addressFocused)
-                } header: {
-                    Text("server.address")
-                } footer: {
-                    Text("server.address.footer")
-                }
-                Section {
-                    TextField("onboarding.account", text: $username)
-                        .textContentType(.username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($accountFocused)
-                    SecureField("onboarding.password", text: $password)
-                        .textContentType(.password)
-                        .onSubmit(next)
-                        .accessibilityIdentifier("serverPassword")
-                } header: {
-                    Text("server.signIn.password")
-                }
-                if let error {
-                    Section { Text(error).foregroundStyle(.red) }
-                }
-            }
-            .onAppear { addressFocused = address.isEmpty }
-            .navigationTitle("server.title")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("common.cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if busy {
-                        ProgressView()
-                    } else {
-                        Button("onboarding.signIn", action: next)
-                            .disabled(!ready)
-                    }
-                }
-            }
-        }
-    }
-
-    private func next() {
-        guard !busy else { return }
-        if !ready { return }
+        guard !busy, ready else { return }
         busy = true
         error = nil
         Task {
             defer { busy = false }
             do {
-                guard let url = ServerBackend.normalize(address) else {
-                    error = L("server.address.invalid")
+                let host = address.trimmingCharacters(in: .whitespacesAndNewlines)
+                let urlText = "\(schemeChoice)://\(host)"
+                guard let url = ServerBackend.normalize(urlText) else {
+                    error = isChinese ? "服务器地址无效" : "Invalid server address"
                     return
                 }
-                // Probe once so an unreachable host fails fast with a clear message.
-                if probedAddress != url.absoluteString {
-                    try await ServerBackend.probe(url)
-                    probedAddress = url.absoluteString
-                    address = url.absoluteString
-                }
+                try await ServerBackend.probe(url)
                 let backend = try await ServerBackend.signIn(
                     url, username: username.trimmingCharacters(in: .whitespaces), password: password
                 )
+                // Remember this server for next time (most recent first, no password stored).
+                history = SavedServer.record(history, scheme: schemeChoice, host: host, username: username.trimmingCharacters(in: .whitespaces))
                 password = ""
                 await model.use(backend)
-                dismiss()
             } catch {
                 self.error = error.localizedDescription
             }
         }
     }
-}
 
-/// The code half of a Lynxce code sign-in, shared by the Lynxce and server sign-in forms:
-/// the typed code, the request in flight and the 60 s resend countdown.
-@Observable
-final class CodeEntry {
-    var code = ""
-    private(set) var sending = false
-    private(set) var sent = false
-    /// Seconds until another code may be requested.
-    private(set) var countdown = 0
-    /// Bumped on each successful send so the code field can take focus.
-    private(set) var sends = 0
-    private var timer: Task<Void, Never>?
-
-    var isComplete: Bool { LynxceBackend.isCode(code) }
-
-    func canSend(to account: String) -> Bool {
-        !sending && countdown == 0 && LynxceBackend.CodeTarget(account) != nil
-    }
-
-    func sentNote(for account: String) -> LocalizedStringKey {
-        LynxceBackend.CodeTarget(account)?.isEmail == true ? "onboarding.codeSent.email" : "onboarding.codeSent.phone"
-    }
-
-    /// A new phone number, email or server gets its own code right away.
-    func reset() {
-        timer?.cancel()
-        countdown = 0
-        sent = false
-    }
-
-    /// Run the send request and start the countdown when it succeeds. Returns the failure, if any.
-    func send(_ request: () async throws -> Void) async -> Error? {
-        sending = true
-        defer { sending = false }
-        do {
-            try await request()
-        } catch {
-            return error
-        }
-        sent = true
-        sends += 1
-        timer?.cancel()
-        countdown = 60
-        timer = Task { [weak self] in
-            while let self, self.countdown > 0 {
-                try? await Task.sleep(for: .seconds(1))
-                if Task.isCancelled { return }
-                self.countdown -= 1
-            }
-        }
-        return nil
+    private func removeAllHistory() {
+        history = []
+        SavedServer.save([])
     }
 }
 
-/// Numeric code field (SMS autofill, submits at 6 digits) beside a send / countdown / resend button.
-/// `boxed` draws the onboarding card style; without it the row sits in a `Form`.
-struct CodeEntryRow: View {
-    @Bindable var entry: CodeEntry
-    var canSend: Bool
-    var boxed = true
-    /// Inside the start page's account card: fields on the page background.
-    var card = false
-    var send: () -> Void
-    var complete: () -> Void
-    @FocusState private var focused: Bool
+/// A recently signed-in server. Only the address and username are kept — never the password.
+struct SavedServer: Codable, Identifiable, Equatable {
+    var scheme: String
+    var host: String
+    var username: String
+    var id: String { "\(scheme)://\(host)|\(username)" }
 
-    var body: some View {
-        HStack(spacing: 10) {
-            field
-            Button(action: send) {
-                Group {
-                    if entry.sending {
-                        ProgressView()
-                    } else if entry.countdown > 0 {
-                        Text(L("onboarding.resendIn %lld", entry.countdown)).monospacedDigit()
-                    } else {
-                        Text(entry.sent ? "onboarding.resendCode" : "onboarding.sendCode")
-                    }
-                }
-                .font(.subheadline.weight(.medium))
-                .lineLimit(1)
-                .frame(minWidth: 92, maxHeight: boxed ? .infinity : nil, alignment: boxed ? .center : .trailing)
-                .padding(.horizontal, boxed ? 14 : 0)
-                .background(boxed ? (card ? Palette.background : Palette.surface) : .clear, in: RoundedRectangle(cornerRadius: card ? 12 : 16, style: .continuous))
-                .foregroundStyle(canSend ? Palette.text : Palette.secondary)
-            }
-            .buttonStyle(.borderless)
-            .disabled(!canSend)
-            .accessibilityIdentifier("sendCode")
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        // In a Form the separator would otherwise start at the button's text.
-        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+    private static let key = "server.history"
+
+    static func load() -> [SavedServer] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let list = try? JSONDecoder().decode([SavedServer].self, from: data) else { return [] }
+        return list
     }
 
-    @ViewBuilder private var field: some View {
-        let input = TextField("onboarding.code", text: $entry.code)
-            .keyboardType(.numberPad)
-            .textContentType(.oneTimeCode)
-            .focused($focused)
-            .onChange(of: entry.code) { _, value in
-                let digits = String(value.filter { $0.isASCII && $0.isNumber }.prefix(6))
-                if digits != value {
-                    entry.code = digits
-                } else if digits.count == 6 {
-                    complete()
-                }
-            }
-            .onChange(of: entry.sends) { focused = true }
-            .accessibilityIdentifier("code")
-        if card { input.cardFieldStyle() } else if boxed { input.fieldStyle() } else { input }
-    }
-}
-
-extension View {
-    /// A field inside the start page's account card.
-    func cardFieldStyle() -> some View {
-        padding(.horizontal, 14)
-            .padding(.vertical, 13)
-            .background(Palette.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Palette.hairline, lineWidth: 1))
+    static func save(_ list: [SavedServer]) {
+        guard let data = try? JSONEncoder().encode(list) else { return }
+        UserDefaults.standard.set(data, forKey: key)
     }
 
-    func fieldStyle() -> some View {
-        padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-}
-
-/// A quick side-to-side shake when the field it wraps is missing; animate `shakes` up by one.
-struct Shake: GeometryEffect {
-    var shakes: CGFloat
-    var animatableData: CGFloat {
-        get { shakes }
-        set { shakes = newValue }
-    }
-
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(CGAffineTransform(translationX: 7 * sin(shakes * .pi * 4), y: 0))
+    /// Put `item` first, dedupe by identity, and keep at most 5 entries.
+    static func record(_ current: [SavedServer], scheme: String, host: String, username: String) -> [SavedServer] {
+        let item = SavedServer(scheme: scheme, host: host, username: username)
+        var next = [item] + current.filter { $0.id != item.id }
+        if next.count > 5 { next = Array(next.prefix(5)) }
+        save(next)
+        return next
     }
 }
 
@@ -590,60 +291,6 @@ struct PressDown: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .brightness(configuration.isPressed ? -0.04 : 0)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)
-    }
-}
-
-/// The 6-digit code with "Get code" (then the countdown) inside the field, as on the desktop.
-struct InlineCodeField<Field: Hashable>: View {
-    @Bindable var entry: CodeEntry
-    var canSend: Bool
-    var focus: FocusState<Field?>.Binding
-    let field: Field
-    var send: () -> Void
-    var complete: () -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "checkmark.shield").foregroundStyle(Palette.secondary).frame(width: 22)
-            TextField("onboarding.code", text: $entry.code)
-                .keyboardType(.numberPad)
-                .textContentType(.oneTimeCode)
-                .focused(focus, equals: field)
-                .onChange(of: entry.code) { _, value in
-                    let digits = String(value.filter { $0.isASCII && $0.isNumber }.prefix(6))
-                    if digits != value {
-                        entry.code = digits
-                    } else if digits.count == 6 {
-                        complete()
-                    }
-                }
-                .onChange(of: entry.sends) { focus.wrappedValue = field }
-                .accessibilityIdentifier("code")
-            Button(action: send) {
-                Group {
-                    if entry.sending {
-                        ProgressView()
-                    } else if entry.countdown > 0 {
-                        Text(L("onboarding.resendIn %lld", entry.countdown)).monospacedDigit()
-                    } else {
-                        Text(entry.sent ? "onboarding.resendCode" : "onboarding.sendCode")
-                    }
-                }
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .foregroundStyle(canSend ? Palette.brandText : Palette.secondary)
-            }
-            .buttonStyle(.borderless)
-            .disabled(!canSend)
-            .accessibilityIdentifier("sendCode")
-        }
-        .signInFieldStyle(focused: focus.wrappedValue == field)
-    }
-}
-
-extension InlineCodeField where Field == OnboardingView.Field {
-    init(entry: CodeEntry, canSend: Bool, focus: FocusState<Field?>.Binding, send: @escaping () -> Void, complete: @escaping () -> Void) {
-        self.init(entry: entry, canSend: canSend, focus: focus, field: .code, send: send, complete: complete)
     }
 }
 

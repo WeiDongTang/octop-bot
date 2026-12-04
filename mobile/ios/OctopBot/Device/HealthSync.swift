@@ -204,7 +204,7 @@ final class HealthSync {
                   !Task.isCancelled, self.server === server, isOn else { return }
             let page = CareMessage.parse(json)
             let (fresh, next) = Self.unseen(page, after: seen)
-            for message in fresh { Self.notify(message, title: names[message.agentId] ?? "Octop Bot") }
+            for message in fresh { Self.notify(message, title: names[message.agentId] ?? "Octop") }
             seen = next
             defaults.set(seen, forKey: key)
             guard page.count >= Self.pageSize, !fresh.isEmpty else { return }

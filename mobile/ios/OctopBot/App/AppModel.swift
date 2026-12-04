@@ -57,8 +57,6 @@ final class AppModel {
     private(set) var unread: Set<String>
     /// Bots whose chat (or voice mode) is on screen; their replies are seen as they land.
     private var onScreen: [String: Int] = [:]
-    /// Set by "Switch account or server" so the first screen reopens the server sheet.
-    var reopenServerSheet = false
     private var sessions: [String: ChatSession] = [:]
 
     var selectedModel: String? {
@@ -570,9 +568,7 @@ final class AppModel {
 
     /// Settings → "Switch account or server".
     func switchAccount() async {
-        // Set first: the first screen reads it as it appears. Cloud users start over at the Lynxce
-        // sign-in, not in the own-server sheet filled with the cloud's address.
-        reopenServerSheet = server != nil && !isCloud
+        // The first screen restores the most recent server from history.
         await signOut()
     }
 
