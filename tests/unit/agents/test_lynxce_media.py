@@ -331,13 +331,16 @@ def test_chat_model_calls_carry_the_bot_id() -> None:
         assert model.provider(None).headers == {"X-Lynxce-App": "octopbot"}
 
 
+@pytest.mark.parametrize("model_id", ["tencent/deepseek-v4.1-flash-1017", "tencent/auto"])
 @pytest.mark.parametrize("cloud", [True, False], ids=["cloud", "desktop"])
 @pytest.mark.parametrize("source", ["octop_bot_group/octop-bot", "dashboard/octop-ws", "feishu"])
-def test_auto_answers_directly_unless_reasoning_is_explicit(source: str, cloud: bool) -> None:
+def test_tencent_line_answers_directly_unless_reasoning_is_explicit(
+    source: str, cloud: bool, model_id: str
+) -> None:
     from octop.infra.agents.providers.lynxce import AccountModel, CloudAccountModel
 
     kind = CloudAccountModel if cloud else AccountModel
-    model = kind(1, "conn", "tencent/auto")
+    model = kind(1, "conn", model_id)
     request = {"source": source}
     key = "octop_reasoning_overrides"
     assert model.request(request)["configurable"][key] == {

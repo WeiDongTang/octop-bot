@@ -39,7 +39,9 @@ SSO_KIND = "lynxce"
 KEY_NAME = "Octop Bot 云端"
 # Lynxce serves Octop Bot only the Tencent Cloud TokenHub models, all named ``tencent/…``.
 LYNXCE_MODEL_PREFIX = "tencent/"
-DEFAULT_MODEL = "tencent/auto"
+DEFAULT_MODEL = "tencent/deepseek-v4.1-flash-1017"
+# Retired with the Token Plan on 2026-12-04; choices saved before then fall back to the default.
+RETIRED_MODELS = frozenset({"tencent/auto"})
 # Chat, plus the Bots' image and video generation (lynxce_media.py).
 KEY_SCOPES = ("model:chat", "media:image", "media:video")
 # Under OCTOP_HOME, not in the database, so the tag survives a database swap.
@@ -406,7 +408,11 @@ def cloud_model_id() -> str:
 
 
 def lynxce_chat_model(saved: object) -> str:
-    """The Lynxce model to chat on: a saved choice, unless it predates the Tencent-only line."""
-    if isinstance(saved, str) and saved.startswith(LYNXCE_MODEL_PREFIX):
+    """The Lynxce model to chat on: a saved choice, unless it is off the current Tencent line."""
+    if (
+        isinstance(saved, str)
+        and saved.startswith(LYNXCE_MODEL_PREFIX)
+        and saved not in RETIRED_MODELS
+    ):
         return saved
     return cloud_model_id()
