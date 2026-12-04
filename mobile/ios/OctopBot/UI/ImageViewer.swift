@@ -25,7 +25,7 @@ struct ImageViewer: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(1 - min(abs(drag) / 400, 0.6)).ignoresSafeArea()
+            Color.black.opacity(1 - min(abs(drag) / 400.0, 0.6)).ignoresSafeArea()
             TabView(selection: $page) {
                 ForEach(Array(gallery.images.enumerated()), id: \.offset) { index, data in
                     ZoomableImage(data: data, onDragDown: { drag = $0 }, onDismiss: { dismiss() })
