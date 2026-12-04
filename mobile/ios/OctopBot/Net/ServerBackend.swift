@@ -970,7 +970,8 @@ final class ServerBackend: ChatBackend {
     }
 
     func setPreferredModel(_ model: String?) async throws {
-        _ = try await json(.patch, "/api/preferences", json: ["preferred_model": model ?? NSNull()])
+        let body: [String: Any] = ["preferred_model": model ?? NSNull()]
+        _ = try await json(.patch, "/api/preferences", json: body)
     }
 }
 
