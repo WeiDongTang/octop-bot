@@ -1,0 +1,79 @@
+name: Octop Bot iOS (unsigned IPA)
+
+# Builds an UNSIGNED iOS IPA from mobile/ios. The app is a plain-Octop client
+# (Lynxce removed): it signs in to a self-hosted Octop server with username +
+# password and talks to its /api endpoints directly.
+#
+# The IPA is NOT signed, so it cannot be installed on a stock iPhone via
+# Xcode/TestFlight. It is useful for jailbroken devices, enterprise sideloading,
+# or re-signing with your own certificate later. For a signed IPA, add your
+# Apple signing secrets and drop CODE_SIGNING_ALLOWED=NO.
+
+on:
+  push:
+    tags:
+      - "ios-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: octop-bot-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-ipa:
+    name: iOS unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: mobile/ios
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: mobile/ios
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project OctopBot.xcodeproj \
+            -scheme OctopBot \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/OctopBot.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/OctopBot.xcarchive/Products/Applications/OctopBot.app"
+          STAGING="$RUNNER_TEMP/payload"
+          rm -rf "$STAGING"
+          mkdir -p "$STAGING/Payload"
+          cp -R "$APP" "$STAGING/Payload/"
+          (cd "$STAGING" && zip -qry "$RUNNER_TEMP/OctopBot-unsigned.ipa" Payload)
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OctopBot-unsigned-ipa
+          path: "${{ runner.temp }}/OctopBot-unsigned.ipa"
+          if-no-files-found: error
+
+      - name: Attach IPA to release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${GITHUB_REF_NAME}" \
+            "$RUNNER_TEMP/OctopBot-unsigned.ipa" \
+            --clobber || echo "::warning::release upload failed (tag may lack a release)"

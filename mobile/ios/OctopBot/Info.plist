@@ -4,8 +4,8 @@
 <dict>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>cn.lynxce.octopbot.health-sync</string>
-		<string>cn.lynxce.octopbot.notifications</string>
+		<string>com.naeeo.octopbot.health-sync</string>
+		<string>com.naeeo.octopbot.notifications</string>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>

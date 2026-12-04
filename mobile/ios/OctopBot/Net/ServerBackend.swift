@@ -36,7 +36,7 @@ final class ServerBackend: ChatBackend {
     private var voice: (stt: Bool, tts: Bool)?
     private var sockets: [String: URLSessionWebSocketTask] = [:]
 
-    var supportsGroups: Bool { true }
+    var supportsGroups: Bool { false }
     /// The person's display name; never the internal username (`sso_…`, `owner`).
     var accountName: String { session.displayName.isEmpty ? L("account.genericName") : session.displayName }
     var host: String {
@@ -83,18 +83,6 @@ final class ServerBackend: ChatBackend {
 
     // MARK: Sign-in
 
-    /// How this server signs its owner in. Octop Bot signs in with Lynxce accounts only.
-    enum SignInMode: Equatable {
-        /// Bot web build owned (or about to be claimed) by a Lynxce account.
-        case lynxce(claimed: Bool)
-        /// Multi-tenant (Octop Bot cloud): every Lynxce account signs in to its own account.
-        case cloud
-        /// Set up earlier with a local password: the first Lynxce sign-in also gives that password once.
-        case legacy
-        /// No Lynxce sign-in (a plain Octop server, or an Octop Bot too old to have it).
-        case unsupported
-    }
-
     /// Accepts "nas.local:8080" as well as a full URL.
     static func normalize(_ text: String) -> URL? {
         var raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -106,105 +94,21 @@ final class ServerBackend: ChatBackend {
         return url
     }
 
-    /// Without a typed scheme, try https first and fall back to http (LAN NAS boxes often lack TLS).
-    static func probeTryingHTTP(_ base: URL, typedScheme: Bool) async throws -> (SignInMode, URL) {
-        do {
-            return (try await probe(base), base)
-        } catch let error as APIError where error.kind == .network && !typedScheme {
-            var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
-            components.scheme = "http"
-            guard let plain = components.url else { throw error }
-            return (try await probe(plain), plain)
-        }
+    /// Probe the server's health endpoint to confirm it is an Octop server.
+    static func probe(_ base: URL) async throws {
+        _ = try await anonymous(base, .get, "/api/health")
     }
 
-    static func probe(_ base: URL) async throws -> SignInMode {
-        let status = try await anonymous(base, .get, "/api/setup/status")
-        guard status["lynxce_login"] as? Bool == true else { return .unsupported }
-        let identity = try? await anonymous(base, .get, "/api/auth/lynxce/status")
-        // Octop Bot cloud: every Lynxce account signs in to its own account, nothing to claim.
-        if identity?["cloud"] as? Bool == true { return .cloud }
-        if identity?["legacy_owner"] as? Bool == true { return .legacy }
-        return .lynxce(claimed: identity?["claimed"] as? Bool ?? false)
-    }
-
-    static func signInWithLynxce(_ base: URL, account: String, password: String, localPassword: String? = nil) async throws -> ServerBackend {
-        var json = ["account": account, "password": password, "locale": Preferences.shared.language.isChinese ? "zh" : "en"]
-        if let localPassword, !localPassword.isEmpty { json["local_password"] = localPassword }
-        let body = try await anonymous(base, .post, "/api/auth/lynxce/login", json: json)
-        return try finish(base, body)
-    }
-
-    enum CloudCheck: Equatable {
-        case available
-        /// The cloud answered but is not open (yet): a Lynxce sign-in talks to Lynxce directly.
-        case closed
-        /// No answer, even after a slower second try.
-        case unreachable
-    }
-
-    /// Is Octop Bot cloud up? Until it is, a Lynxce sign-in talks to Lynxce directly.
-    /// A slow network gets a second, longer try before it counts as unreachable.
-    static func lynxceCloudAvailable() async -> CloudCheck {
-        for timeout in [4.0, 10.0] {
-            var request = URLRequest(url: lynxceCloud.appending(path: "/api/octop-bot/server-info"))
-            request.timeoutInterval = timeout
-            guard let (data, response) = try? await HTTP.session.data(for: request),
-                  let http = response as? HTTPURLResponse
-            else {
-                if Task.isCancelled { return .unreachable }
-                continue
-            }
-            guard http.statusCode == 200, let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                // A 5xx is the cloud having trouble, not the cloud being closed.
-                if http.statusCode >= 500 { continue }
-                return .closed
-            }
-            return isCloudInfo(info) ? .available : .closed
-        }
-        return .unreachable
-    }
-
-    static func isCloudInfo(_ info: [String: Any]) -> Bool {
-        info["product"] as? String == "octop-bot" && info["edition"] as? String == "cloud"
-    }
-
-    /// Body for `/api/auth/lynxce/code` (no code) and `/api/auth/lynxce/code-login`; the server tells
-    /// phone from email itself.
-    static func lynxceCodeBody(target: String, code: String? = nil, chinese: Bool) -> [String: String] {
-        var body = ["target": target.trimmingCharacters(in: .whitespacesAndNewlines), "locale": chinese ? "zh" : "en"]
-        if let code { body["code"] = code }
-        return body
-    }
-
-    /// Ask the server to have Lynxce text or email the owner a sign-in code.
-    static func sendLynxceCode(_ base: URL, target: String) async throws {
-        let chinese = Preferences.shared.language.isChinese
-        _ = try await anonymous(base, .post, "/api/auth/lynxce/code", json: lynxceCodeBody(target: target, chinese: chinese))
-    }
-
-    static func signInWithLynxceCode(_ base: URL, target: String, code: String, localPassword: String? = nil) async throws -> ServerBackend {
-        guard LynxceBackend.isCode(code) else { throw APIError(kind: .rejected, status: 400, message: L("error.codeFormat")) }
-        let chinese = Preferences.shared.language.isChinese
-        var json = lynxceCodeBody(target: target, code: code, chinese: chinese)
-        if let localPassword, !localPassword.isEmpty { json["local_password"] = localPassword }
-        let body = try await anonymous(base, .post, "/api/auth/lynxce/code-login", json: json)
-        return try finish(base, body)
-    }
-
-    private static func finish(_ base: URL, _ body: [String: Any]) throws -> ServerBackend {
+    /// Sign in with the server's local username and password (plain Octop JWT auth).
+    static func signIn(_ base: URL, username: String, password: String) async throws -> ServerBackend {
+        let body = try await anonymous(base, .post, "/api/auth/login", json: ["username": username, "password": password])
         guard let token = body["access_token"] as? String else { throw APIError(kind: .server, status: 502, message: nil) }
         let user = body["user"] as? [String: Any]
-        // Never the username (`sso_…`, `owner`): with no display name the UI shows a generic name.
         let name = displayName(user)
-        // Octop Bot cloud says so in its sign-in response; it then also serves the Lynxce wallet.
-        let session = Session(baseURL: base, token: token, displayName: name, cloud: body["cloud"] as? Bool == true ? true : nil,
-                              signupExpiryDay: body["cloud"] as? Bool == true ? signupExpiryDayUTC(body) : nil,
+        let session = Session(baseURL: base, token: token, displayName: name, cloud: nil,
                               attachmentIdentity: AttachmentIdentity(accountID: user?["id"] as? Int))
         Keychain.setCodable(session, for: sessionKey)
-        let backend = ServerBackend(session: session)
-        backend.signupCredits = backend.isCloud ? newSignupCredits(body) : nil
-        return backend
+        return ServerBackend(session: session)
     }
 
     static func displayName(_ user: [String: Any]?) -> String {
@@ -348,34 +252,31 @@ final class ServerBackend: ChatBackend {
 
     func bots() async throws -> [BotProfile] {
         await loadToolLabels()
-        let workspace = try await json(.get, "/api/octop-bot/workspace") as? [String: Any] ?? [:]
-        let rows = workspace["bots"] as? [[String: Any]] ?? []
+        // Plain Octop exposes the agent directory directly at /api/agents.
+        let rows = try await json(.get, "/api/agents") as? [[String: Any]] ?? []
         directory = rows.compactMap(Self.bot)
-        groupRows = workspace["groups"] as? [[String: Any]] ?? []
         return directory
     }
 
     static func bot(_ row: [String: Any]) -> BotProfile? {
+        // Plain Octop uses `agent_id` (short code) as the public id, `id` is the numeric row id.
         guard let id = row["agent_id"] as? String else { return nil }
-        let chief = row["is_main"] as? Bool ?? false
-        let avatar = row["avatar"] as? [String: Any]
+        let color = (row["color"] as? String) ?? (row["icon"] as? [String: Any])?["color"] as? String
         return BotProfile(
             id: id,
             name: row["name"] as? String ?? id,
             subtitle: (row["description"] as? String).flatMap { $0.isEmpty ? nil : $0 },
-            look: normalizedLook(shape: avatar?["shape"] as? String, color: avatar?["color"] as? String, chief: chief),
-            isChief: chief,
+            look: normalizedLook(shape: nil, color: color),
+            isChief: false,
             state: row["state"] as? String,
-            preparing: row["preparing"] as? Bool ?? false,
+            preparing: row["bootstrap_pending"] as? Bool ?? false,
             lastError: row["last_error"] as? String
         )
     }
 
-    /// Same remapping as the dashboard's `visibleAppearance`.
-    static func normalizedLook(shape: String?, color: String?, chief: Bool) -> Look {
-        guard let shape, let color else { return chief ? .chief : .fallback }
-        if shape == "whale" { return chief ? .chief : Look(shape: "gumdrop", color: color == "deepseek" ? "blue" : color) }
-        return Look(shape: shape, color: color == "deepseek" ? "blue" : color)
+    /// Plain Octop has no Chief/whale mascots; every agent gets the generic gumdrop look in its color.
+    static func normalizedLook(shape: String?, color: String?, chief: Bool = false) -> Look {
+        Look(shape: shape ?? "gumdrop", color: color == "deepseek" ? "blue" : (color ?? "blue"))
     }
 
     func startBot(_ bot: BotProfile) async throws {
@@ -383,7 +284,7 @@ final class ServerBackend: ChatBackend {
     }
 
     func setLook(_ look: Look, for bot: BotProfile) async throws {
-        _ = try await json(.put, "/api/octop-bot/bots/\(bot.id)/appearance", json: ["shape": look.shape, "color": look.color])
+        // Plain Octop has no per-Bot appearance endpoint; the look is cosmetic on the client only.
     }
 
     /// A new teammate Bot with a role prompt and look, like the dashboard's quick create.
@@ -392,7 +293,6 @@ final class ServerBackend: ChatBackend {
             "name": name, "description": role, "system_prompt": role,
         ], timeout: 120) as? [String: Any]
         guard let id = created?["agent_id"] as? String else { throw APIError(kind: .server, status: 502, message: nil) }
-        _ = try? await json(.put, "/api/octop-bot/bots/\(id)/appearance", json: ["shape": look.shape, "color": look.color])
         return id
     }
 
@@ -403,7 +303,25 @@ final class ServerBackend: ChatBackend {
         _ = try await json(.post, "/api/octop-bot/groups", json: body)
     }
 
-    func models() async throws -> [ModelOption] { [] }
+    func models() async throws -> [ModelOption] {
+        // Plain Octop: providers list their enabled models. The model ref the server sends is
+        // "<provider>/<model-id>", so build ids in that shape.
+        let providers = try await json(.get, "/api/providers") as? [[String: Any]] ?? []
+        var options: [ModelOption] = []
+        var seen = Set<String>()
+        for provider in providers {
+            let providerName = provider["name"] as? String ?? ""
+            for model in provider["models"] as? [[String: Any]] ?? [] {
+                guard model["enabled"] as? Bool == true, let id = model["id"] as? String else { continue }
+                let ref = providerName.isEmpty ? id : "\(providerName)/\(id)"
+                guard seen.insert(ref).inserted else { continue }
+                let name = model["name"] as? String ?? id
+                let supportsImage = (model["input"] as? [String])?.contains("image") ?? false
+                options.append(ModelOption(id: ref, name: name, supportsImage: supportsImage))
+            }
+        }
+        return options
+    }
 
     // MARK: Threads
 
@@ -937,7 +855,7 @@ final class ServerBackend: ChatBackend {
         let body: [String: Any] = [
             "platform": "ios",
             "token": token,
-            "bundle_id": Bundle.main.bundleIdentifier ?? "cn.lynxce.octopbot",
+            "bundle_id": Bundle.main.bundleIdentifier ?? "com.naeeo.octopbot",
             "environment": environment,
             "app_version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0",
             "device_name": UIDevice.current.model,

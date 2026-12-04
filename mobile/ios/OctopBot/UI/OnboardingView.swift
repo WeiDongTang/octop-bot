@@ -27,10 +27,9 @@ struct OnboardingView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     hero
-                    form
-                        .padding(.top, 22)
-                    alternatives
-                        .padding(.top, 30)
+                    // Plain Octop: the only way in is a self-hosted server.
+                    connectServer
+                        .padding(.top, 32)
                 }
                 .padding(.horizontal, 22)
                 .padding(.bottom, 24)
@@ -41,15 +40,43 @@ struct OnboardingView: View {
             .scrollBounceBehavior(.basedOnSize)
             .background(Palette.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $ownModel) { ModelSetupView() }
         }
         .sheet(isPresented: $showServer) { ServerConnectView() }
         .onAppear {
-            // "Switch account or server" from Settings lands here with the server sheet open.
-            if model.reopenServerSheet {
-                model.reopenServerSheet = false
+            if model.reopenServerSheet { model.reopenServerSheet = false }
+        }
+    }
+
+    /// A single call to action: connect to your Octop server.
+    private var connectServer: some View {
+        VStack(spacing: 12) {
+            Text("onboarding.heroTitle")
+                .font(.subheadline)
+                .foregroundStyle(Palette.secondary)
+                .multilineTextAlignment(.center)
+            Button {
                 showServer = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "server.rack")
+                    Text("onboarding.server").font(.headline)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 54)
+                .background(
+                    LinearGradient(colors: [Palette.brandButtonTop, Palette.brandButtonBottom], startPoint: .top, endPoint: .bottom),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(.white.opacity(0.16), lineWidth: 1)
+                        .blendMode(.plusLighter)
+                )
+                .foregroundStyle(.white)
+                .shadow(color: Palette.brand.opacity(0.35), radius: 14, y: 8)
             }
+            .buttonStyle(PressDown())
+            .accessibilityIdentifier("connectServer")
         }
     }
 
@@ -305,86 +332,29 @@ struct OnboardingView: View {
     }
 
     private func sendCode() {
-        guard entry.canSend(to: account), target != nil else { return }
-        error = nil
-        Task {
-            let account = account
-            if let failure = await entry.send({
-                try await ServerBackend.sendLynxceCode(ServerBackend.lynxceCloud, target: account)
-            }) {
-                error = LynxceBackend.codeMessage(for: failure)
-            }
-        }
+        // Plain Octop has no Lynxce code sign-in; the server sheet is the only path in.
     }
 
     private func signIn() {
-        guard !busy else { return }
-        guard canSignIn else {
-            // Point at what is missing rather than greying the button out.
-            let missing = Self.missingField(account: account, usePassword: usePassword)
-            withAnimation(.linear(duration: 0.4)) {
-                if missing == .account { shakeAccount += 1 } else { shakeSecond += 1 }
-            }
-            focus = missing
-            return
-        }
-        busy = true
-        error = nil
-        Task {
-            defer { busy = false }
-            do {
-                let backend: ChatBackend
-                let trimmed = account.trimmingCharacters(in: .whitespaces)
-                if usePassword {
-                    backend = try await ServerBackend.signInWithLynxce(ServerBackend.lynxceCloud, account: trimmed, password: password)
-                    password = ""
-                } else {
-                    guard target != nil else { return }
-                    backend = try await ServerBackend.signInWithLynxceCode(ServerBackend.lynxceCloud, target: trimmed, code: entry.code)
-                    entry.code = ""
-                    entry.reset()
-                }
-                await model.use(backend)
-            } catch {
-                if usePassword {
-                    self.error = error.localizedDescription
-                } else {
-                    self.error = LynxceBackend.codeMessage(for: error)
-                    // A rejected code is spent; clear it so a new one can be typed or autofilled.
-                    if (error as? APIError)?.status == 401 { entry.code = "" }
-                }
-            }
-        }
+        // Plain Octop: no direct account sign-in here. The server sheet is opened on appear.
     }
 }
 
-/// Connect to an Octop Bot web/NAS build.
+/// Connect to a plain Octop server.
 struct ServerConnectView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @AppStorage("server.lastAddress") private var address = ""
     @FocusState private var addressFocused: Bool
     @FocusState private var accountFocused: Bool
-    /// The address the current probe answered for; editing it away starts over.
     @State private var probedAddress: String?
-    @State private var probe: ServerBackend.SignInMode?
-    @State private var account = ""
+    @State private var username = ""
     @State private var password = ""
-    /// Old local password, asked once when a server set up with one binds its Lynxce owner.
-    @State private var legacyPassword = ""
-    /// Lynxce owners sign in with a code unless they switch to their password.
-    @State private var entry = CodeEntry()
-    @State private var lynxcePassword = false
     @State private var busy = false
     @State private var error: String?
 
-    private var lynxceCode: Bool { probe != .unsupported && !lynxcePassword }
-
     private var ready: Bool {
-        guard !address.isEmpty else { return false }
-        guard let probe else { return true }
-        if probe == .unsupported || (probe == .legacy && legacyPassword.isEmpty) { return false }
-        return lynxceCode ? LynxceBackend.CodeTarget(account) != nil && entry.isComplete : !password.isEmpty
+        !address.isEmpty && !username.isEmpty && !password.isEmpty
     }
 
     var body: some View {
@@ -396,57 +366,27 @@ struct ServerConnectView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .onChange(of: address) {
-                            if address != probedAddress { probe = nil; entry.reset() }
+                            if address != probedAddress { probedAddress = nil }
                         }
                         .onSubmit(next)
                         .focused($addressFocused)
-                        .accessibilityIdentifier("serverAddress")
                 } header: {
                     Text("server.address")
                 } footer: {
                     Text("server.address.footer")
                 }
-                if probe == .unsupported {
-                    Section { Text("server.unsupported") }
-                } else if let probe {
-                    Section {
-                        TextField("onboarding.account", text: $account)
-                            .textContentType(.username)
-                            .keyboardType(.emailAddress)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .focused($accountFocused)
-                            .onChange(of: account) { entry.reset() }
-                        if lynxceCode {
-                            CodeEntryRow(entry: entry, canSend: entry.canSend(to: account), boxed: false, send: sendCode, complete: next)
-                        } else {
-                            SecureField("onboarding.password", text: $password)
-                                .textContentType(.password)
-                                .onSubmit(next)
-                                .accessibilityIdentifier("serverPassword")
-                        }
-                        // The server's old local password comes after the Lynxce account it is being bound to.
-                        if probe == .legacy {
-                            SecureField("server.legacyPassword", text: $legacyPassword)
-                                .textContentType(.password)
-                                .accessibilityIdentifier("serverLegacyPassword")
-                        }
-                        Button(lynxcePassword ? "onboarding.useCode" : "onboarding.usePassword") {
-                            lynxcePassword.toggle()
-                            error = nil
-                        }
-                        .foregroundStyle(Palette.text)
-                        .accessibilityIdentifier("serverLoginMode")
-                    } header: {
-                        // "The account that owns this server" only fits a claimed self-hosted server.
-                        Text(probe == .lynxce(claimed: true) ? "server.signIn.lynxce" : "onboarding.lynxce")
-                    } footer: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            if lynxceCode && entry.sent { Text(entry.sentNote(for: account)) }
-                            if probe == .lynxce(claimed: false) { Text("server.unclaimed") }
-                            if probe == .legacy { Text("server.legacy.footer") }
-                        }
-                    }
+                Section {
+                    TextField("onboarding.account", text: $username)
+                        .textContentType(.username)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($accountFocused)
+                    SecureField("onboarding.password", text: $password)
+                        .textContentType(.password)
+                        .onSubmit(next)
+                        .accessibilityIdentifier("serverPassword")
+                } header: {
+                    Text("server.signIn.password")
                 }
                 if let error {
                     Section { Text(error).foregroundStyle(.red) }
@@ -461,7 +401,7 @@ struct ServerConnectView: View {
                     if busy {
                         ProgressView()
                     } else {
-                        Button(probe == nil ? "server.next" : "onboarding.signIn", action: next)
+                        Button("onboarding.signIn", action: next)
                             .disabled(!ready)
                     }
                 }
@@ -469,19 +409,9 @@ struct ServerConnectView: View {
         }
     }
 
-    private func sendCode() {
-        guard let url = ServerBackend.normalize(address), entry.canSend(to: account) else { return }
-        error = nil
-        Task {
-            if let failure = await entry.send({ try await ServerBackend.sendLynxceCode(url, target: account) }) {
-                error = failure.localizedDescription
-            }
-        }
-    }
-
     private func next() {
         guard !busy else { return }
-        if probe != nil && !ready { return }
+        if !ready { return }
         busy = true
         error = nil
         Task {
@@ -491,33 +421,20 @@ struct ServerConnectView: View {
                     error = L("server.address.invalid")
                     return
                 }
-                guard let probe else {
-                    let (found, reachable) = try await ServerBackend.probeTryingHTTP(url, typedScheme: address.contains("://"))
-                    probedAddress = reachable.absoluteString
-                    address = reachable.absoluteString
-                    self.probe = found
-                    if found == .legacy {
-                        // The fields appear in this update; focus the first once it exists.
-                        try? await Task.sleep(for: .milliseconds(150))
-                        accountFocused = true
-                    }
-                    return
+                // Probe once so an unreachable host fails fast with a clear message.
+                if probedAddress != url.absoluteString {
+                    try await ServerBackend.probe(url)
+                    probedAddress = url.absoluteString
+                    address = url.absoluteString
                 }
-                let legacy = probe == .legacy ? legacyPassword : nil
-                let backend: ServerBackend
-                if lynxceCode {
-                    backend = try await ServerBackend.signInWithLynxceCode(url, target: account, code: entry.code, localPassword: legacy)
-                    entry.code = ""
-                    entry.reset()
-                } else {
-                    backend = try await ServerBackend.signInWithLynxce(url, account: account, password: password, localPassword: legacy)
-                }
+                let backend = try await ServerBackend.signIn(
+                    url, username: username.trimmingCharacters(in: .whitespaces), password: password
+                )
+                password = ""
                 await model.use(backend)
                 dismiss()
             } catch {
-                // The server already localizes its messages; a rejected code is cleared for a new one.
                 self.error = error.localizedDescription
-                if lynxceCode && (error as? APIError)?.status == 401 { entry.code = "" }
             }
         }
     }

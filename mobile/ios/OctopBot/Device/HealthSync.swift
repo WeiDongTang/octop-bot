@@ -9,7 +9,7 @@ import UserNotifications
 @Observable
 final class HealthSync {
     static let shared = HealthSync()
-    nonisolated static let taskIdentifier = "cn.lynxce.octopbot.health-sync"
+    nonisolated static let taskIdentifier = "com.naeeo.octopbot.health-sync"
     /// At most one sync per this long when the app becomes active.
     static let activeInterval: TimeInterval = 2 * 3600
     static let backgroundInterval: TimeInterval = 4 * 3600

@@ -8,7 +8,7 @@ import UserNotifications
 @MainActor
 final class NotificationInbox {
     static let shared = NotificationInbox()
-    nonisolated static let taskIdentifier = "cn.lynxce.octopbot.notifications"
+    nonisolated static let taskIdentifier = "com.naeeo.octopbot.notifications"
     static let backgroundInterval: TimeInterval = 15 * 60
     /// `notifications` returns at most this many per call.
     static let pageSize = 20
