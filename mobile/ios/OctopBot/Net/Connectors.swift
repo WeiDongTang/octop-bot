@@ -245,7 +245,7 @@ final class ConnectorOAuth: NSObject, ASWebAuthenticationPresentationContextProv
         let start = try await server.startConnectorOAuth(kind: kind)
         // No callback scheme: the server receives the redirect, and the sheet stays until closed.
         let web = ASWebAuthenticationSession(url: start.authorize, callbackURLScheme: nil) { @Sendable [weak self] _, _ in
-            Task { @MainActor in self?.closed = true }
+            Task { self?.closed = true }
         }
         web.presentationContextProvider = self
         guard web.start() else { throw APIError(kind: .network, status: 0, message: nil) }
