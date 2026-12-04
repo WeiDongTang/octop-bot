@@ -79,12 +79,11 @@ struct ExpertsView: View {
     private func colorFor(_ hex: String?) -> Color {
         guard let hex, hex.hasPrefix("#"), hex.count == 7 else { return Palette.brand }
         let chars = Array(hex)
-        func byte(_ i: Int) -> Double {
-            let hi = chars[i + 1], lo = chars[i + 2]
-            let value = UInt64(String(hi) + String(lo), radix: 16) ?? 0
+        func byte(_ a: Int, _ b: Int) -> Double {
+            let value = UInt64(String(chars[a]) + String(chars[b]), radix: 16) ?? 0
             return Double(value) / 255
         }
-        return Color(red: byte(1), green: byte(3), blue: byte(5))
+        return Color(red: byte(1, 2), green: byte(3, 4), blue: byte(5, 6))
     }
 
     private func load() async {

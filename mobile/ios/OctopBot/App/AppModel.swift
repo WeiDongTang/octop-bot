@@ -103,9 +103,10 @@ final class AppModel {
     var server: ServerBackend? { backend as? ServerBackend }
     var isCloud: Bool { server?.isCloud == true }
 
-    /// Where "My API keys" live: the Octop server signed in to (cloud or self-hosted), or this phone.
+    /// Where "My API keys" live: plain Octop has no per-user keys (models are admin-configured),
+    /// so this only applies to phone-only use.
     var modelKeys: ModelKeyStore? {
-        if let server { return ServerModelKeys(server: server) }
+        if server != nil { return nil }
         return backend == nil ? nil : PhoneModels.shared
     }
 
@@ -177,6 +178,10 @@ final class AppModel {
     /// The model Bots reply with, as Settings → Models shows it: ("deepseek-flash", "DeepSeek").
     var currentModel: (model: String, source: String)? {
         if let server {
+            // A model the user picked in Settings → Models, or the server's default.
+            if let selected = selectedModel, let chosen = models.first(where: { $0.id == selected }) {
+                return (chosen.name, server.host)
+            }
             guard let keys = serverKeys, let id = keys.inUse, let model = keys.selectedModel else {
                 return server.isCloud
                     ? (L("models.lynxce.auto"), L("models.lynxce.title"))
@@ -487,6 +492,10 @@ final class AppModel {
         let refreshedModels = try? await backend.models()
         guard self.backend === backend else { return }
         models = refreshedModels ?? []
+        // Sync the server-side preferred model into the local selection (once, on load).
+        if let server, selectedModel == nil, let preferred = try? await server.preferredModel() {
+            selectedModel = preferred
+        }
         await refreshServerKeys()
         await refreshBalance()
     }

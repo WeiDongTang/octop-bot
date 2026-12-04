@@ -289,7 +289,36 @@ final class ServerBackend: ChatBackend {
     }
 
     func setLook(_ look: Look, for bot: BotProfile) async throws {
-        // Plain Octop has no per-Bot appearance endpoint; the look is cosmetic on the client only.
+        // Plain Octop has no per-Bot shape, but it does accept a `color` (hex) on PATCH /api/agents.
+        // Map the app's color name to its light hex so the change actually persists.
+        if let hex = Self.colorHex(look.color) {
+            _ = try await json(.patch, "/api/agents/\(bot.id)", json: ["color": hex])
+        }
+    }
+
+    /// The app's ink names → their light hex (matches `Resources/characters.json`).
+    private static func colorHex(_ name: String) -> String? {
+        switch name {
+        case "charcoal": return "#141416"
+        case "graphite": return "#2D2D2D"
+        case "rose": return "#EC2F6B"
+        case "sky": return "#0AA8D6"
+        case "tangerine": return "#FF6900"
+        case "cobalt": return "#082DFF"
+        case "black": return "#000000"
+        case "brown": return "#9A6B44"
+        case "red": return "#FF3E51"
+        case "orange": return "#FF6B1A"
+        case "yellow": return "#FFB020"
+        case "green": return "#10B981"
+        case "cyan": return "#06B6D4"
+        case "blue": return "#2563EB"
+        case "violet": return "#8B5CF6"
+        case "magenta": return "#F43F85"
+        case "gray": return "#8A8F98"
+        case "aurora": return "#00B8D4"
+        default: return nil
+        }
     }
 
     // MARK: Expert templates
@@ -920,6 +949,28 @@ final class ServerBackend: ChatBackend {
         for socket in sockets.values { socket.cancel(with: .goingAway, reason: nil) }
         Keychain.replace(session, with: nil, for: Self.sessionKey)
         _ = try? await raw(.post, "/api/auth/logout")
+    }
+
+    // MARK: Profile & preferences
+
+    /// Update the signed-in user's display name.
+    func updateProfile(displayName: String) async throws {
+        _ = try await json(.patch, "/api/auth/me", json: ["display_name": displayName])
+    }
+
+    /// Change the signed-in user's password. The response carries a fresh token.
+    func changePassword(old: String, new: String) async throws {
+        _ = try await json(.post, "/api/auth/change-password", json: ["old_password": old, "new_password": new])
+    }
+
+    /// The user's preferred model (server-side, syncs with the dashboard).
+    func preferredModel() async throws -> String? {
+        let body = try await json(.get, "/api/preferences") as? [String: Any]
+        return body?["preferred_model"] as? String
+    }
+
+    func setPreferredModel(_ model: String?) async throws {
+        _ = try await json(.patch, "/api/preferences", json: ["preferred_model": model ?? NSNull()])
     }
 }
 

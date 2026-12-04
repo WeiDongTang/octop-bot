@@ -34,7 +34,7 @@ struct ModelSourcesView: View {
             } else {
                 lynxceSection
             }
-            keysSection
+            if store != nil { keysSection }
             if onPhone { localSection }
         }
         .navigationTitle("settings.model")

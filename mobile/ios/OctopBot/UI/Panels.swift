@@ -300,6 +300,8 @@ struct SettingsView: View {
     @State private var stars = GitHubStars.shared
     @State private var showCredits = false
     @State private var healthConsent = false
+    @State private var showProfile = false
+    @State private var showPassword = false
 
     /// Design screenshots only (`-demoAccount YES`); release builds never show the sample card.
     private static var demoAccount: Bool {
@@ -481,6 +483,12 @@ struct SettingsView: View {
                     } else {
                         LabeledContent { Text("account.connection.lynxce") } label: { row("settings.connection", "cloud", .cyan) }
                     }
+                    if model.server != nil {
+                        Button { showProfile = true } label: { row("profile.displayName", "person.text.rectangle", .blue) }
+                            .foregroundStyle(Palette.text)
+                        Button { showPassword = true } label: { row("profile.changePassword", "key", .red) }
+                            .foregroundStyle(Palette.text)
+                    }
                     Button {
                         dismiss()
                         Task { await model.switchAccount() }
@@ -543,6 +551,8 @@ struct SettingsView: View {
             .navigationTitle("settings.title")
             .navigationDestination(isPresented: $showCredits) { CreditsView() }
             .sheet(isPresented: $healthConsent) { DeviceConnectorsSection.consentSheet { healthConsent = false } }
+            .sheet(isPresented: $showProfile) { ProfileEditor() }
+            .sheet(isPresented: $showPassword) { ChangePasswordView() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("common.done") { dismiss() } } }
             .confirmationDialog("settings.signOut.confirm", isPresented: $confirmSignOut, titleVisibility: .visible) {
