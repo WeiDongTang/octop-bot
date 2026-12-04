@@ -10,6 +10,7 @@ struct SkillsView: View {
     @State private var hub: [ServerBackend.HubSkill]?
     @State private var error: String?
     @State private var busySlug: String?
+    @State private var searchQuery = ""
 
     private var isChinese: Bool { Preferences.shared.language.isChinese }
 
@@ -51,6 +52,8 @@ struct SkillsView: View {
         }
         .navigationTitle(isChinese ? "技能" : "Skills")
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $searchQuery, placement: .navigationBarDrawer(displayMode: .always), prompt: isChinese ? "搜索技能" : "Search skills")
+        .onChange(of: searchQuery) { runSearch() }
         .task { await load() }
         .refreshable { await load() }
     }
@@ -119,9 +122,26 @@ struct SkillsView: View {
             async let s = server.agentSkills(bot)
             async let h = server.hubSkills()
             skills = try await s
-            hub = try await h
+            if searchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
+                hub = try await h
+            }
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    private func runSearch() {
+        let q = searchQuery.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else {
+            Task { await load() }
+            return
+        }
+        Task {
+            do {
+                hub = try await server.searchHubSkills(q)
+            } catch {
+                self.error = error.localizedDescription
+            }
         }
     }
 

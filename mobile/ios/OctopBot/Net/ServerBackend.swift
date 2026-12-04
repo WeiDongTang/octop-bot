@@ -460,6 +460,58 @@ final class ServerBackend: ChatBackend {
         _ = try await json(.post, "/api/agents/\(bot.id)/skills/hub/install", json: body, timeout: 60)
     }
 
+    /// Search SkillHub (`GET /api/skills/hub/search?q=`).
+    func searchHubSkills(_ query: String) async throws -> [HubSkill] {
+        let rows = try await json(.get, "/api/skills/hub/search", query: ["q": query, "limit": "50"]) as? [[String: Any]] ?? []
+        let chinese = Preferences.shared.language.isChinese
+        return rows.compactMap { row in
+            guard let slug = row["slug"] as? String else { return nil }
+            let name = row["name"] as? String ?? slug
+            let summary = (chinese ? (row["description_zh"] as? String) : (row["description"] as? String))
+                ?? (row["description"] as? String) ?? ""
+            return HubSkill(
+                slug: slug,
+                name: name,
+                summary: summary,
+                downloads: (row["downloads"] as? NSNumber)?.intValue ?? 0,
+                iconURL: row["iconUrl"] as? String ?? row["icon_url"] as? String
+            )
+        }
+    }
+
+    // MARK: Plugins
+
+    /// A marketplace plugin (`GET /api/plugins/market`).
+    struct MarketPlugin: Identifiable {
+        var id: String
+        var name: String
+        var summary: String
+        var version: String
+        var kind: String
+        var installed: Bool
+        var iconURL: String?
+    }
+
+    func marketPlugins() async throws -> [MarketPlugin] {
+        let rows = try await json(.get, "/api/plugins/market") as? [[String: Any]] ?? []
+        return rows.compactMap { row in
+            guard let id = row["id"] as? String else { return nil }
+            return MarketPlugin(
+                id: id,
+                name: row["name"] as? String ?? id,
+                summary: row["description"] as? String ?? "",
+                version: row["version"] as? String ?? "",
+                kind: row["kind"] as? String ?? "",
+                installed: row["installed"] as? Bool ?? false,
+                iconURL: row["icon"] as? String
+            )
+        }
+    }
+
+    func installMarketPlugin(_ plugin: MarketPlugin) async throws {
+        _ = try await json(.post, "/api/plugins/market/\(plugin.id)/install", timeout: 120)
+    }
+
     /// `people`: Lynxce ids of my friends (Octop Bot cloud only); `admin` may then be empty with `mention_only`.
     func createGroup(name: String, admin: String, members: [String], replyMode: String = "admin_first", people: [String] = []) async throws {
         var body: [String: Any] = ["name": name, "admin_id": admin, "member_ids": members, "reply_mode": replyMode]

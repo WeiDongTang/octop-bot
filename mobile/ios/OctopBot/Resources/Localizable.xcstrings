@@ -9550,6 +9550,22 @@
         }
       }
     },
+    "plugins.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plugin Market"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插件市场"
+          }
+        }
+      }
+    },
     "connectors.settingsFooter": {
       "localizations": {
         "en": {

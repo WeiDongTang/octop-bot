@@ -123,9 +123,13 @@ struct RootView: View {
 }
 
 /// Continues the system launch screen: the same art in the same place, then the name fades in.
+/// Shown while reconnecting to a previously saved server (phase == .launching).
 struct SplashView: View {
     static let artSize: CGFloat = 240
     @State private var shown = false
+    @Environment(AppModel.self) private var model
+
+    private var isChinese: Bool { Preferences.shared.language.isChinese }
 
     var body: some View {
         ZStack {
@@ -143,6 +147,13 @@ struct SplashView: View {
                 Text("onboarding.tagline")
                     .font(.subheadline)
                     .foregroundStyle(Palette.secondary)
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(isChinese ? "正在连接服务器…" : "Connecting to server…")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.secondary)
+                }
+                .padding(.top, 4)
             }
             .offset(y: Self.artSize / 2 + 44)
             .opacity(shown ? 1 : 0)

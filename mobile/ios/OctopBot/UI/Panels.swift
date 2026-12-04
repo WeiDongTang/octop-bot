@@ -420,6 +420,10 @@ struct SettingsView: View {
                             ExpertsView(server: server)
                         } label: { row("experts.title", "person.2.badge.gearshape", .teal) }
                         .accessibilityIdentifier("experts")
+                        NavigationLink {
+                            PluginMarketView(server: server)
+                        } label: { row("plugins.title", "shippingbox", .pink) }
+                        .accessibilityIdentifier("plugins")
                     } footer: {
                         Text("connectors.settingsFooter")
                     }
