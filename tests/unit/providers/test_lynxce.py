@@ -253,10 +253,13 @@ def test_octop_bot_chats_only_on_the_tencent_line(monkeypatch):
     from octop.infra.cloud.bot_cloud import accounts as cloud_accounts
 
     monkeypatch.delenv("OCTOP_BOT_CLOUD_MODEL", raising=False)
-    assert cloud_accounts.cloud_model_id() == "tencent/auto"
+    default = "tencent/deepseek-v4.1-flash-1017"
+    assert cloud_accounts.cloud_model_id() == default
     # A choice saved before Lynxce moved Octop Bot to its Tencent line falls back to the default.
-    assert cloud_accounts.lynxce_chat_model("deepseek-flash") == "tencent/auto"
-    assert cloud_accounts.lynxce_chat_model(None) == "tencent/auto"
+    assert cloud_accounts.lynxce_chat_model("deepseek-flash") == default
+    assert cloud_accounts.lynxce_chat_model(None) == default
+    # So does Token Plan Auto, retired on 2026-12-04.
+    assert cloud_accounts.lynxce_chat_model("tencent/auto") == default
     assert cloud_accounts.lynxce_chat_model("tencent/kimi-k3") == "tencent/kimi-k3"
 
 

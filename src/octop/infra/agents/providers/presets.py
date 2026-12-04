@@ -297,8 +297,9 @@ LYNXCE_VISION_MODELS = frozenset(
         "kimi-k3",
         "doubao-seed-2.1-turbo",
         "yunxin/doubao-seed-2-1-pro-260628",
-        # Octop Bot's Lynxce line (checked 2026-11-24 with a PNG).
+        # Octop Bot's Lynxce line (checked with a PNG on 2026-11-24 and 2026-12-04).
         "tencent/auto",
+        "tencent/deepseek-v4.1-flash-1017",
     }
 )
 

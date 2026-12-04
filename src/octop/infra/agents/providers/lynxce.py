@@ -120,10 +120,10 @@ class AccountModel:
                 "octop_auto_route": False,
             },
         }
-        # TokenHub Auto otherwise often routes to a thinking model, which writes hundreds to
-        # thousands of reasoning tokens before every answer and every tool round. Answer
-        # directly in chats and groups alike; an explicit reasoning choice still wins.
-        if self.model_id == "tencent/auto":
+        # The TokenHub models otherwise think first, writing hundreds to thousands of
+        # reasoning tokens before every answer and every tool round. Answer directly in chats
+        # and groups alike; an explicit reasoning choice still wins.
+        if self.model_id.startswith("tencent/"):
             routed["configurable"].setdefault(
                 "octop_reasoning_overrides", {"extra_body": {"thinking": {"type": "disabled"}}}
             )
