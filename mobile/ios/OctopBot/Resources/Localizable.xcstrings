@@ -9566,6 +9566,22 @@
         }
       }
     },
+    "chat.mention": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mention Bots"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提及 Bot"
+          }
+        }
+      }
+    },
     "connectors.settingsFooter": {
       "localizations": {
         "en": {

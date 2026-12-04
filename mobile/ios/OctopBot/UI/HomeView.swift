@@ -269,7 +269,7 @@ struct HomeView: View {
         return VStack(spacing: 0) {
             HStack(spacing: 4) {
                 CharacterView(look: .chief, size: 26, seed: "drawer")
-                Text(verbatim: "Octop Bot").font(.headline).foregroundStyle(Palette.text)
+                Text(verbatim: "Octop").font(.headline).foregroundStyle(Palette.text)
                 Spacer(minLength: 4)
                 drawerIcon(searching ? "xmark" : "magnifyingglass", label: "home.search") {
                     withAnimation(.snappy) {
@@ -534,8 +534,23 @@ struct HomeView: View {
             Button("bot.edit", systemImage: "paintpalette") { editing = bot }
         }
         Button("voice.title", systemImage: "waveform") { voiceBot = bot }.disabled(!bot.canSend)
+        Button("common.delete", systemImage: "trash", role: .destructive) { delete(bot) }
+    }
+
+    /// Delete a Bot: local Bots are removed immediately; server agents are deleted on the server,
+    /// and the directory refreshes in the background so the row disappears right away.
+    private func delete(_ bot: BotProfile) {
         if bot.isLocal {
-            Button("common.delete", systemImage: "trash", role: .destructive) { model.deleteLocalBot(bot) }
+            model.deleteLocalBot(bot)
+        } else {
+            Task {
+                do {
+                    try await model.deleteServerBot(bot)
+                } catch {
+                    // Fall through: a refresh will reconcile the directory.
+                    await model.refresh()
+                }
+            }
         }
     }
 }

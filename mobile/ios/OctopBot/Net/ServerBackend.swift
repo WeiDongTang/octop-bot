@@ -816,7 +816,7 @@ final class ServerBackend: ChatBackend {
 
     func send(
         _ text: String, messageId: String, images: [Data], to bot: BotProfile, conversation: String?,
-        history: [ChatMessage], model: String?
+        history: [ChatMessage], model: String?, skills: [String] = [], targetAgentIds: [String] = []
     ) -> AsyncThrowingStream<StreamEvent, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
@@ -843,6 +843,8 @@ final class ServerBackend: ChatBackend {
                         "messages": [["role": "user", "content": content, "id": messageId]],
                     ]
                     if let model { turn["model"] = model }
+                    if !skills.isEmpty { turn["skills"] = skills }
+                    if !targetAgentIds.isEmpty { turn["target_agent_ids"] = targetAgentIds }
                     // Health, Calendar and Reminders run on this phone (PROTOCOL.md §C).
                     turn["device_tools"] = DeviceConnectors.shared.offeredTools
 

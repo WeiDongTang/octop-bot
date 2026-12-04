@@ -606,11 +606,13 @@ final class AppModel {
     func deleteServerBot(_ bot: BotProfile) async throws {
         guard let server else { return }
         try await server.deleteBot(bot)
+        // Remove locally first so the row disappears immediately; reconcile the directory in the background.
+        bots.removeAll { $0.id == bot.id }
         sessions[bot.id]?.cancel()
         sessions[bot.id] = nil
         previews[bot.id] = nil
         unread.remove(bot.id)
-        await refresh()
+        Task { await refresh() }
     }
 
     func createGroup(name: String, members: [BotProfile]) async throws {

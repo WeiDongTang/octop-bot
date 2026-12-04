@@ -721,6 +721,8 @@ struct Composer: View {
     @State private var photos: [PhotosPickerItem] = []
     @State private var images: [Data] = []
     @State private var recorder = VoiceRecorder()
+    @State private var mentions: [String] = []
+    @State private var showMentionPicker = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -760,12 +762,44 @@ struct Composer: View {
                     .padding(.horizontal, 20)
                 }
             }
+            if !mentions.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(mentions, id: \.self) { id in
+                            if let bot = model.bots.first(where: { $0.id == id }) {
+                                HStack(spacing: 6) {
+                                    Text(verbatim: "@\(bot.name)")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(Palette.brandText)
+                                    Button { mentions.removeAll { $0 == id } } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .foregroundStyle(Palette.secondary)
+                                    }
+                                }
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(Palette.raised, in: Capsule())
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+            }
             HStack(alignment: .bottom, spacing: 6) {
-                PhotosPicker(selection: $photos, maxSelectionCount: 4, matching: .images) {
+                Menu {
+                    PhotosPicker(selection: $photos, maxSelectionCount: 4, matching: .images) {
+                        Label("chat.attach", systemImage: "photo")
+                    }
+                    Button {
+                        showMentionPicker = true
+                    } label: {
+                        Label("chat.mention", systemImage: "at")
+                    }
+                } label: {
                     Image(systemName: "plus").font(.title3.weight(.medium)).frame(width: 44, height: 44)
                 }
                 .foregroundStyle(Palette.text)
                 .accessibilityLabel(Text("chat.attach"))
+                .sheet(isPresented: $showMentionPicker) { mentionPicker }
                 TextField(composerPrompt, text: $chat.draft, axis: .vertical)
                     .lineLimit(1...6)
                     .focused($focused)
@@ -867,9 +901,35 @@ struct Composer: View {
     private func send() {
         guard chat.bot.canSend else { return }
         Haptics.tap()
-        chat.send(chat.draft, images: images)
+        chat.send(chat.draft, images: images, mentions: mentions)
         chat.draft = ""
         images = []
+        mentions = []
+    }
+
+    /// Pick other Bots to @-mention in this turn (they join as co-agents).
+    private var mentionPicker: some View {
+        NavigationStack {
+            List(model.bots.filter { $0.id != chat.bot.id && !$0.isLocal }) { bot in
+                Button {
+                    if let i = mentions.firstIndex(of: bot.id) { mentions.remove(at: i) } else { mentions.append(bot.id) }
+                } label: {
+                    HStack {
+                        CharacterView(look: bot.look, size: 28, seed: bot.id)
+                        Text(bot.name).foregroundStyle(Palette.text)
+                        Spacer()
+                        if mentions.contains(bot.id) {
+                            Image(systemName: "checkmark").foregroundStyle(Palette.brandText)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("chat.mention")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("common.done") { showMentionPicker = false } }
+            }
+        }
     }
 
     private func toggleDictation() {

@@ -338,7 +338,7 @@ final class ChatSession {
         deletionNotice = (backend as? LynxceBackend)?.deletionNotice(for: bot)
     }
 
-    func send(_ text: String, images: [Data] = []) {
+    func send(_ text: String, images: [Data] = [], mentions: [String] = []) {
         guard app?.allowsAISharing == true, bot.canSend else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let backend = app?.backend, !trimmed.isEmpty || !images.isEmpty else { return }
@@ -376,7 +376,7 @@ final class ChatSession {
         } else {
             model = nil
         }
-        run(backend.send(trimmed, messageId: user.id, images: images, to: bot, conversation: conversationId, history: history, model: model))
+        run(backend.send(trimmed, messageId: user.id, images: images, to: bot, conversation: conversationId, history: history, model: model, targetAgentIds: mentions))
     }
 
     /// Drop a queued message before it is sent.

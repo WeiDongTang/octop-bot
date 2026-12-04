@@ -52,7 +52,7 @@ struct PendingHistory: Codable {
 
     var title: String {
         let text = String(user.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
-        return text.isEmpty ? "Octop Bot" : text
+        return text.isEmpty ? "Octop" : text
     }
 
     var body: [String: Any] {

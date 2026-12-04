@@ -156,16 +156,9 @@ struct BotActivityView: View {
         await load(force: true)
     }
 
-    /// Quick Look shows the file and its share button saves it to Files or sends it on.
+    /// Knowledge bases are managed in the web console; the row is informational here.
     private func open(_ file: ServerBackend.LibraryFile) async {
-        opening = file.id
-        defer { opening = nil }
-        do {
-            preview = try await server.fetchLibraryFile(file)
-        } catch {
-            Haptics.error()
-            self.error = error.localizedDescription
-        }
+        // No-op: a knowledge base has no single file to preview on the phone.
     }
 }
 
@@ -184,12 +177,13 @@ extension ServerBackend {
             return copy
         }
 
+        /// Plain Octop cron jobs (`GET /api/agents/{id}/cron`).
         nonisolated static func parse(_ data: Any) -> [UpcomingJob] {
-            ((data as? [String: Any])?["jobs"] as? [[String: Any]] ?? []).compactMap { row in
+            (data as? [[String: Any]] ?? []).compactMap { row in
                 guard let id = row["id"] as? String else { return nil }
                 return UpcomingJob(
                     id: id, name: row["name"] as? String ?? id, enabled: row["enabled"] as? Bool ?? false,
-                    schedule: row["schedule"] as? String ?? "", canToggle: row["can_toggle"] as? Bool ?? false)
+                    schedule: row["trigger"] as? String ?? "", canToggle: true)
             }
         }
     }
@@ -204,12 +198,13 @@ extension ServerBackend {
         var url: String
         var id: String { path }
 
+        /// Plain Octop knowledge bases (`GET /api/knowledge-bases`).
         nonisolated static func parse(_ data: Any) -> [LibraryFile] {
-            ((data as? [String: Any])?["files"] as? [[String: Any]] ?? []).compactMap { row in
-                guard let path = row["path"] as? String, let url = row["url"] as? String else { return nil }
+            (data as? [[String: Any]] ?? []).compactMap { row in
+                guard let id = row["id"] as? String else { return nil }
                 return LibraryFile(
-                    name: row["name"] as? String ?? path, path: path, mime: row["mime"] as? String,
-                    period: (row["period"] as? String).flatMap(Period.init(rawValue:)) ?? .older, url: url)
+                    name: row["name"] as? String ?? id, path: id, mime: nil,
+                    period: .older, url: "")
             }
         }
 
@@ -237,16 +232,12 @@ extension ServerBackend {
         }
     }
 
-    private func botPath(_ agentId: String) -> String {
-        "/api/octop-bot/bots/" + (agentId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? agentId)
-    }
-
     func upcoming(_ agentId: String) async throws -> [UpcomingJob] {
-        UpcomingJob.parse(try await json(.get, botPath(agentId) + "/upcoming"))
+        UpcomingJob.parse(try await json(.get, "/api/agents/\(agentId)/cron"))
     }
 
     func library(_ agentId: String) async throws -> [LibraryFile] {
-        LibraryFile.parse(try await json(.get, botPath(agentId) + "/library"))
+        LibraryFile.parse(try await json(.get, "/api/knowledge-bases"))
     }
 
     func setCronEnabled(_ agentId: String, jobId: String, enabled: Bool) async throws {
