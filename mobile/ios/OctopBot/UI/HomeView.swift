@@ -644,11 +644,6 @@ private struct AIConsentView: View {
                         point("waveform", Text("aiConsent.voice"))
                     }
                     .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    Link(destination: URL(string: "https://octop-bot.lynxce.cn/privacy.html")!) {
-                        Label("aiConsent.policy", systemImage: "doc.text")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.brandText)
-                    }
                     VStack(spacing: 10) {
                         Button { model.allowAISharing(with: recipient) } label: {
                             Text("aiConsent.allow")

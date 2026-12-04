@@ -120,7 +120,7 @@ struct ModelSourcesView: View {
         }
     }
 
-    /// A self-hosted server: its admin's models, or one of my keys.
+    /// A self-hosted server: its admin's models (from /api/providers), selectable per-chat.
     private var serverSection: some View {
         Section {
             HStack(spacing: 12) {
@@ -134,10 +134,39 @@ struct ModelSourcesView: View {
                     Text("models.server.body").font(.caption).foregroundStyle(Palette.secondary)
                 }
                 Spacer(minLength: 8)
-                if keys?.inUse == nil { InUseMark(text: L("models.inUse")).fixedSize() }
+                if model.selectedModel == nil { InUseMark(text: L("models.inUse")).fixedSize() }
             }
             .padding(.vertical, 2)
-            if keys?.inUse != nil { leaveButton("models.server.use") }
+            // The server's enabled models, so the user can pick one (nil = server default).
+            Button {
+                Haptics.tap()
+                model.selectedModel = nil
+            } label: {
+                HStack {
+                    Text("settings.model.auto").foregroundStyle(Palette.text)
+                    Spacer()
+                    if model.selectedModel == nil {
+                        Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+                    }
+                }
+            }
+            ForEach(model.models) { choice in
+                Button {
+                    Haptics.tap()
+                    model.selectedModel = choice.id
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(choice.name).foregroundStyle(Palette.text)
+                            if choice.supportsImage { Text(L("settings.model.vision")).font(.caption).foregroundStyle(Palette.secondary) }
+                        }
+                        Spacer()
+                        if model.selectedModel == choice.id {
+                            Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+                        }
+                    }
+                }
+            }
         } header: {
             SourceHeader(title: "models.server.title", tag: "models.server.billing")
         }

@@ -262,14 +262,19 @@ final class ServerBackend: ChatBackend {
         // Plain Octop uses `agent_id` (short code) as the public id, `id` is the numeric row id.
         guard let id = row["agent_id"] as? String else { return nil }
         let color = (row["color"] as? String) ?? (row["icon"] as? [String: Any])?["color"] as? String
+        let state = row["state"] as? String
+        // `bootstrap_pending` (BOOTSTRAP.md onboarding not finished) must NOT block sending: the
+        // official dashboard lets you chat anyway and bootstrap completes on the first turn.
+        // "Preparing" is only for agents that are not yet `running` (e.g. still starting).
+        let preparing = state != nil && state != "running" && state != "failed"
         return BotProfile(
             id: id,
             name: row["name"] as? String ?? id,
             subtitle: (row["description"] as? String).flatMap { $0.isEmpty ? nil : $0 },
             look: normalizedLook(shape: nil, color: color),
             isChief: false,
-            state: row["state"] as? String,
-            preparing: row["bootstrap_pending"] as? Bool ?? false,
+            state: state,
+            preparing: preparing,
             lastError: row["last_error"] as? String
         )
     }
@@ -285,6 +290,48 @@ final class ServerBackend: ChatBackend {
 
     func setLook(_ look: Look, for bot: BotProfile) async throws {
         // Plain Octop has no per-Bot appearance endpoint; the look is cosmetic on the client only.
+    }
+
+    // MARK: Expert templates
+
+    /// An expert template from `GET /api/experts` (label/description are localized objects).
+    struct ExpertTemplate: Identifiable {
+        var id: String
+        var name: String
+        var summary: String
+        var iconName: String?
+        var color: String?
+        var welcome: String?
+    }
+
+    func expertTemplates() async throws -> [ExpertTemplate] {
+        let chinese = Preferences.shared.language.isChinese
+        let rows = try await json(.get, "/api/experts") as? [[String: Any]] ?? []
+        return rows.compactMap { row in
+            guard let id = row["id"] as? String else { return nil }
+            func pick(_ key: String) -> String? {
+                guard let dict = row[key] as? [String: Any] else { return nil }
+                if chinese, let zh = dict["zh"] as? String, !zh.isEmpty { return zh }
+                return (dict["en"] as? String) ?? (dict["zh"] as? String)
+            }
+            return ExpertTemplate(
+                id: id,
+                name: pick("label") ?? id,
+                summary: pick("description") ?? "",
+                iconName: row["icon_name"] as? String,
+                color: row["color"] as? String,
+                welcome: pick("welcome_message")
+            )
+        }
+    }
+
+    /// Create a new agent from an expert template.
+    func createAgentFromExpert(_ expertId: String, name: String) async throws -> String {
+        let created = try await json(.post, "/api/agents/from-expert/\(expertId)", json: [
+            "name": name,
+        ], timeout: 120) as? [String: Any]
+        guard let id = created?["agent_id"] as? String else { throw APIError(kind: .server, status: 502, message: nil) }
+        return id
     }
 
     /// A new teammate Bot with a role prompt and look, like the dashboard's quick create.

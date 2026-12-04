@@ -394,6 +394,10 @@ struct SettingsView: View {
                             ConnectorsView(server: server)
                         } label: { row("connectors.title", "puzzlepiece.extension", .indigo) }
                         .accessibilityIdentifier("connectors")
+                        NavigationLink {
+                            ExpertsView(server: server)
+                        } label: { row("experts.title", "person.2.badge.gearshape", .teal) }
+                        .accessibilityIdentifier("experts")
                     } footer: {
                         Text("connectors.settingsFooter")
                     }
@@ -434,7 +438,6 @@ struct SettingsView: View {
                 }
 
                 Section("aiConsent.title") {
-                    link("aiConsent.policy", "hand.raised.fill", .blue, "https://octop-bot.lynxce.cn/privacy.html")
                     if model.allowsAISharing {
                         Button { model.revokeAISharing() } label: { row("aiConsent.revoke", "xmark.shield", .red) }
                             .foregroundStyle(Palette.text)
@@ -502,10 +505,6 @@ struct SettingsView: View {
                     .disabled(AppUpdater.shared.status == .checking)
                     Toggle(isOn: Bindable(AppUpdater.shared).receiveBeta) { row("update.beta", "testtube.2", .purple) }
                         .tint(.green)
-                    repoLink(GitHubStars.bot)
-                    repoLink(GitHubStars.octop)
-                    link("settings.feedback", "exclamationmark.bubble", .orange, "https://github.com/alison-xx/octop-bot/issues/new")
-                    link("settings.lynxceSite", "globe.asia.australia", .blue, "https://www.lynxce.cn")
                 }
 
                 // Phone-only use has no account to leave (the card above offers a Lynxce sign-in instead).

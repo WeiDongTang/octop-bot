@@ -367,9 +367,15 @@ final class ChatSession {
         let user = ChatMessage(role: .user, text: trimmed, images: images)
         messages.append(user)
         // A choice saved before Lynxce moved Octop Bot to its Tencent line falls back to the default.
-        let model = app?.isLynxce == true
-            ? app?.selectedModel.flatMap { $0.hasPrefix(LynxceBackend.modelPrefix) ? $0 : nil }
-            : nil
+        // On a self-hosted Octop server the user can also pick one of the server's models.
+        let model: String?
+        if app?.isLynxce == true {
+            model = app?.selectedModel.flatMap { $0.hasPrefix(LynxceBackend.modelPrefix) ? $0 : nil }
+        } else if let selected = app?.selectedModel {
+            model = selected
+        } else {
+            model = nil
+        }
         run(backend.send(trimmed, messageId: user.id, images: images, to: bot, conversation: conversationId, history: history, model: model))
     }
 

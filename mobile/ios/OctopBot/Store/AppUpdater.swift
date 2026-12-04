@@ -72,20 +72,9 @@ final class AppUpdater {
         let task = Task { [weak self] in
             guard let self else { return }
             defer { self.running = nil }
-            do {
-                let (body, signature) = try await Self.fetch()
-                let manifest = try Self.verify(body, signature: signature, publicKey: Self.overrideKey ?? Self.publicKey)
-                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "update.lastCheck")
-                if let release = Self.select(
-                    manifest, installed: installedVersion, receiveBeta: receiveBeta, installId: Self.installId
-                ) {
-                    status = .available(version: release.version, url: release.url, urgent: release.urgent)
-                } else {
-                    status = .upToDate
-                }
-            } catch {
-                status = .failed
-            }
+            // Self-hosted Octop client: there is no remote update manifest. Always report up to date.
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "update.lastCheck")
+            self.status = .upToDate
         }
         running = task
         return task

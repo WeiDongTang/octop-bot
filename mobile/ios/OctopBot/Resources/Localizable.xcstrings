@@ -9486,6 +9486,22 @@
         }
       }
     },
+    "experts.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expert Templates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "专家模板"
+          }
+        }
+      }
+    },
     "connectors.settingsFooter": {
       "localizations": {
         "en": {
