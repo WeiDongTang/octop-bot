@@ -685,7 +685,7 @@ enum Notifier {
         asked = true
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             guard granted else { return }
-            Task { UIApplication.shared.registerForRemoteNotifications() }
+            Task { @MainActor in UIApplication.shared.registerForRemoteNotifications() }
         }
     }
 
