@@ -381,7 +381,7 @@ final class LynxceBackend: ChatBackend {
 
     func send(
         _ text: String, messageId: String, images: [Data], to bot: BotProfile, conversation: String?,
-        history: [ChatMessage], model: String?
+        history: [ChatMessage], model: String?, skills: [String] = [], targetAgentIds: [String] = []
     ) -> AsyncThrowingStream<StreamEvent, Error> {
         if let conversation, pending.isDeleted(conversation) { return deletedConversation() }
         let sessionId = conversation ?? Self.sessionPrefix + UUID().uuidString.lowercased()

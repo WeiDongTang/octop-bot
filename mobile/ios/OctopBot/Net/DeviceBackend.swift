@@ -62,7 +62,7 @@ final class DeviceBackend: ChatBackend {
 
     func send(
         _ text: String, messageId: String, images: [Data], to bot: BotProfile, conversation: String?,
-        history: [ChatMessage], model: String?
+        history: [ChatMessage], model: String?, skills: [String] = [], targetAgentIds: [String] = []
     ) -> AsyncThrowingStream<StreamEvent, Error> {
         let sessionId = conversation ?? "device-" + UUID().uuidString.lowercased()
         let endpoint = models.endpoint()

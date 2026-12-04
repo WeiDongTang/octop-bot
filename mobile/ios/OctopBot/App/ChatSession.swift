@@ -376,7 +376,7 @@ final class ChatSession {
         } else {
             model = nil
         }
-        run(backend.send(trimmed, messageId: user.id, images: images, to: bot, conversation: conversationId, history: history, model: model, targetAgentIds: mentions))
+        run(backend.send(trimmed, messageId: user.id, images: images, to: bot, conversation: conversationId, history: history, model: model, skills: [], targetAgentIds: mentions))
     }
 
     /// Drop a queued message before it is sent.

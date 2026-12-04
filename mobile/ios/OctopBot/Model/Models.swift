@@ -221,7 +221,9 @@ protocol ChatBackend: AnyObject {
         to bot: BotProfile,
         conversation: String?,
         history: [ChatMessage],
-        model: String?
+        model: String?,
+        skills: [String],
+        targetAgentIds: [String]
     ) -> AsyncThrowingStream<StreamEvent, Error>
     func stop(conversation: String, bot: BotProfile) async
     func deleteConversation(_ conversation: ConversationSummary, bot: BotProfile) async throws
