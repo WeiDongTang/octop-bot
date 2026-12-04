@@ -598,8 +598,19 @@ final class AppModel {
     func createServerBot(_ bot: BotProfile) async throws {
         guard let server else { return }
         let id = try await server.createBot(name: bot.name, role: bot.systemPrompt ?? "", look: bot.look)
-        await refresh()
         lastBotId = id
+        // Refresh in the background so the editor closes right away; the new Bot appears once loaded.
+        Task { await refresh() }
+    }
+
+    func deleteServerBot(_ bot: BotProfile) async throws {
+        guard let server else { return }
+        try await server.deleteBot(bot)
+        sessions[bot.id]?.cancel()
+        sessions[bot.id] = nil
+        previews[bot.id] = nil
+        unread.remove(bot.id)
+        await refresh()
     }
 
     func createGroup(name: String, members: [BotProfile]) async throws {

@@ -367,9 +367,97 @@ final class ServerBackend: ChatBackend {
     func createBot(name: String, role: String, look: Look) async throws -> String {
         let created = try await json(.post, "/api/agents", json: [
             "name": name, "description": role, "system_prompt": role,
-        ], timeout: 120) as? [String: Any]
+        ], timeout: 60) as? [String: Any]
         guard let id = created?["agent_id"] as? String else { throw APIError(kind: .server, status: 502, message: nil) }
         return id
+    }
+
+    /// Delete a server agent.
+    func deleteBot(_ bot: BotProfile) async throws {
+        _ = try await raw(.delete, "/api/agents/\(bot.id)")
+    }
+
+    // MARK: Skills
+
+    /// A skill attached to an agent (`GET /api/agents/{id}/skills`).
+    struct AgentSkill: Identifiable {
+        var slug: String
+        var name: String
+        var summary: String
+        var enabled: Bool
+        var kind: String
+        var emoji: String?
+        var id: String { slug }
+    }
+
+    func agentSkills(_ bot: BotProfile) async throws -> [AgentSkill] {
+        let rows = try await json(.get, "/api/agents/\(bot.id)/skills") as? [[String: Any]] ?? []
+        let chinese = Preferences.shared.language.isChinese
+        return rows.compactMap { row in
+            guard let slug = row["slug"] as? String else { return nil }
+            func pick(_ key: String) -> String? {
+                guard let dict = row[key] as? [String: Any] else { return nil }
+                if chinese, let zh = dict["zh"] as? String, !zh.isEmpty { return zh }
+                return (dict["en"] as? String) ?? (dict["zh"] as? String)
+            }
+            return AgentSkill(
+                slug: slug,
+                name: pick("label") ?? (row["name"] as? String) ?? slug,
+                summary: pick("summary") ?? (row["description"] as? String) ?? "",
+                enabled: row["enabled"] as? Bool ?? true,
+                kind: row["kind"] as? String ?? "",
+                emoji: row["emoji"] as? String
+            )
+        }
+    }
+
+    func setSkill(_ skill: AgentSkill, enabled: Bool, bot: BotProfile) async throws {
+        let verb = enabled ? "enable" : "disable"
+        _ = try await raw(.post, "/api/agents/\(bot.id)/skills/\(skill.slug)/\(verb)")
+    }
+
+    func deleteSkill(_ skill: AgentSkill, bot: BotProfile) async throws {
+        _ = try await raw(.delete, "/api/agents/\(bot.id)/skills/\(skill.slug)")
+    }
+
+    /// A SkillHub entry (`GET /api/skills/hub/rankings`).
+    struct HubSkill: Identifiable {
+        var slug: String
+        var name: String
+        var summary: String
+        var downloads: Int
+        var iconURL: String?
+        var id: String { slug }
+    }
+
+    func hubSkills() async throws -> [HubSkill] {
+        let body = try await json(.get, "/api/skills/hub/rankings") as? [String: Any]
+        let chinese = Preferences.shared.language.isChinese
+        guard let rankings = body?["rankings"] as? [String: Any],
+              let hot = rankings["hot"] as? [String: Any],
+              let skills = hot["skills"] as? [[String: Any]] else { return [] }
+        return skills.compactMap { row in
+            guard let slug = row["slug"] as? String else { return nil }
+            let name = row["name"] as? String ?? slug
+            let summary = (chinese ? (row["description_zh"] as? String) : (row["description"] as? String))
+                ?? (row["description"] as? String) ?? ""
+            return HubSkill(
+                slug: slug,
+                name: name,
+                summary: summary,
+                downloads: (row["downloads"] as? NSNumber)?.intValue ?? 0,
+                iconURL: row["iconUrl"] as? String ?? row["icon_url"] as? String
+            )
+        }
+    }
+
+    func installHubSkill(_ skill: HubSkill, bot: BotProfile) async throws {
+        let body: [String: Any] = [
+            "skill_name": skill.slug,
+            "display_name": skill.name,
+            "icon_url": skill.iconURL ?? "",
+        ]
+        _ = try await json(.post, "/api/agents/\(bot.id)/skills/hub/install", json: body, timeout: 60)
     }
 
     /// `people`: Lynxce ids of my friends (Octop Bot cloud only); `admin` may then be empty with `mention_only`.

@@ -49,6 +49,7 @@ struct ProfileEditor: View {
             do {
                 try await server.updateProfile(displayName: name.trimmingCharacters(in: .whitespaces))
                 Haptics.success()
+                await model.refresh()
                 dismiss()
             } catch {
                 self.error = error.localizedDescription

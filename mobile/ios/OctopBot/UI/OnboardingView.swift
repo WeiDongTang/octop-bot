@@ -13,6 +13,7 @@ struct OnboardingView: View {
     @State private var username = ""
     @State private var password = ""
     @State private var busy = false
+    @State private var busyText: String?
     @State private var error: String?
     @State private var history: [SavedServer] = SavedServer.load()
 
@@ -158,6 +159,17 @@ struct OnboardingView: View {
             .buttonStyle(PressDown())
             .disabled(busy || !ready)
             .accessibilityIdentifier("signIn")
+
+            if let busyText {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(busyText)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 2)
+            }
         }
     }
 
@@ -224,9 +236,10 @@ struct OnboardingView: View {
     private func signIn() {
         guard !busy, ready else { return }
         busy = true
+        busyText = isChinese ? "正在连接服务器…" : "Connecting to server…"
         error = nil
         Task {
-            defer { busy = false }
+            defer { busy = false; busyText = nil }
             do {
                 let host = address.trimmingCharacters(in: .whitespacesAndNewlines)
                 let urlText = "\(schemeChoice)://\(host)"
@@ -235,6 +248,7 @@ struct OnboardingView: View {
                     return
                 }
                 try await ServerBackend.probe(url)
+                busyText = isChinese ? "正在登录…" : "Signing in…"
                 let backend = try await ServerBackend.signIn(
                     url, username: username.trimmingCharacters(in: .whitespaces), password: password
                 )

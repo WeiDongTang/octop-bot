@@ -117,6 +117,7 @@ struct BotEditor: View {
     @State var bot: BotProfile
     var isNew = false
     @State private var saving = false
+    @State private var deleting = false
     @State private var error: String?
     @State private var confirmDelete = false
 
@@ -206,6 +207,12 @@ struct BotEditor: View {
                             Label("profile.entry", systemImage: "clock.arrow.circlepath")
                         }
                         .accessibilityIdentifier("botActivity")
+                        NavigationLink {
+                            SkillsView(server: server, bot: bot)
+                        } label: {
+                            Label("skills.title", systemImage: "wrench.and.screwdriver")
+                        }
+                        .accessibilityIdentifier("botSkills")
                     }
                 }
                 if !isNew, let server = model.server, server.isCloud {
@@ -213,7 +220,7 @@ struct BotEditor: View {
                     BotGuestsSection(server: server, botId: bot.id)
                 }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
-                if bot.isLocal && !isNew {
+                if !isNew {
                     Section {
                         Button("bot.delete", role: .destructive) { confirmDelete = true }
                             .frame(maxWidth: .infinity)
@@ -222,8 +229,21 @@ struct BotEditor: View {
             }
             .confirmationDialog(Text("bot.delete.confirm \(bot.name)"), isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("bot.delete", role: .destructive) {
-                    model.deleteLocalBot(bot)
-                    dismiss()
+                    if bot.isLocal {
+                        model.deleteLocalBot(bot)
+                        dismiss()
+                    } else {
+                        deleting = true
+                        Task {
+                            defer { deleting = false }
+                            do {
+                                try await model.deleteServerBot(bot)
+                                dismiss()
+                            } catch {
+                                self.error = error.localizedDescription
+                            }
+                        }
+                    }
                 }
             }
             .navigationTitle(isNew ? "bot.new" : "bot.edit")

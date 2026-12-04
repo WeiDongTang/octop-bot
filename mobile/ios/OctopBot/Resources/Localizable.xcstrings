@@ -9534,6 +9534,22 @@
         }
       }
     },
+    "skills.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skills"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能"
+          }
+        }
+      }
+    },
     "connectors.settingsFooter": {
       "localizations": {
         "en": {
